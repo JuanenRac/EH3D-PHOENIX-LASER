@@ -20,10 +20,17 @@ pub enum Method {
     Sierra,
     /// Seven dots of this row and the one below.
     Burkes,
+    /// A screen of round dots in a square grid, one dot to each 8 x 8 cell: the darker the grey, the larger the dot. Dots that touch
+    /// each other mark more evenly than single ones on materials that do not take a lone dot.
+    Halftone,
+    /// The screen turned 45 degrees, as newspapers print: two dots to each 8 x 8 cell, finer than the square screen and harder to see
+    /// as rows.
+    Newsprint,
 }
 
 impl Method {
-    /// The method of a word of the command line or of a file of settings: `fs`, `atkinson`, `threshold` (with the given level), `bayer`, `jarvis`, `stucki`, `sierra` or `burkes`.
+    /// The method of a word of the command line or of a file of settings: `fs`, `atkinson`, `threshold` (with the given level), `bayer`, `jarvis`, `stucki`, `sierra`, `burkes`,
+    /// `halftone` or `newsprint`.
     pub fn from_word(word: &str, threshold: u8) -> Option<Method> {
         match word.trim().to_ascii_lowercase().as_str() {
             "fs" | "floyd-steinberg" => Some(Method::FloydSteinberg),
@@ -34,6 +41,8 @@ impl Method {
             "stucki" => Some(Method::Stucki),
             "sierra" => Some(Method::Sierra),
             "burkes" => Some(Method::Burkes),
+            "halftone" => Some(Method::Halftone),
+            "newsprint" => Some(Method::Newsprint),
             _ => None,
         }
     }
@@ -61,6 +70,49 @@ pub fn bayer_matrix() -> [[u32; 8]; 8] {
         n *= 2;
     }
     m
+}
+
+/// The 8 x 8 matrix of a screen of clustered dots: each of 0 to 63 once, the highest at the centres, so a light grey burns the centres
+/// first and a darker one grows round them. The centres are given in half dots on a cell that repeats.
+fn screen_matrix(centres: &[(i32, i32)]) -> [[u32; 8]; 8] {
+    // how far, the short way round the cell
+    let away = |d: i32| (d + 8).rem_euclid(16) - 8;
+    let mut order = Vec::with_capacity(64);
+    for y in 0..8usize {
+        for x in 0..8usize {
+            let mut best = (i32::MAX, 0.0, 0);
+            for (n, &(cx, cy)) in centres.iter().enumerate() {
+                let (dx, dy) = (away(2 * x as i32 + 1 - cx), away(2 * y as i32 + 1 - cy));
+                let square = dx * dx + dy * dy;
+                if square < best.0 {
+                    best = (square, f64::from(dy).atan2(f64::from(dx)), n);
+                }
+            }
+            order.push((best.0, best.1, best.2, y, x));
+        }
+    }
+    // the same place of each dot of the screen comes in turn, so that the dots of a cell grow together
+    order.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then(a.1.total_cmp(&b.1))
+            .then(a.2.cmp(&b.2))
+            .then((a.3, a.4).cmp(&(b.3, b.4)))
+    });
+    let mut m = [[0u32; 8]; 8];
+    for (rank, &(_, _, _, y, x)) in order.iter().enumerate() {
+        m[y][x] = 63 - rank as u32;
+    }
+    m
+}
+
+/// The matrix of the square screen.
+pub fn halftone_matrix() -> [[u32; 8]; 8] {
+    screen_matrix(&[(8, 8)])
+}
+
+/// The matrix of the screen turned 45 degrees.
+pub fn newsprint_matrix() -> [[u32; 8]; 8] {
+    screen_matrix(&[(4, 4), (12, 12)])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,8 +203,12 @@ pub fn dither(img: &Gray, method: Method) -> Dots {
                 *b = v < t;
             }
         }
-        Method::Bayer => {
-            let matrix = bayer_matrix();
+        Method::Bayer | Method::Halftone | Method::Newsprint => {
+            let matrix = match method {
+                Method::Halftone => halftone_matrix(),
+                Method::Newsprint => newsprint_matrix(),
+                _ => bayer_matrix(),
+            };
             for y in 0..h {
                 for x in 0..w {
                     // a dot burns where the grey is darker than the level that the matrix has in that place
@@ -301,6 +357,62 @@ mod tests {
             // an error only ever goes to a dot that has not been decided
             assert!(spread.iter().all(|s| s.1 > 0 || (s.1 == 0 && s.0 > 0)));
         }
+    }
+
+    #[test]
+    fn the_two_screens_keep_the_darkness_and_grow_their_dots_from_a_centre() {
+        for (method, matrix) in [
+            (Method::Halftone, halftone_matrix()),
+            (Method::Newsprint, newsprint_matrix()),
+        ] {
+            let mut seen = [false; 64];
+            for &v in matrix.iter().flatten() {
+                assert!(!seen[v as usize], "{method:?}: {v} twice");
+                seen[v as usize] = true;
+            }
+            assert_eq!(dither(&flat(24, 17, 255), method).count(), 0, "{method:?}");
+            assert_eq!(
+                dither(&flat(24, 17, 0), method).count(),
+                24 * 17,
+                "{method:?}"
+            );
+            for (level, expected) in [(64u8, 0.75), (128, 0.5), (192, 0.25)] {
+                let d = dither(&flat(64, 64, level), method);
+                let ratio = d.count() as f64 / (64.0 * 64.0);
+                assert!(
+                    (ratio - expected).abs() < 0.02,
+                    "{method:?} grey {level}: {ratio} against {expected}"
+                );
+            }
+            // a light grey burns dots that touch: every burnt dot has a burnt dot beside it
+            let d = dither(&flat(32, 32, 192), method);
+            for y in 8..24 {
+                for x in 8..24 {
+                    if d.at(x, y) {
+                        assert!(
+                            d.at(x - 1, y) || d.at(x + 1, y) || d.at(x, y - 1) || d.at(x, y + 1),
+                            "{method:?}: a lone dot at {x},{y}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_turned_screen_repeats_along_the_diagonal_and_the_square_one_does_not() {
+        let news = dither(&flat(32, 32, 150), Method::Newsprint);
+        let square = dither(&flat(32, 32, 150), Method::Halftone);
+        assert_ne!(news.burn, square.burn);
+        for y in 0..16 {
+            for x in 0..16 {
+                assert_eq!(news.at(x, y), news.at(x + 4, y + 4), "{x},{y}");
+                assert_eq!(square.at(x, y), square.at(x + 8, y), "{x},{y}");
+            }
+        }
+        assert!((0..16).any(|x| (0..16).any(|y| square.at(x, y) != square.at(x + 4, y + 4))));
+        assert_eq!(Method::from_word(" Halftone ", 9), Some(Method::Halftone));
+        assert_eq!(Method::from_word("newsprint", 9), Some(Method::Newsprint));
     }
 
     #[test]

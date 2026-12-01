@@ -129,6 +129,8 @@ pub enum Msg {
     DitherStucki,
     DitherSierra,
     DitherBurkes,
+    DitherHalftone,
+    DitherNewsprint,
     Threshold,
     Feed,
     Power,
@@ -403,7 +405,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 312] = [
+    pub const ALL: [Msg; 314] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -445,6 +447,8 @@ impl Msg {
         Msg::DitherStucki,
         Msg::DitherSierra,
         Msg::DitherBurkes,
+        Msg::DitherHalftone,
+        Msg::DitherNewsprint,
         Msg::Threshold,
         Msg::Feed,
         Msg::Power,
@@ -1096,6 +1100,26 @@ impl Msg {
             Msg::DitherStucki => ["Stucki"; 8],
             Msg::DitherSierra => ["Sierra"; 8],
             Msg::DitherBurkes => ["Burkes"; 8],
+            Msg::DitherHalftone => [
+                "Halftone screen",
+                "Trama de semitonos",
+                "Halbtonraster",
+                "Trame de demi-teintes",
+                "Retino a mezzitoni",
+                "網点（ハーフトーン）",
+                "半色调网点",
+                "Trama de meios-tons",
+            ],
+            Msg::DitherNewsprint => [
+                "Newsprint screen (45°)",
+                "Trama de periódico (45°)",
+                "Zeitungsraster (45°)",
+                "Trame de journal (45°)",
+                "Retino da giornale (45°)",
+                "新聞網点（45°）",
+                "报纸网点（45°）",
+                "Trama de jornal (45°)",
+            ],
             Msg::Threshold => [
                 "Threshold (0 to 255)",
                 "Umbral (0 a 255)",

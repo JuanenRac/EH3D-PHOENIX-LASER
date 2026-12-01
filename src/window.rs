@@ -159,10 +159,12 @@ pub enum Kind {
     Stucki,
     Sierra,
     Burkes,
+    Halftone,
+    Newsprint,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 10] = [
         Kind::FloydSteinberg,
         Kind::Atkinson,
         Kind::Bayer,
@@ -171,6 +173,8 @@ impl Kind {
         Kind::Stucki,
         Kind::Sierra,
         Kind::Burkes,
+        Kind::Halftone,
+        Kind::Newsprint,
     ];
 
     /// The kind of dots a word of a material or of the command line names.
@@ -184,6 +188,8 @@ impl Kind {
             "stucki" => Some(Kind::Stucki),
             "sierra" => Some(Kind::Sierra),
             "burkes" => Some(Kind::Burkes),
+            "halftone" => Some(Kind::Halftone),
+            "newsprint" => Some(Kind::Newsprint),
             _ => None,
         }
     }
@@ -199,6 +205,8 @@ impl Kind {
             Kind::Stucki => "stucki",
             Kind::Sierra => "sierra",
             Kind::Burkes => "burkes",
+            Kind::Halftone => "halftone",
+            Kind::Newsprint => "newsprint",
         }
     }
 
@@ -212,6 +220,8 @@ impl Kind {
             Kind::Stucki => Msg::DitherStucki,
             Kind::Sierra => Msg::DitherSierra,
             Kind::Burkes => Msg::DitherBurkes,
+            Kind::Halftone => Msg::DitherHalftone,
+            Kind::Newsprint => Msg::DitherNewsprint,
         }
     }
 }
@@ -1874,6 +1884,8 @@ impl Window {
             Kind::Stucki => Method::Stucki,
             Kind::Sierra => Method::Sierra,
             Kind::Burkes => Method::Burkes,
+            Kind::Halftone => Method::Halftone,
+            Kind::Newsprint => Method::Newsprint,
             Kind::Threshold => {
                 Method::Threshold(self.number(Key::Threshold)?.clamp(0.0, 255.0) as u8)
             }
@@ -4880,7 +4892,7 @@ mod tests {
                 && !Job::OpenImage.is_export()
                 && !Job::OpenConfig.is_export()
         );
-        assert_eq!(Kind::ALL.len(), 8);
+        assert_eq!(Kind::ALL.len(), 10);
     }
 
     fn text_of(w: &Window, key: Key) -> String {
@@ -6886,7 +6898,8 @@ hatch_cross = on
         assert_eq!(Kind::from_word("atkinson"), Some(Kind::Atkinson));
         assert_eq!(Kind::from_word("ordered"), Some(Kind::Bayer));
         assert_eq!(Kind::from_word("threshold"), Some(Kind::Threshold));
-        assert_eq!(Kind::from_word("halftone"), None);
+        assert_eq!(Kind::from_word("halftone"), Some(Kind::Halftone));
+        assert_eq!(Kind::from_word("dots"), None);
         assert_eq!(Job::OpenMaterials.extensions(), &["cfg"]);
         assert!(!Job::OpenMaterials.is_export());
         for l in Lang::ALL {

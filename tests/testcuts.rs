@@ -257,7 +257,14 @@ fn the_command_line_writes_the_two_tests_and_writes_nothing_over_a_limit() {
 fn the_command_line_engraves_with_each_further_way_of_dithering() {
     let img = format!("{}/examples/gradient.pgm", env!("CARGO_MANIFEST_DIR"));
     let mut programs = Vec::new();
-    for method in ["jarvis", "stucki", "sierra", "burkes"] {
+    for method in [
+        "jarvis",
+        "stucki",
+        "sierra",
+        "burkes",
+        "halftone",
+        "newsprint",
+    ] {
         let nc = out(&format!("{method}.nc"));
         let (ok, _, err) = run(&[
             "engrave",
