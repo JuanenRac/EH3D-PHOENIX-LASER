@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Two screens of clustered dots:** `--dither halftone` (round dots in a square grid) and `--dither newsprint` (the grid turned 45 degrees), also as the `dither` of a material and in the list of the window in the eight languages. The way used by default does not change. The translations have not been reviewed by a native speaker and nothing has been burnt with either screen.
+
 ## [0.1.9] - Safety of material ceilings and of saved projects (not tried on a machine)
 
 - **The power mode of a vector job:** the server applies `laser_mode` from its version 0.2.9; the note of `server vector` with `m3` now says that an older one ignores it and writes `M4`.

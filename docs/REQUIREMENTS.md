@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real laser, a real material or a real server: the G-code is checked by the program's own reader, the server is a stand-in, and the pictures for the marks are simulated.
 
-The register has 179 requirements: 153 implemented, 22 prototype, 4 planned and 0 validated. By progress: 153 done, 22 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 180 requirements: 154 implemented, 22 prototype, 4 planned and 0 validated. By progress: 154 done, 22 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -228,3 +228,4 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-177 | The window lists, changes, adds and removes the extra passes of the layers. | implemented | done | host-test | `tests/shopfloor::the_window_adds_and_removes_extra_passes_and_keeps_those_of_other_drawings_aside` | - |
 | PLAS-178 | The ceiling of a material holds over every extra pass. | implemented | done | host-test | `tests/shopfloor::the_ceiling_of_a_material_holds_over_every_extra_pass` | - |
 | PLAS-179 | A vector job carries the power mode and says that the server does not apply it. | prototype | partial | host-test | `tests/shopfloor::a_vector_job_carries_the_power_mode_and_warns_of_an_older_server` | The server writes its program with M4 whatever the job says; only a stand-in was used. |
+| PLAS-180 | A picture can be turned into a screen of clustered dots, square or turned 45 degrees, that keeps its darkness. | implemented | done | host-test | `src/dither::the_two_screens_keep_the_darkness_and_grow_their_dots_from_a_centre` | Only the dots are tested; nothing has been burnt with either screen. |

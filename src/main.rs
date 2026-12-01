@@ -54,7 +54,7 @@ const MAX_PROGRAM_BYTES: u64 = 256 << 20;
 const HELP: &str = "phoenix-laser: laser engraving from an image
 
   phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
-                [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
+                [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
                 [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -2263,7 +2263,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .or_else(|| material.as_ref().and_then(|(m, _)| m.dither.clone()))
                 .unwrap_or_else(|| "fs".to_string());
             let method = Method::from_word(&word, threshold).ok_or_else(|| {
-                format!("--dither '{word}' is not fs, atkinson, threshold, bayer, jarvis, stucki, sierra or burkes")
+                format!("--dither '{word}' is not fs, atkinson, threshold, bayer, jarvis, stucki, sierra, burkes, halftone or newsprint")
             })?;
             let tone = take_tone(&mut args, tone_base)?;
             let dry_run = switch(&mut args, "--dry-run");

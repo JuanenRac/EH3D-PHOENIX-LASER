@@ -691,7 +691,9 @@ fn a_method_of_dithering_that_does_not_exist_names_the_ones_that_do() {
     ]);
     assert!(!ok);
     assert!(
-        err.contains("fs, atkinson, threshold, bayer, jarvis, stucki, sierra or burkes"),
+        err.contains(
+            "fs, atkinson, threshold, bayer, jarvis, stucki, sierra, burkes, halftone or newsprint"
+        ),
         "{err}"
     );
 }
