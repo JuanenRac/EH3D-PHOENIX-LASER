@@ -459,7 +459,7 @@ The work is placed by one of the nine points of its box, and that point goes to 
 | `anchor` | bottom_left | the point of the box of the work that goes to the origin: `bottom_left`, `bottom`, `bottom_right`, `left`, `center`, `right`, `top_left`, `top` or `top_right` |
 | `accel_mm_s2` | 1000 | the acceleration of the head for the time of the work, from 1 to 100000 mm/s2 |
 
-The keys of `[job]` are `anchor` and `accel_mm_s2`.
+The keys of `[job]` are `anchor` and `accel_mm_s2`. `report --controller` and `verify --controller` take the acceleration and the rapid speed from a saved answer to `$$` instead (the slower of `$120` and `$121`, and of `$110` and `$111`, when both are listed) and keep the settings for what it does not list; `verify --accel` stays over the controller.
 
 ### `[live]`: the range of the live adjustment
 

@@ -48,6 +48,19 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// The same limits with the acceleration and the rapid speed that a controller lists, where it lists them: what it does not list stays as it was.
+    pub fn with_motion(mut self, motion: &crate::grblset::Motion) -> Limits {
+        if let Some(a) = motion.accel_mm_s2 {
+            self.accel_mm_s2 = a;
+        }
+        if let Some(r) = motion.max_rate_mm_min {
+            self.rapid_mm_min = r;
+        }
+        self
+    }
+}
+
 /// The checks that depend on the settings file and not on the machine alone: the forbidden zones of the bed and the interlocks.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Guard<'a> {

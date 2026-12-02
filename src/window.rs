@@ -3254,6 +3254,11 @@ impl Window {
             self.status = Status::Failed("the limits of the boxes are not valid".to_string());
             return false;
         };
+        // the time is worked out with the acceleration and the rapid speed that the controller lists, where it lists them
+        let limits = match self.shop.controller.as_ref() {
+            Some((_, dump)) => limits.with_motion(&dump.motion()),
+            None => limits,
+        };
         let guard = verify::guard_of(&self.settings);
         let mut verdict = match verify::verify_with(done.gcode.as_bytes(), &limits, &guard) {
             Ok(v) => v,
@@ -3269,6 +3274,11 @@ impl Window {
             .as_ref()
             .map(|(_, dump)| verdict.add_controller(dump, &limits, warns));
         let program = preview::read_with(&done.gcode, limits.arc_tolerance_mm);
+        let basis = self
+            .shop
+            .controller
+            .as_ref()
+            .map(|(_, dump)| crate::report::TimeBasis::of(&program, &limits, &dump.motion()));
         let analysis = match preview::analyse(&program, &self.preview_options(done.s_max)) {
             Ok(a) => a,
             Err(e) => {
@@ -3300,6 +3310,7 @@ impl Window {
                 zones: self.settings.zones.len(),
                 interlocks: &self.settings.interlocks,
                 controller: found.as_deref(),
+                time: basis.as_ref(),
             },
             self.lang,
         ));

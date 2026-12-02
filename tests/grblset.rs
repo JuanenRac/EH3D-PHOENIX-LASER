@@ -113,6 +113,104 @@ fn soft_limits_that_do_not_fit_the_homing_are_a_warning_and_never_serious() {
 }
 
 #[test]
+fn the_motion_of_the_controller_is_the_slower_axis_and_is_never_guessed() {
+    let motion = |text: &str| parse(text).unwrap().motion();
+    let m = motion("$32=1\n$110=8000\n$111=6000\n$120=500\n$121=300\n");
+    assert_eq!(m.accel_mm_s2, Some(300.0));
+    assert_eq!(m.max_rate_mm_min, Some(6000.0));
+    // one axis alone says nothing about the other, and a value the program does not work with is left out
+    let m = motion("$32=1\n$110=8000\n$120=500\n");
+    assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
+    let m = motion("$32=1\n$110=0\n$111=6000\n$120=500\n$121=200000\n");
+    assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
+    assert_eq!(motion("$32=1\n"), Default::default());
+    // the limits take what the controller lists and keep the rest
+    let limits = Limits::default();
+    let m = motion("$32=1\n$120=500\n$121=300\n");
+    let taken = limits.with_motion(&m);
+    assert_eq!(taken.accel_mm_s2, 300.0);
+    assert_eq!(taken.rapid_mm_min, limits.rapid_mm_min);
+    let m = motion("$32=1\n$110=4000\n$111=5000\n");
+    let taken = limits.with_motion(&m);
+    assert_eq!(taken.rapid_mm_min, 4000.0);
+    assert_eq!(taken.accel_mm_s2, limits.accel_mm_s2);
+    assert_eq!(limits.with_motion(&Default::default()), limits);
+}
+
+#[test]
+fn the_time_of_a_program_follows_the_acceleration_that_the_controller_lists() {
+    let program = file(
+        "corners.nc",
+        "G21\nG90\nF600\nM4 S100\nG1 X20\nG1 Y20\nG1 X0\nG1 Y0\nM5\nM2\n",
+    );
+    let base = "$13=0\n$30=1000\n$31=0\n$32=1\n";
+    let slow = file("slow.txt", &format!("{base}$120=50\n$121=50\n"));
+    let quick = file("quick.txt", &format!("{base}$120=20000\n$121=20000\n"));
+    let seconds = |args: &[&str]| -> f64 {
+        let (ok, out, err) = run(args);
+        assert!(ok, "{out}{err}");
+        let at = out.find("\"seconds\": ").expect("the record has the time") + 11;
+        out[at..]
+            .split([',', '\n'])
+            .next()
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    let by_slow = seconds(&["verify", &program, "--controller", &slow, "--json"]);
+    let by_quick = seconds(&["verify", &program, "--controller", &quick, "--json"]);
+    let by_default = seconds(&["verify", &program, "--json"]);
+    assert!(
+        by_slow > by_default && by_default > by_quick,
+        "{by_slow} {by_default} {by_quick}"
+    );
+    // an acceleration that the person gave is not taken over by the controller
+    let given = seconds(&["verify", &program, "--accel", "1000", "--json"]);
+    let kept = seconds(&[
+        "verify",
+        &program,
+        "--accel",
+        "1000",
+        "--controller",
+        &slow,
+        "--json",
+    ]);
+    assert_eq!(given, kept);
+    // the report says where the numbers came from, in each language
+    let both = file(
+        "both.txt",
+        &format!("{base}$110=4000\n$111=5000\n$120=500\n$121=300\n"),
+    );
+    let (ok, out, err) = run(&["report", &program, "--controller", &both, "--lang", "en"]);
+    assert!(ok, "{out}{err}");
+    assert!(
+        out.contains("Time: between") && out.contains("300 mm/s2") && out.contains("4000 mm/min"),
+        "{out}"
+    );
+    let (ok, out, _) = run(&["report", &program, "--controller", &slow, "--lang", "es"]);
+    assert!(
+        ok && out.contains("solo lista parte de lo necesario"),
+        "{out}"
+    );
+    let (ok, out, _) = run(&[
+        "report",
+        &program,
+        "--controller",
+        &file("none.txt", base),
+        "--lang",
+        "de",
+    ]);
+    assert!(
+        ok && out.contains("weder Beschleunigung noch Höchstgeschwindigkeit"),
+        "{out}"
+    );
+    // with no answer of the controller the report has no such line
+    let (ok, out, _) = run(&["report", &program, "--lang", "en"]);
+    assert!(ok && !out.contains("Time: between"), "{out}");
+}
+
+#[test]
 fn every_finding_is_said_in_the_eight_languages_with_the_same_places() {
     for kind in Kind::ALL {
         let s = kind.sentences();

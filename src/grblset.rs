@@ -28,6 +28,28 @@ impl Dump {
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
+
+    /// How the controller says that it moves: the acceleration and the top speed it lists. Each is the slower of its two axes (`$120` and `$121`, `$110` and `$111`), and one that is not
+    /// listed for both axes, or is not a value the program works with, is not guessed.
+    pub fn motion(&self) -> Motion {
+        let slower = |x: u32, y: u32| match (self.get(x), self.get(y)) {
+            (Some(a), Some(b)) => Some(a.min(b)).filter(|v| (1.0..=100_000.0).contains(v)),
+            _ => None,
+        };
+        Motion {
+            accel_mm_s2: slower(120, 121),
+            max_rate_mm_min: slower(110, 111),
+        }
+    }
+}
+
+/// What a controller lists of how fast it moves, as the time of a program is worked out with it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Motion {
+    /// The acceleration (mm/s2): the slower of `$120` and `$121`.
+    pub accel_mm_s2: Option<f64>,
+    /// The top speed, which is the speed of the rapid moves (mm/min): the slower of `$110` and `$111`.
+    pub max_rate_mm_min: Option<f64>,
 }
 
 /// Reads a saved listing. Lines such as `$32=1` or `$32=1 (laser mode)` are the settings; every other line (`ok`, the version, the start-up blocks `$N0=`) is left alone. A value that is not a

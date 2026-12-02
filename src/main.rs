@@ -766,11 +766,19 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
         overscan_mm: settings.verify.overscan_mm,
         arc_tolerance_mm: settings.verify.arc_tolerance_mm,
     };
+    // the time is worked out with the acceleration and the rapid speed that the controller lists, where it lists them
+    let limits = match &dump {
+        Some(d) => limits.with_motion(&d.motion()),
+        None => limits,
+    };
     let mut verdict = verify::verify_with(&bytes, &limits, &verify::guard_of(&settings))?;
     let found = dump
         .as_ref()
         .map(|dump| verdict.add_controller(dump, &limits, settings.verify.s_max_mismatch_warns));
     let program = preview::read_with(&String::from_utf8_lossy(&bytes), limits.arc_tolerance_mm);
+    let basis = dump
+        .as_ref()
+        .map(|d| report::TimeBasis::of(&program, &limits, &d.motion()));
     let watts = (m.laser_watts > 0.0).then_some(m.laser_watts);
     let analysis = preview::analyse(
         &program,
@@ -800,6 +808,7 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
                 zones: settings.zones.len(),
                 interlocks: &settings.interlocks,
                 controller: found.as_deref(),
+                time: basis.as_ref(),
             },
             lang,
         )
@@ -2820,8 +2829,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             if let Some(v) = flag(&mut args, "--max-speed")? {
                 l.max_speed_mm_min = num(&v, "--max-speed")?;
             }
-            if let Some(v) = flag(&mut args, "--accel")? {
-                l.accel_mm_s2 = num(&v, "--accel")?;
+            let accel_given = flag(&mut args, "--accel")?;
+            if let Some(v) = &accel_given {
+                l.accel_mm_s2 = num(v, "--accel")?;
             }
             if let Some(v) = flag(&mut args, "--bed")? {
                 let b = list(&v, "--bed")?;
@@ -2849,6 +2859,14 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .as_deref()
                 .map(testcli::read_dump)
                 .transpose()?;
+            // the time is worked out with what the controller lists; an acceleration that the person gave stays
+            if let Some(d) = &dump {
+                let given = l.accel_mm_s2;
+                l = l.with_motion(&d.motion());
+                if accel_given.is_some() {
+                    l.accel_mm_s2 = given;
+                }
+            }
             finish(&args, 1)?;
             let input = args.first().ok_or("verify needs a G-code file")?;
             let meta = fs::metadata(input).map_err(|e| format!("{input}: {e}"))?;
