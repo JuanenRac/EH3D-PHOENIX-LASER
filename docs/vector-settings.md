@@ -279,6 +279,8 @@ The check of a program (`phoenix-laser verify`). Work outside the bed is a failu
 
 The keys of `[verify]` are `overscan_mm`, `arc_tolerance_mm` and `s_max_mismatch_warns`.
 
+With a saved answer to `$$` that lists `$12` (the tolerance at which the controller cuts an arc) and a program that has arcs, `verify --controller` and the report say it when `arc_tolerance_mm` is more than ten times coarser than `$12` (the check is rougher than what the machine cuts) and also when it is more than ten times finer (the machine may stray from the arc more than the check looked at). Exactly ten times either way is not said. Both are warnings in the eight languages and neither changes the program; a `$12` that is not listed or is 0 is not guessed.
+
 ### `[send]`: what is held back before something goes to the server
 
 The laser plugin of the EH3D server is a simulator that refuses more than 40 % of full power until its own limit is changed, so a program, a vector job and a test fire are held here first to the lower of the limit of the machine (`max_power_percent` of `[machine]`) and this one, and the refusal says which limit it was. Nothing local uses it: the engraving, the cutting and the other commands keep the limit of the machine alone.
@@ -467,7 +469,7 @@ The keys of `[job]` are `anchor` and `accel_mm_s2`. `report --controller` and `v
 |---|---|---|
 | `allowed` | none | folders, separated by `;`, that every file the command line reads (a drawing, a picture, a program, a book of presets) or writes (a program, a drawing, a picture) has to be in; none keeps no file to any folder |
 
-The keys of `[paths]` are `allowed`. The folders must exist and are compared as the system resolves them (a `..` in a name, or a link, that leads out of them is out), also for a file that is not there yet (its folder is what counts). A file outside of them is refused with the folder list named in the error, before anything is read or written. It holds for the commands that name the settings file with `--config`; the settings file itself, the libraries of materials and the saved answers of a controller are not kept to the list, and neither is the window. A project of the suite never changes the list.
+The keys of `[paths]` are `allowed`. The folders must exist and are compared as the system resolves them (a `..` in a name, or a link, that leads out of them is out), also for a file that is not there yet (its folder is what counts). A file outside of them is refused with the folder list named in the error, before anything is read or written. It holds for the commands that name the settings file with `--config` (the libraries of materials and the projects of the suite are kept to the list too) and for the window, from the moment it loads a settings file that has the list: a drawing, a picture, a program, a library or a settings file outside of the folders is not read, and a program, a drawing, a picture, a library or a project is not written there. The settings file of the command line and the saved answers of a controller are not kept to the list. A settings file that the window loads later can only narrow the folders that hold: a list that reaches outside of them is refused and the window stays as it was, and a file with no list changes nothing, so the restriction never loosens while the window runs. A project of the suite never changes the list.
 
 ### `[live]`: the range of the live adjustment
 

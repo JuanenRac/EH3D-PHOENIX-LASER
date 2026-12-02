@@ -2713,6 +2713,7 @@ impl App {
 
 /// Writes the picture the window gave back as a PNG file, a new file unless `replace` is true.
 fn save_shot_png(image: &egui::ColorImage, path: &Path, replace: bool) -> Result<(), String> {
+    crate::pathlist::check_write(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut open = std::fs::OpenOptions::new();
     open.write(true);
     if replace {
