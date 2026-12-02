@@ -253,6 +253,137 @@ pub fn controller_job(mut args: Vec<String>) -> Result<(), String> {
     }
 }
 
+/// The first line of the list of the first run, in the order of [`Lang::ALL`].
+const FIRST_RUN_HEAD: [&str; 8] = [
+    "First run at a laser: a person does each step and ticks it off; the program checks none of this.",
+    "Primera puesta en marcha de un láser: una persona hace cada paso y lo marca; el programa no comprueba nada de esto.",
+    "Erste Inbetriebnahme eines Lasers: eine Person führt jeden Schritt aus und hakt ihn ab; das Programm prüft nichts davon.",
+    "Première mise en route d'un laser : une personne fait chaque étape et la coche ; le programme n'en vérifie aucune.",
+    "Prima messa in funzione di un laser: una persona esegue ogni passo e lo spunta; il programma non ne controlla nessuno.",
+    "レーザーの初回運転：各手順は人が実施して確認します。このプログラムはいずれも検査しません。",
+    "激光首次运行：每一步由人完成并逐项确认；本程序不会检查其中任何一项。",
+    "Primeira colocação de um laser em funcionamento: uma pessoa faz cada passo e assinala-o; o programa não verifica nenhum.",
+];
+
+/// The last line of the list of the first run.
+const FIRST_RUN_NOTE: [&str; 8] = [
+    "This list turns nothing on or off. Nothing of this program has been run on a real laser yet.",
+    "Esta lista no activa ni desactiva nada. Todavía nada de este programa se ha probado en un láser real.",
+    "Diese Liste schaltet nichts ein oder aus. Nichts an diesem Programm wurde bisher an einem echten Laser erprobt.",
+    "Cette liste n'active ni ne désactive rien. Rien de ce programme n'a encore été essayé sur un vrai laser.",
+    "Questo elenco non attiva né disattiva nulla. Niente di questo programma è ancora stato provato su un laser reale.",
+    "この一覧は何も有効化・無効化しません。このプログラムはまだ実際のレーザーで試されていません。",
+    "此清单不会开启或关闭任何功能。本程序尚未在真实激光器上运行过。",
+    "Esta lista não liga nem desliga nada. Nada deste programa foi ainda experimentado num laser real.",
+];
+
+/// The steps of the first run at a real laser, each in the order of [`Lang::ALL`]. They are read by a person: no part of the program asks for them or knows whether they were done.
+const FIRST_RUN: [[&str; 8]; 9] = [
+    [
+        "Clear the bed and its surroundings of anything that burns, keep a fire extinguisher within reach and switch on the extraction or open a window.",
+        "Despejar la cama y su entorno de todo lo que arda, tener un extintor al alcance y encender la extracción o abrir una ventana.",
+        "Bett und Umgebung von allem Brennbaren freiräumen, einen Feuerlöscher griffbereit halten und die Absaugung einschalten oder ein Fenster öffnen.",
+        "Dégager le plateau et ses abords de tout ce qui brûle, garder un extincteur à portée et mettre l'extraction en marche ou ouvrir une fenêtre.",
+        "Liberare il piano e i dintorni da tutto ciò che brucia, tenere a portata un estintore e accendere l'aspirazione o aprire una finestra.",
+        "ベッドとその周囲から燃えるものを取り除き、消火器を手の届く所に置き、排気装置を入れるか窓を開けます。",
+        "清除工作台及周围的可燃物，把灭火器放在伸手可及之处，并开启排风或打开窗户。",
+        "Libertar a mesa e os arredores de tudo o que arde, ter um extintor ao alcance e ligar a extração ou abrir uma janela.",
+    ],
+    [
+        "Wear goggles made for the wavelength of this laser, and let nobody in the room without them while it burns.",
+        "Ponerse gafas hechas para la longitud de onda de este láser y no dejar entrar a nadie sin ellas mientras quema.",
+        "Eine für die Wellenlänge dieses Lasers gebaute Schutzbrille tragen und niemanden ohne Brille im Raum lassen, solange er brennt.",
+        "Porter des lunettes prévues pour la longueur d'onde de ce laser et ne laisser entrer personne sans elles pendant qu'il grave.",
+        "Indossare occhiali adatti alla lunghezza d'onda di questo laser e non lasciare entrare nessuno senza mentre brucia.",
+        "このレーザーの波長に合った保護メガネをかけ、加工中はメガネのない人を部屋に入れません。",
+        "佩戴适合本激光波长的护目镜，加工期间不要让没有护目镜的人进入房间。",
+        "Usar óculos feitos para o comprimento de onda deste laser e não deixar entrar ninguém sem eles enquanto grava.",
+    ],
+    [
+        "Find the emergency stop and press it once with the head still: the laser must go off and the head must stop; do not go on if it does not.",
+        "Localizar la parada de emergencia y pulsarla una vez con el cabezal quieto: el láser debe apagarse y el cabezal pararse; si no ocurre, no continuar.",
+        "Den Not-Aus finden und einmal bei stehendem Kopf drücken: der Laser muss ausgehen und der Kopf anhalten; wenn nicht, nicht weitermachen.",
+        "Repérer l'arrêt d'urgence et l'actionner une fois tête immobile : le laser doit s'éteindre et la tête s'arrêter ; sinon, ne pas continuer.",
+        "Trovare l'arresto di emergenza e premerlo una volta a testa ferma: il laser deve spegnersi e la testa fermarsi; altrimenti non proseguire.",
+        "非常停止ボタンの位置を確かめ、ヘッドが止まっている状態で一度押します：レーザーが消えヘッドが止まらなければ先へ進みません。",
+        "找到急停按钮，在激光头静止时按一次：激光必须熄灭、激光头必须停下；否则不要继续。",
+        "Localizar a paragem de emergência e carregar nela uma vez com a cabeça parada: o laser tem de se apagar e a cabeça parar; se não, não continuar.",
+    ],
+    [
+        "Open each interlock one at a time (door, lid, key): the laser must not turn on while any of them is open.",
+        "Abrir cada enclavamiento por separado (puerta, tapa, llave): el láser no debe encenderse mientras alguno esté abierto.",
+        "Jede Verriegelung einzeln öffnen (Tür, Deckel, Schlüssel): der Laser darf nicht angehen, solange eine offen ist.",
+        "Ouvrir chaque verrouillage un par un (porte, capot, clé) : le laser ne doit pas s'allumer tant qu'un seul est ouvert.",
+        "Aprire ogni interblocco uno alla volta (porta, coperchio, chiave): il laser non deve accendersi finché uno è aperto.",
+        "インターロック（扉・カバー・キー）を一つずつ開けます：どれか一つでも開いている間はレーザーが点灯してはいけません。",
+        "逐个打开联锁装置（门、盖、钥匙）：只要有一个打开，激光就不能开启。",
+        "Abrir cada bloqueio de segurança um de cada vez (porta, tampa, chave): o laser não pode acender enquanto algum estiver aberto.",
+    ],
+    [
+        "Save the answer of the controller to $$ and run `phoenix-laser controller` on it: `$32` must be 1 (laser mode) and `$30` the full power of the program.",
+        "Guardar la respuesta del controlador a $$ y pasarle `phoenix-laser controller`: `$32` debe ser 1 (modo láser) y `$30` la potencia máxima del programa.",
+        "Die Antwort der Steuerung auf $$ speichern und `phoenix-laser controller` darauf anwenden: `$32` muss 1 sein (Lasermodus), `$30` die volle Leistung des Programms.",
+        "Enregistrer la réponse du contrôleur à $$ et lui appliquer `phoenix-laser controller` : `$32` doit valoir 1 (mode laser) et `$30` la pleine puissance du programme.",
+        "Salvare la risposta del controllore a $$ e darla a `phoenix-laser controller`: `$32` deve essere 1 (modalità laser) e `$30` la piena potenza del programma.",
+        "`$$` へのコントローラの応答を保存し `phoenix-laser controller` で調べます：`$32` は 1（レーザーモード）、`$30` はプログラムの最大出力と一致している必要があります。",
+        "保存控制器对 `$$` 的应答并用 `phoenix-laser controller` 检查：`$32` 必须为 1（激光模式），`$30` 必须等于程序的满功率。",
+        "Guardar a resposta do controlador a $$ e passá-la a `phoenix-laser controller`: `$32` tem de ser 1 (modo laser) e `$30` a potência máxima do programa.",
+    ],
+    [
+        "Check the program with `phoenix-laser verify` and read every note: a program that fails is not run, and a note is not for skipping.",
+        "Comprobar el programa con `phoenix-laser verify` y leer cada nota: un programa que falla no se ejecuta y una nota no se salta.",
+        "Das Programm mit `phoenix-laser verify` prüfen und jede Notiz lesen: ein durchgefallenes Programm wird nicht gefahren, eine Notiz nicht übergangen.",
+        "Vérifier le programme avec `phoenix-laser verify` et lire chaque note : un programme en échec n'est pas lancé et une note ne se saute pas.",
+        "Controllare il programma con `phoenix-laser verify` e leggere ogni nota: un programma che fallisce non si esegue e una nota non si salta.",
+        "`phoenix-laser verify` でプログラムを検査し、すべての注記を読みます：不合格のプログラムは実行せず、注記も読み飛ばしません。",
+        "用 `phoenix-laser verify` 检查程序并阅读每条提示：未通过的程序不要运行，提示也不能跳过。",
+        "Verificar o programa com `phoenix-laser verify` e ler cada nota: um programa que falha não se executa e uma nota não se salta.",
+    ],
+    [
+        "Frame the job with the laser off (`phoenix-laser frame`) and see that the head stays over the material and inside the bed.",
+        "Enmarcar el trabajo con el láser apagado (`phoenix-laser frame`) y ver que el cabezal queda sobre el material y dentro de la cama.",
+        "Den Auftrag bei ausgeschaltetem Laser abfahren (`phoenix-laser frame`) und prüfen, dass der Kopf über dem Material und im Bett bleibt.",
+        "Encadrer le travail laser éteint (`phoenix-laser frame`) et vérifier que la tête reste sur la matière et dans le plateau.",
+        "Inquadrare il lavoro a laser spento (`phoenix-laser frame`) e vedere che la testa resti sul materiale e dentro il piano.",
+        "レーザーを消したまま `phoenix-laser frame` で枠をなぞり、ヘッドが材料の上とベッドの内側にとどまることを確かめます。",
+        "关闭激光，用 `phoenix-laser frame` 走一遍外框，确认激光头始终在材料上方且在工作台内。",
+        "Percorrer o contorno do trabalho com o laser desligado (`phoenix-laser frame`) e ver que a cabeça fica sobre o material e dentro da mesa.",
+    ],
+    [
+        "Make the first burn at the lowest power on a scrap of the same material, with a person watching it all the time and a hand near the stop.",
+        "Hacer la primera quema con la potencia más baja sobre un retal del mismo material, con alguien mirando todo el tiempo y una mano cerca de la parada.",
+        "Den ersten Brand mit kleinster Leistung auf einem Rest desselben Materials machen, ständig beobachtet und mit einer Hand nahe dem Not-Aus.",
+        "Faire la première gravure à la puissance la plus basse sur une chute du même matériau, sous surveillance constante et une main près de l'arrêt.",
+        "Fare la prima bruciatura alla potenza più bassa su uno scarto dello stesso materiale, sempre sorvegliata e con una mano vicino all'arresto.",
+        "最初の加工は同じ材料の端材で最小の出力で行い、常に誰かが見守り、手を停止ボタンの近くに置きます。",
+        "第一次加工用同种材料的边角料、以最低功率进行，全程有人看守，手放在急停按钮附近。",
+        "Fazer a primeira queima com a potência mais baixa num resto do mesmo material, sempre vigiada e com uma mão perto da paragem.",
+    ],
+    [
+        "Write down what worked: `phoenix-laser record` puts the power and the speed of a good test into the library of materials, marked as not verified.",
+        "Anotar lo que funcionó: `phoenix-laser record` pone la potencia y la velocidad de una buena prueba en la biblioteca de materiales, sin verificar.",
+        "Festhalten, was funktioniert hat: `phoenix-laser record` trägt Leistung und Geschwindigkeit eines guten Tests als nicht geprüft in die Materialbibliothek ein.",
+        "Noter ce qui a fonctionné : `phoenix-laser record` place la puissance et la vitesse d'un bon essai dans la bibliothèque de matériaux, non vérifiées.",
+        "Annotare ciò che ha funzionato: `phoenix-laser record` mette potenza e velocità di una buona prova nella libreria dei materiali, non verificate.",
+        "うまくいった値を記録します：`phoenix-laser record` は良好なテストの出力と速度を、未検証としてライブラリに書き込みます。",
+        "记下行得通的参数：`phoenix-laser record` 会把一次良好测试的功率和速度以“未验证”写入材料库。",
+        "Anotar o que funcionou: `phoenix-laser record` põe a potência e a velocidade de um bom teste na biblioteca de materiais, por verificar.",
+    ],
+];
+
+/// `checklist`: the steps of the first run at a real laser, in a language. It writes a list to be read by a person and checks nothing.
+pub fn checklist_job(mut args: Vec<String>) -> Result<(), String> {
+    let lang = language(&mut args)?;
+    finish(&args, 0)?;
+    let i = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
+    println!("{}", FIRST_RUN_HEAD[i]);
+    for (n, step) in FIRST_RUN.iter().enumerate() {
+        println!("{}. {}", n + 1, step[i]);
+    }
+    println!("{}", FIRST_RUN_NOTE[i]);
+    Ok(())
+}
+
 pub fn explain_job(mut args: Vec<String>) -> Result<(), String> {
     let lang = language(&mut args)?;
     finish(&args, 2)?;

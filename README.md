@@ -17,7 +17,7 @@
 
 ---
 
-**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-laser`) with 1136 tests that run on a computer: it turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG, DXF and LBRN2 drawings and writes the G-code that cuts their contours (the inside ones first, the width of the beam taken into account, bridges, several passes) and engraves their shapes with lines, with the settings of each layer in a file, burns text, QR codes and barcodes, checks a program against the limits of the machine, and writes a power-against-feed test grid. It has a window (built with `--features gui`), the docking frame of the suite with thirteen panels and four workspaces, that opens a picture or a drawing, shows the path of the laser, lets the settings be changed and exports the G-code; the window has not been looked at on a screen by a person. The reader of LBRN2 projects was measured on twelve real projects of one laser maker (all twelve are read, and the one picture among them is decoded and engraved by dots; the direction of their y axis was never confirmed with a real part). It can also send a program to the laser plugin of the EH3D server and follow, hold or stop the job (`phoenix-laser server`), tested against a stand-in of the server only. **Nothing here has run on a real laser**: nothing made from those projects or from anything else was cut or burnt on a machine.
+**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-laser`) with 1140 tests that run on a computer: it turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG, DXF and LBRN2 drawings and writes the G-code that cuts their contours (the inside ones first, the width of the beam taken into account, bridges, several passes) and engraves their shapes with lines, with the settings of each layer in a file, burns text, QR codes and barcodes, checks a program against the limits of the machine, and writes a power-against-feed test grid. It has a window (built with `--features gui`), the docking frame of the suite with thirteen panels and four workspaces, that opens a picture or a drawing, shows the path of the laser, lets the settings be changed and exports the G-code; the window has not been looked at on a screen by a person. The reader of LBRN2 projects was measured on twelve real projects of one laser maker (all twelve are read, and the one picture among them is decoded and engraved by dots; the direction of their y axis was never confirmed with a real part). It can also send a program to the laser plugin of the EH3D server and follow, hold or stop the job (`phoenix-laser server`), tested against a stand-in of the server only. **Nothing here has run on a real laser**: nothing made from those projects or from anything else was cut or burnt on a machine.
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | Version | `0.1.9` |
 | Maturity | Functional |
-| Tests | 1136 |
+| Tests | 1140 |
 | Stack | Rust |
 | On real hardware | Not tried: nothing here has run on a machine |
 
@@ -46,7 +46,7 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Core | 🟡 | turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG and DXF drawings and cuts or engraves them by layer (ordered contours, beam width, bridges, passes, hatch), and a power-against-feed test grid; tested on a computer with normal and damaged input, not with a collection of real files. |
 | Command line | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) runs the same functions as the library and prints the result; every error comes back as a message and a non-zero exit code. |
-| Tests | 🟡 | 1136 tests pass (`cargo test`), with normal cases, edge cases and damaged input. |
+| Tests | 🟡 | 1140 tests pass (`cargo test`), with normal cases, edge cases and damaged input. |
 | Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason; no independent review. |
 | Window | 🟠 | Written (egui, `--features gui`) as the docking frame of the suite: open or drop a picture or an SVG, DXF or LBRN2 drawing, see the path of the laser (the cut in one colour, the travel dim), edit the table of layers, the modes for text, QR code, barcode, marks, frame and focus, a calibration grid, zoom and pan, estimate the time, check, report, send to the server, export; its logic is tested, but it has not been looked at on a screen by a person. |
 | Real hardware | 🔴 | Not tried: nothing here has been run on a machine. |
@@ -104,6 +104,7 @@ Each line is one part of this repository and the light says how far it is today.
 * **Ordered dithering** (`src/dither.rs`): `--dither bayer` (also in the window) decides each dot by its own place and grey with an 8 x 8 Bayer matrix, so the pattern is regular and the same grey always burns the same dots; the tests check that each level of the matrix appears once and that the darkness of a grey is kept.
 * **A check that reads like the controller** (`src/preview.rs`, `src/verify.rs`): spaces inside a number count for nothing; `M3` left on while the head waits, pauses or ends, a `$` command inside a program, a part that cannot be read, `G93`, the M codes other controllers use for a laser, characters GRBL obeys at once and a program too long to be read whole make `verify` fail, and no other note can push a danger out of the report. It also fails what the controller would refuse (comments in brackets do not nest, words it does not know, words that cannot share a line, a line too long, a checksum), a move after `M2`, and writing what the controller keeps (`G10`, `G28.1`, `G30.1`); the commands and the window write no program that fails the check (`src/gate.rs`), and a power is never written above the one asked.
 * **Settings of the controller and alarms** (`src/grblset.rs`, `src/grblcodes.rs`): `phoenix-laser controller` compares a saved answer to `$$` with the machine (laser mode, full power `$30`, least power, inches, travel), `verify --controller` adds it to the verdict and `phoenix-laser explain` says what an alarm or an error means, in the eight languages; nothing is sent to a machine, and no listing or alarm of a real controller has been tried.
+* **First run at a laser** (`src/testcli.rs`): `phoenix-laser checklist` lists, in the eight languages, the steps a person does before the first burn (extinguisher, goggles, emergency stop, interlocks, settings of the controller, the check, the frame, a first burn at the lowest power); it only prints and checks nothing.
 * **Dynamic or constant power** (`src/lasermode.rs`): `laser_mode = m4|m3` in `[machine]`, in a profile or in the window. `M4` is the default; with `M3` the programs get run-ups and run-outs with the laser off, the check notes where constant power burns more, and the controller must be in laser mode (`$32=1`) in both. Not tried on a machine.
 * **Tests of the line spacing and the beam width** (`src/calibrate.rs`): `phoenix-laser interval` fills a row of squares at different spacings and `phoenix-laser kerf` cuts a rectangle into strips whose gap gives the width of the beam; both are written only when they pass the check, and nothing has been burnt.
 * **At the machine and after a test** (`src/winshop.rs`, `src/libedit.rs`): the window reads a saved answer to `$$` and then writes and sends nothing it speaks against, explains alarms and holds the extra passes of the layers; `report --controller` says what the controller answered or that it was not read; `record` and `merge` grow a library of materials without writing over anything unasked; a cut can be perforated (`perf_cut`, `perf_gap`) and lines drawn twice cut once (`merge_doubled`). The switch `s_max_mismatch_warns` (off) lets a different `$30` be a warning: a wrongly scaled power can burn more than asked. Nothing was tried on a machine.
@@ -207,6 +208,7 @@ phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--m
 phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [--material NAME --materials FILE] [--controller SETTINGS.txt]
 phoenix-laser controller SETTINGS.txt [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
+phoenix-laser checklist [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf --gap MM [--strips 10]
@@ -248,7 +250,7 @@ To take a picture of the window without opening it by hand, run it with `--shot 
 
 ## 🧪 Testing
 
-The suite has 1136 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
+The suite has 1140 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
 
 ## 🏗️ Build & Release
 

@@ -82,6 +82,37 @@ fn each_setting_that_disagrees_is_found_and_the_unknown_is_serious() {
 }
 
 #[test]
+fn soft_limits_that_do_not_fit_the_homing_are_a_warning_and_never_serious() {
+    let with = |extra: &str| kinds(&format!("{GOOD}{extra}"));
+    assert_eq!(with("$20=0\n$22=1\n"), vec![Kind::SoftLimitsOff]);
+    assert_eq!(with("$20=1\n$22=0\n"), vec![Kind::SoftLimitsNoHoming]);
+    assert!(with("$20=1\n$22=1\n").is_empty());
+    assert!(with("$20=0\n$22=0\n").is_empty());
+    // what the listing does not give is not guessed
+    assert!(with("$20=0\n").is_empty());
+    assert!(with("$22=1\n").is_empty());
+    assert!(!Kind::SoftLimitsOff.serious() && !Kind::SoftLimitsNoHoming.serious());
+    // a warning is a note of the verdict: the program still passes, and the serious findings still stop it
+    let program = b"G21\nG90\nF3000\nM4 S100\nG1 X10\nM5\nM2\n";
+    let limits = Limits::default();
+    let mut v = verify(program, &limits).unwrap();
+    v.add_controller(
+        &parse(&format!("{GOOD}$20=0\n$22=1\n")).unwrap(),
+        &limits,
+        false,
+    );
+    assert!(v.passes(), "{:?}", v.problems);
+    assert!(v.notes.iter().any(|n| n.contains("$20=0")), "{:?}", v.notes);
+    let mut v = verify(program, &limits).unwrap();
+    v.add_controller(
+        &parse(&format!("{}$20=0\n$22=1\n", GOOD.replace("$32=1", "$32=0"))).unwrap(),
+        &limits,
+        false,
+    );
+    assert!(!v.passes());
+}
+
+#[test]
 fn every_finding_is_said_in_the_eight_languages_with_the_same_places() {
     for kind in Kind::ALL {
         let s = kind.sentences();
@@ -225,4 +256,40 @@ fn the_command_line_explains_an_answer() {
     let (ok, _, err) = run(&["explain", "error:200"]);
     assert!(!ok && err.contains("not in the table"), "{err}");
     assert!(!run(&["explain"]).0);
+}
+
+#[test]
+fn the_checklist_of_the_first_run_is_said_in_the_eight_languages_and_checks_nothing() {
+    let codes = ["en", "es", "de", "fr", "it", "ja", "zh", "pt"];
+    let mut said: Vec<String> = Vec::new();
+    for code in codes {
+        let (ok, out, err) = run(&["checklist", "--lang", code]);
+        assert!(ok, "{code}: {err}");
+        let lines: Vec<&str> = out.lines().collect();
+        // a heading, nine steps and a closing line
+        assert_eq!(lines.len(), 11, "{code}: {out}");
+        for (n, line) in lines[1..10].iter().enumerate() {
+            assert!(line.starts_with(&format!("{}. ", n + 1)), "{code}: {line}");
+        }
+        for line in &lines {
+            assert!(line.chars().count() <= 260, "{code}: {line}");
+        }
+        assert!(!said.contains(&out), "{code} repeats another language");
+        said.push(out);
+    }
+    // the steps that name a command of the program name the same ones in every language
+    for out in &said {
+        for word in [
+            "phoenix-laser controller",
+            "phoenix-laser verify",
+            "phoenix-laser frame",
+            "phoenix-laser record",
+        ] {
+            assert!(out.contains(word), "{word} is missing");
+        }
+        assert!(out.contains("$32") && out.contains("$30"));
+    }
+    // it only prints: it takes no file, and a wrong language or argument is refused
+    assert!(!run(&["checklist", "--lang", "xx"]).0);
+    assert!(!run(&["checklist", "something"]).0);
 }

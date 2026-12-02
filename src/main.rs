@@ -93,6 +93,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
   phoenix-laser controller SETTINGS.txt [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
   phoenix-laser explain ALARM:n|error:n [--lang CODE]
+  phoenix-laser checklist [--lang CODE]
   phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser kerf --gap MM [--strips 10]
@@ -2412,6 +2413,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "report" => report_job(args),
         "controller" => testcli::controller_job(args),
         "explain" => testcli::explain_job(args),
+        "checklist" => testcli::checklist_job(args),
         "record" => testcli::record_job(args),
         "merge" => testcli::merge_job(args),
         "interval" => testcli::interval_job(args),
