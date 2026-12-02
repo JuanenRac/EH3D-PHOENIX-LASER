@@ -180,7 +180,7 @@ fn the_motion_of_the_controller_is_the_slower_axis_and_is_never_guessed() {
     // one axis alone says nothing about the other, and a value the program does not work with is left out
     let m = motion("$32=1\n$110=8000\n$120=500\n");
     assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
-    let m = motion("$32=1\n$110=0\n$111=6000\n$120=500\n$121=200000\n");
+    let m = motion("$32=1\n$110=0\n$111=6000\n$120=0.5\n$121=200000\n");
     assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
     assert_eq!(motion("$32=1\n"), Default::default());
     // the limits take what the controller lists and keep the rest
