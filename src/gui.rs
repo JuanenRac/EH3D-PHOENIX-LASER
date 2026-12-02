@@ -1747,7 +1747,8 @@ impl App {
             .default_open(true)
             .show(ui, |ui| {
                 for note in self.win.warnings.iter().take(20) {
-                    ui.label(egui::RichText::new(note.as_str()).color(DIM).small());
+                    let said = crate::lang::localize_note(note, self.win.lang);
+                    ui.label(egui::RichText::new(said).color(DIM).small());
                 }
             });
     }

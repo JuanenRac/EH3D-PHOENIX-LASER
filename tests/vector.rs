@@ -471,6 +471,43 @@ fn work_that_does_not_fit_the_bed_is_refused_and_nothing_is_written() {
 }
 
 #[test]
+fn the_note_of_an_svg_with_no_size_is_said_in_the_language_of_the_person() {
+    let s = Scratch::new("nosize");
+    let bare = s.write(
+        "bare.svg",
+        r##"<svg><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
+    );
+    let sized = s.write("sized.svg", PLATE_SVG);
+    let say = |file: &str, code: &str| {
+        let out = Command::new(BIN)
+            .args(["layers", file])
+            .env("LC_ALL", code)
+            .output()
+            .expect("the program starts");
+        assert!(out.status.success(), "{code}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    for (code, word) in [
+        ("en", "guess"),
+        ("es", "conjetura"),
+        ("de", "Vermutung"),
+        ("fr", "supposition"),
+        ("it", "congettura"),
+        ("ja", "推測"),
+        ("zh", "推测"),
+        ("pt", "suposição"),
+    ] {
+        let err = say(&bare, code);
+        assert!(
+            err.contains("note: ") && err.contains(word) && err.contains("0.2646"),
+            "{code}: {err}"
+        );
+        // a drawing that gives its size says nothing of the kind
+        assert!(!say(&sized, code).contains(word), "{code}");
+    }
+}
+
+#[test]
 fn the_options_and_the_files_that_are_wrong_say_so() {
     let s = Scratch::new("wrong");
     let input = s.write("sq.dxf", SQUARE_DXF);

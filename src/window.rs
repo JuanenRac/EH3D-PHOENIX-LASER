@@ -4814,7 +4814,7 @@ mod tests {
         let s = Scratch::new("vec-notes");
         let p = s.write(
             "n.svg",
-            r##"<svg><text x="0" y="0">hello</text><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
+            r##"<svg width="20mm" height="20mm" viewBox="0 0 20 20"><text x="0" y="0">hello</text><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
         );
         let mut w = Window::new(Lang::En);
         assert!(w.open_vector(&p));

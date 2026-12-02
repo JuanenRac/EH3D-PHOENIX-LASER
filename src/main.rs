@@ -265,7 +265,7 @@ fn take_material(args: &mut Vec<String>) -> Result<Option<(Material, String)>, S
     })?;
     // a material that says it was never tried is used, but the person is told
     if let Some(note) = found.trust_note() {
-        eprintln!("note: {note}");
+        say_note(&note);
     }
     Ok(Some((found.clone(), file)))
 }
@@ -482,6 +482,14 @@ fn drawing_settings(
     Ok((s, sources))
 }
 
+/// Prints a note of a reading on the error output, in the language of the system when it is one of those the program says in the eight.
+fn say_note(note: &str) {
+    eprintln!(
+        "note: {}",
+        eh3d_phoenix_laser::lang::localize_note(note, Lang::from_env())
+    );
+}
+
 /// Reads an SVG, DXF or LBRN2 file, with the limit on its size that the settings give.
 fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> {
     let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
@@ -546,7 +554,7 @@ fn emit_plan(
         }
     }
     for note in &planned.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     let st = &planned.stats;
     println!(
@@ -714,7 +722,7 @@ fn layers_job(mut args: Vec<String>) -> Result<(), String> {
         );
     }
     for note in &drawing.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     Ok(())
 }
@@ -835,7 +843,7 @@ fn convert_job(mut args: Vec<String>) -> Result<(), String> {
         format.name()
     );
     for note in &drawing.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     Ok(())
 }
@@ -1509,7 +1517,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             let (_, drawing) = read_drawing(path, &settings)?;
             let (job, notes) = server::vector_job(&drawing, &settings)?;
             for note in &notes {
-                eprintln!("note: {note}");
+                say_note(note);
             }
             server::check_vector_before_send(&job, &settings)?;
             let file_name = Path::new(path)
@@ -2292,7 +2300,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 let project =
                     read_project(&bytes, &limits.read).map_err(|e| format!("{}: {e}", args[0]))?;
                 for note in &project.drawing.warnings {
-                    eprintln!("note: {note}");
+                    say_note(note);
                 }
                 let n = usize::try_from(picture_no).unwrap_or(0);
                 let Some(pic) = n.checked_sub(1).and_then(|i| project.pictures.get(i)) else {
