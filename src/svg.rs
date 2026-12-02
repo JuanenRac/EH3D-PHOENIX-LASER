@@ -1351,7 +1351,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
 fn warn_of_scale(
     attrs: &[(String, String)],
     page: (Option<f64>, Option<f64>),
-    view: (Option<&str>, Option<Vec<f64>>),
+    view: (Option<&str>, Option<&[f64]>),
     px_mm: f64,
     col: &mut Collector,
 ) {
@@ -1390,7 +1390,13 @@ fn root_frame(attrs: &[(String, String)], ctx: &mut Ctx, px_mm: f64, col: &mut C
     let view = raw_view
         .and_then(|v| numbers(v).ok())
         .filter(|v| v.len() == 4 && v[2] > 0.0 && v[3] > 0.0);
-    warn_of_scale(attrs, (width, height), (raw_view, view), px_mm, col);
+    warn_of_scale(
+        attrs,
+        (width, height),
+        (raw_view, view.as_deref()),
+        px_mm,
+        col,
+    );
     let (scale, offset, page_h) = match view {
         Some(v) => {
             let by_width = width.map(|w| w / v[2]);
