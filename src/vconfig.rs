@@ -1817,7 +1817,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -1834,7 +1834,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, calibrate, text, qr, barcode, marks, server, send, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }
