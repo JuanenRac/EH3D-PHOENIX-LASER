@@ -1006,6 +1006,36 @@ impl TextSettings {
     }
 }
 
+/// The folders that the files of the command line are kept to (`[paths]`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PathsSettings {
+    /// The folders a file may be read from or written to by a command; none (the default) holds no file to any folder.
+    pub allowed: Vec<String>,
+}
+
+/// The most folders `[paths]` lists, and the longest name of one.
+pub const MAX_ALLOWED_FOLDERS: usize = 32;
+pub const MAX_FOLDER_CHARS: usize = 260;
+
+impl PathsSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.allowed.len() > MAX_ALLOWED_FOLDERS {
+            return Err(format!(
+                "paths allowed lists {} folders: at most {MAX_ALLOWED_FOLDERS}",
+                self.allowed.len()
+            ));
+        }
+        for folder in &self.allowed {
+            if folder.trim().is_empty() || folder.chars().count() > MAX_FOLDER_CHARS {
+                return Err(format!(
+                    "paths allowed holds a folder that is empty or longer than {MAX_FOLDER_CHARS} characters"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The check of a program (`phoenix-laser verify`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VerifySettings {
@@ -1145,6 +1175,8 @@ pub struct Settings {
     pub focus: FocusSettings,
     pub trace: TraceSettings,
     pub verify: VerifySettings,
+    /// The folders the files of a command are kept to (`[paths]`).
+    pub paths: PathsSettings,
     pub calibrate: CalibrateSettings,
     pub text: TextSettings,
     /// The QR symbol (`phoenix-laser qr`).
@@ -1200,6 +1232,7 @@ impl Default for Settings {
             focus: FocusSettings::default(),
             trace: TraceSettings::default(),
             verify: VerifySettings::default(),
+            paths: PathsSettings::default(),
             calibrate: CalibrateSettings::default(),
             text: TextSettings::default(),
             qr: QrSettings::default(),
@@ -1311,6 +1344,7 @@ impl Settings {
         self.focus.validate()?;
         self.trace.validate()?;
         self.verify.validate()?;
+        self.paths.validate()?;
         self.calibrate.validate()?;
         self.text.validate()?;
         self.qr.validate()?;
@@ -1424,6 +1458,16 @@ fn set_layer(p: &mut LayerParams, key: &str, value: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// The folders of a `[paths]` value: names separated by `;`, with the spaces around each taken off and the empty ones left out.
+fn folders(value: &str) -> Vec<String> {
+    value
+        .split(';')
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result<(), String> {
     let lim: &mut Limits = &mut s.read.limits;
     match (section, key) {
@@ -1519,6 +1563,7 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("verify", "overscan_mm") => s.verify.overscan_mm = number(value)?,
         ("verify", "arc_tolerance_mm") => s.verify.arc_tolerance_mm = number(value)?,
         ("verify", "s_max_mismatch_warns") => s.verify.s_max_mismatch_warns = switch(value)?,
+        ("paths", "allowed") => s.paths.allowed = folders(value),
         ("calibrate", "steps") => {
             s.calibrate.steps =
                 u32::try_from(whole(value)?).map_err(|_| "steps is too large".to_string())?

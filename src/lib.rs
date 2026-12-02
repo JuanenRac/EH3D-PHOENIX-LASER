@@ -37,6 +37,7 @@ pub mod materials;
 pub mod offset;
 pub mod order;
 pub mod panels;
+pub mod pathlist;
 pub mod presets;
 pub mod preview;
 pub mod qr;

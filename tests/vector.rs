@@ -471,6 +471,62 @@ fn work_that_does_not_fit_the_bed_is_refused_and_nothing_is_written() {
 }
 
 #[test]
+fn files_outside_of_the_folders_of_the_settings_are_refused_before_they_are_read_or_written() {
+    let s = Scratch::new("paths");
+    let inside = s.0.join("work");
+    let outside = s.0.join("elsewhere");
+    fs::create_dir_all(&inside).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    let put = |dir: &PathBuf, name: &str| -> String {
+        let p = dir.join(name);
+        fs::write(&p, SQUARE_DXF).unwrap();
+        p.to_string_lossy().into_owned()
+    };
+    let (here, there) = (put(&inside, "sq.dxf"), put(&outside, "sq.dxf"));
+    let list = format!("[paths]\nallowed = {}\n", inside.to_string_lossy());
+    let cfg = s.write("paths.cfg", &list);
+    let made = |dir: &PathBuf| dir.join("o.nc").to_string_lossy().into_owned();
+    // inside, the command works and writes where it is told
+    let (c, _, e) = run(&["cut", &here, &made(&inside), "--config", &cfg]);
+    assert_eq!(c, Some(0), "{e}");
+    assert!(inside.join("o.nc").exists());
+    // a drawing outside of the folders is refused with the reason, and nothing is written
+    let _ = fs::remove_file(inside.join("o.nc"));
+    let (c, _, e) = run(&["cut", &there, &made(&inside), "--config", &cfg]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    assert!(!inside.join("o.nc").exists());
+    // a program that would be written outside is refused too
+    let (c, _, e) = run(&["cut", &here, &made(&outside), "--config", &cfg]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    assert!(!outside.join("o.nc").exists());
+    // a `..` that leads out is out
+    let sneaky = inside.join("..").join("elsewhere").join("sq.dxf");
+    let (c, _, e) = run(&[
+        "cut",
+        &sneaky.to_string_lossy(),
+        &made(&inside),
+        "--config",
+        &cfg,
+    ]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    // with no list nothing is kept, and a folder of the list that is not there refuses the command
+    let plain = s.write("plain.cfg", "[machine]\nmax_power_percent = 100\n");
+    let (c, _, e) = run(&["cut", &there, &made(&outside), "--config", &plain]);
+    assert_eq!(c, Some(0), "{e}");
+    let missing = s.0.join("missing");
+    let bad = s.write(
+        "bad.cfg",
+        &format!("[paths]\nallowed = {}\n", missing.to_string_lossy()),
+    );
+    let (c, _, e) = run(&["cut", &here, &made(&inside), "--config", &bad]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("missing"), "{e}");
+}
+
+#[test]
 fn a_book_of_presets_keeps_its_links_from_one_run_to_the_next() {
     use eh3d_phoenix_laser::commonmat::What;
     use eh3d_phoenix_laser::presets::{Binding, Book, Preset, Target};

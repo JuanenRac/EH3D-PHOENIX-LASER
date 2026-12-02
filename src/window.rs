@@ -825,6 +825,7 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 
 /// As `write_atomic`, for bytes that are not text (a picture).
 pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    crate::pathlist::check_write(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
     std::fs::write(&tmp, bytes)
         .and_then(|()| std::fs::rename(&tmp, path))
