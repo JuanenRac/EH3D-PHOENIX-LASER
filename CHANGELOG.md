@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Safety, an SVG whose size is a guess says so:** a `width` or `height` that is a percentage, `auto` or damaged, a view box that cannot be read, and a page and a view box of another shape are now told in the notes of the reading (command line and window), since a part cut at the wrong scale is wasted material. The way the drawing is read does not change, and a drawing with no size at all still says nothing. Tried on files written for the tests (LAS-027).
 - **Two screens of clustered dots:** `--dither halftone` (round dots in a square grid) and `--dither newsprint` (the grid turned 45 degrees), also as the `dither` of a material and in the list of the window in the eight languages. The way used by default does not change. The translations have not been reviewed by a native speaker and nothing has been burnt with either screen.
 
 ## [0.1.9] - Safety of material ceilings and of saved projects (not tried on a machine)

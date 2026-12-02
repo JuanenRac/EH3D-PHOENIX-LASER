@@ -1346,14 +1346,51 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
     Ok(reader.col.finish())
 }
 
+/// Tells what makes the size of a drawing a guess: a width or a height that cannot be read as a length (a percentage, `auto`, damage), a view box that cannot be read, and a page and a view box
+/// of another shape. Nothing here changes how the drawing is read; a part cut at the wrong scale is what these notes are for.
+fn warn_of_scale(
+    attrs: &[(String, String)],
+    page: (Option<f64>, Option<f64>),
+    view: (Option<&str>, Option<Vec<f64>>),
+    px_mm: f64,
+    col: &mut Collector,
+) {
+    let shown = |t: &str| t.trim().chars().take(24).collect::<String>();
+    for (name, read) in [("width", page.0), ("height", page.1)] {
+        if let (Some(text), None) = (get(attrs, name), read) {
+            col.warn(format!(
+                "the {name} of the svg ({}) is not a length that can be read: it is ignored and the size of the drawing may be wrong; a pixel is read as {:.4} mm",
+                shown(text),
+                px_mm
+            ));
+        }
+    }
+    match view {
+        (Some(text), None) => col.warn(format!(
+            "the view box of the svg ({}) cannot be read: it is ignored and the size of the drawing may be wrong",
+            shown(text)
+        )),
+        (_, Some(v)) => {
+            if let (Some(w), Some(h)) = page {
+                let off = (w / h) / (v[2] / v[3]);
+                if (off - 1.0).abs() > 0.01 {
+                    col.warn("the page of the svg and its view box have another shape: the smaller scale is used and the drawing does not fill the page");
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The size of the page and the view box of the first `svg`: the matrix that takes the units of the drawing to millimetres.
 fn root_frame(attrs: &[(String, String)], ctx: &mut Ctx, px_mm: f64, col: &mut Collector) {
     let width = get(attrs, "width").and_then(|v| page_mm(v, px_mm));
     let height = get(attrs, "height").and_then(|v| page_mm(v, px_mm));
-    let view = get(attrs, "viewBox")
-        .or_else(|| get(attrs, "viewbox"))
+    let raw_view = get(attrs, "viewBox").or_else(|| get(attrs, "viewbox"));
+    let view = raw_view
         .and_then(|v| numbers(v).ok())
         .filter(|v| v.len() == 4 && v[2] > 0.0 && v[3] > 0.0);
+    warn_of_scale(attrs, (width, height), (raw_view, view), px_mm, col);
     let (scale, offset, page_h) = match view {
         Some(v) => {
             let by_width = width.map(|w| w / v[2]);
@@ -1393,6 +1430,51 @@ mod tests {
 
     fn close(a: Pt, b: Pt) -> bool {
         (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9
+    }
+
+    #[test]
+    fn a_size_that_cannot_be_read_is_told_and_a_sound_one_is_not() {
+        let body = r##"<path d="M0 0 L10 0" stroke="#f00"/>"##;
+        let notes = |head: &str| read(&format!("<svg {head}>{body}</svg>")).warnings;
+        assert!(notes(r#"width="40mm" height="30mm" viewBox="0 0 40 30""#).is_empty());
+        assert!(notes("").is_empty(), "a drawing with no size says nothing");
+        for head in [
+            r#"width="100%" height="30mm""#,
+            r#"width="auto" height="auto" viewBox="0 0 40 30""#,
+            r#"width="4O mm" height="30mm""#,
+        ] {
+            let n = notes(head);
+            assert!(
+                n.iter().any(|w| w.contains("not a length")),
+                "{head}: {n:?}"
+            );
+        }
+        let n = notes(r#"width="40mm" height="30mm" viewBox="0 0 forty 30""#);
+        assert!(
+            n.iter()
+                .any(|w| w.contains("view box") && w.contains("cannot be read")),
+            "{n:?}"
+        );
+        let n = notes(r#"width="40mm" height="30mm" viewBox="0 0 0 30""#);
+        assert!(n.iter().any(|w| w.contains("cannot be read")), "{n:?}");
+    }
+
+    #[test]
+    fn a_page_and_a_view_box_of_another_shape_are_told_and_the_smaller_scale_is_kept() {
+        let svg = r##"<svg width="100mm" height="100mm" viewBox="0 0 100 50"><path d="M0 0 L100 0" stroke="#f00"/></svg>"##;
+        let d = read(svg);
+        assert!(
+            d.warnings.iter().any(|w| w.contains("another shape")),
+            "{:?}",
+            d.warnings
+        );
+        // the reading itself is unchanged: 100 mm over 100 units on the narrower side
+        assert!(close(d.shapes[0].pts[1], (100.0, 0.0)));
+        // a shape within one percent is no news
+        let d = read(
+            r##"<svg width="100mm" height="50.4mm" viewBox="0 0 100 50"><path d="M0 0 L1 0" stroke="#f00"/></svg>"##,
+        );
+        assert!(d.warnings.is_empty(), "{:?}", d.warnings);
     }
 
     #[test]
