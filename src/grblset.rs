@@ -104,7 +104,12 @@ pub struct Expect {
     pub bed_mm: Option<(f64, f64)>,
     /// The highest feed of the program (mm/min), when there is a program.
     pub max_feed_mm_min: Option<f64>,
+    /// How far (mm) from the true arc the check reads the pieces of an arc, when there is a program that has arcs.
+    pub arc_tolerance_mm: Option<f64>,
 }
+
+/// How many times coarser than the `$12` of the controller the check of a program may read its arcs before it is said.
+pub const ARC_COARSER_FACTOR: f64 = 10.0;
 
 /// What a comparison found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,10 +128,12 @@ pub enum Kind {
     SoftLimitsOff,
     /// The soft limits are on while homing is off, so they judge a position that is only the one of the power-up.
     SoftLimitsNoHoming,
+    /// The check of a program that has arcs reads them much coarser than the controller cuts them (`$12`).
+    ArcCoarse,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::LaserModeOff,
         Kind::LaserModeUnknown,
         Kind::SMaxDiffers,
@@ -138,6 +145,7 @@ impl Kind {
         Kind::SpeedLower,
         Kind::SoftLimitsOff,
         Kind::SoftLimitsNoHoming,
+        Kind::ArcCoarse,
     ];
 
     /// Whether a job must not be run with it.
@@ -261,6 +269,16 @@ impl Kind {
                 "软限位已开启（$20=1）但回零已关闭（$22=0）：它们依据的只是开机时激光头所在的位置，可能误停正确的作业，也可能放过错误的作业。",
                 "Os limites por software estão ligados ($20=1) mas o homing está desligado ($22=0): julgam só a posição do arranque e podem parar um bom trabalho ou deixar passar um mau.",
             ],
+            Kind::ArcCoarse => [
+                "The check reads arcs in pieces up to {0} mm from the true arc, much coarser than the {1} mm of $12 of the controller: the check is rougher than what the machine cuts.",
+                "La comprobación lee los arcos en trozos a hasta {0} mm del arco real, mucho más gruesos que los {1} mm de $12 del controlador: es más burda que lo que corta la máquina.",
+                "Die Prüfung liest Bögen in Stücken bis {0} mm vom echten Bogen, viel gröber als die {1} mm von $12 der Steuerung: sie ist ungenauer als das, was die Maschine schneidet.",
+                "La vérification lit les arcs par morceaux jusqu'à {0} mm de l'arc réel, bien plus gros que les {1} mm de $12 du contrôleur : elle est plus grossière que ce que coupe la machine.",
+                "Il controllo legge gli archi a pezzi fino a {0} mm dall'arco vero, molto più grossolani dei {1} mm di $12 del controllore: è più rozzo di ciò che la macchina taglia.",
+                "チェックは円弧を、真の円弧から最大 {0} mm 離れた断片で読みます。コントローラの $12 の {1} mm よりずっと粗く、機械が切る形より大まかです。",
+                "检查将圆弧读成与真实圆弧相距最多 {0} mm 的小段，比控制器 $12 的 {1} mm 粗得多：检查比机器实际切割的更粗略。",
+                "A verificação lê os arcos em pedaços até {0} mm do arco verdadeiro, muito mais grossos do que os {1} mm de $12 do controlador: é mais tosca do que aquilo que a máquina corta.",
+            ],
         }
     }
 }
@@ -322,6 +340,17 @@ pub fn check(dump: &Dump, expect: &Expect) -> Vec<Finding> {
             add(Kind::SoftLimitsNoHoming, Vec::new());
         }
         _ => {}
+    }
+    // the controller cuts an arc in pieces that lie `$12` from it; a check that reads them much coarser sees a rougher arc than the machine cuts. A `$12` that is not listed is not guessed
+    if let (Some(tolerance), Some(own)) =
+        (expect.arc_tolerance_mm, dump.get(12).filter(|v| *v > 0.0))
+    {
+        if tolerance > own * ARC_COARSER_FACTOR {
+            add(
+                Kind::ArcCoarse,
+                vec![tolerance.to_string(), own.to_string()],
+            );
+        }
     }
     if let Some((bx, by)) = expect.bed_mm {
         for (number, bed) in [(130, bx), (131, by)] {

@@ -14,6 +14,7 @@ fn expect() -> Expect {
         s_max: 1000,
         bed_mm: Some((400.0, 300.0)),
         max_feed_mm_min: Some(3000.0),
+        arc_tolerance_mm: None,
     }
 }
 
@@ -110,6 +111,64 @@ fn soft_limits_that_do_not_fit_the_homing_are_a_warning_and_never_serious() {
         false,
     );
     assert!(!v.passes());
+}
+
+#[test]
+fn an_arc_check_much_coarser_than_the_controller_is_a_warning_for_a_program_with_arcs() {
+    let with = |tolerance: Option<f64>, extra: &str| -> Vec<Kind> {
+        let expect = Expect {
+            arc_tolerance_mm: tolerance,
+            ..expect()
+        };
+        check(&parse(&format!("{GOOD}{extra}")).unwrap(), &expect)
+            .iter()
+            .map(|f| f.kind)
+            .collect()
+    };
+    assert_eq!(with(Some(0.05), "$12=0.002\n"), vec![Kind::ArcCoarse]);
+    assert_eq!(with(Some(0.021), "$12=0.002\n"), vec![Kind::ArcCoarse]);
+    // within ten times of the controller, a $12 that is not listed or is 0, and no program with arcs: nothing to say
+    assert!(with(Some(0.019), "$12=0.002\n").is_empty());
+    assert!(with(Some(0.05), "").is_empty());
+    assert!(with(Some(0.05), "$12=0\n").is_empty());
+    assert!(with(None, "$12=0.002\n").is_empty());
+    assert!(!Kind::ArcCoarse.serious());
+    // the verdict of a program says it when the program has an arc, and passes all the same
+    let limits = Limits {
+        arc_tolerance_mm: 0.05,
+        ..Limits::default()
+    };
+    let listing = parse(&format!("{GOOD}$12=0.002\n")).unwrap();
+    let arc = b"G21\nG90\nF600\nM4 S100\nG2 X10 Y0 I5 J0\nM5\nM2\n";
+    let mut v = verify(arc, &limits).unwrap();
+    assert!(v.arcs);
+    v.add_controller(&listing, &limits, false);
+    assert!(v.passes(), "{:?}", v.problems);
+    assert!(v.notes.iter().any(|n| n.contains("$12")), "{:?}", v.notes);
+    let straight = b"G21\nG90\nF600\nM4 S100\nG1 X10\nM5\nM2\n";
+    let mut v = verify(straight, &limits).unwrap();
+    assert!(!v.arcs);
+    v.add_controller(&listing, &limits, false);
+    assert!(!v.notes.iter().any(|n| n.contains("$12")), "{:?}", v.notes);
+    // an arc is a word G2 or G3 (also G02 and G03) outside of a comment and not G2.1
+    for (text, arcs) in [
+        ("G3 X1 Y1 I1 J0", true),
+        ("g02 x1 y1 i1", true),
+        ("G1 X1 G03 X2", true),
+        ("G1 X1 ; G2 X2", false),
+        ("G1 X1 (G3) Y2", false),
+        ("G1 X1 (a (nested) G2) Y2", false),
+        ("G21 G20 G92 X0", false),
+        ("G2.1 X1", false),
+        ("G12 X1", false),
+    ] {
+        let program = format!("G90\nF600\n{text}\nM2\n");
+        assert_eq!(
+            verify(program.as_bytes(), &Limits::default()).unwrap().arcs,
+            arcs,
+            "{text}"
+        );
+    }
 }
 
 #[test]

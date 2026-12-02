@@ -236,6 +236,7 @@ pub fn controller_job(mut args: Vec<String>) -> Result<(), String> {
                 s_max: s.machine.s_max,
                 bed_mm: s.machine.bed_mm,
                 max_feed_mm_min: None,
+                arc_tolerance_mm: None,
             },
         ),
         s.verify.s_max_mismatch_warns,
