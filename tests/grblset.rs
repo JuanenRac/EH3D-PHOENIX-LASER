@@ -82,6 +82,37 @@ fn each_setting_that_disagrees_is_found_and_the_unknown_is_serious() {
 }
 
 #[test]
+fn soft_limits_that_do_not_fit_the_homing_are_a_warning_and_never_serious() {
+    let with = |extra: &str| kinds(&format!("{GOOD}{extra}"));
+    assert_eq!(with("$20=0\n$22=1\n"), vec![Kind::SoftLimitsOff]);
+    assert_eq!(with("$20=1\n$22=0\n"), vec![Kind::SoftLimitsNoHoming]);
+    assert!(with("$20=1\n$22=1\n").is_empty());
+    assert!(with("$20=0\n$22=0\n").is_empty());
+    // what the listing does not give is not guessed
+    assert!(with("$20=0\n").is_empty());
+    assert!(with("$22=1\n").is_empty());
+    assert!(!Kind::SoftLimitsOff.serious() && !Kind::SoftLimitsNoHoming.serious());
+    // a warning is a note of the verdict: the program still passes, and the serious findings still stop it
+    let program = b"G21\nG90\nF3000\nM4 S100\nG1 X10\nM5\nM2\n";
+    let limits = Limits::default();
+    let mut v = verify(program, &limits).unwrap();
+    v.add_controller(
+        &parse(&format!("{GOOD}$20=0\n$22=1\n")).unwrap(),
+        &limits,
+        false,
+    );
+    assert!(v.passes(), "{:?}", v.problems);
+    assert!(v.notes.iter().any(|n| n.contains("$20=0")), "{:?}", v.notes);
+    let mut v = verify(program, &limits).unwrap();
+    v.add_controller(
+        &parse(&format!("{}$20=0\n$22=1\n", GOOD.replace("$32=1", "$32=0"))).unwrap(),
+        &limits,
+        false,
+    );
+    assert!(!v.passes());
+}
+
+#[test]
 fn every_finding_is_said_in_the_eight_languages_with_the_same_places() {
     for kind in Kind::ALL {
         let s = kind.sentences();

@@ -97,10 +97,14 @@ pub enum Kind {
     Inches,
     BedSmaller,
     SpeedLower,
+    /// The soft limits are off while homing is on, so the position is known and nothing keeps the head inside the travel.
+    SoftLimitsOff,
+    /// The soft limits are on while homing is off, so they judge a position that is only the one of the power-up.
+    SoftLimitsNoHoming,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 9] = [
+    pub const ALL: [Kind; 11] = [
         Kind::LaserModeOff,
         Kind::LaserModeUnknown,
         Kind::SMaxDiffers,
@@ -110,6 +114,8 @@ impl Kind {
         Kind::Inches,
         Kind::BedSmaller,
         Kind::SpeedLower,
+        Kind::SoftLimitsOff,
+        Kind::SoftLimitsNoHoming,
     ];
 
     /// Whether a job must not be run with it.
@@ -213,6 +219,26 @@ impl Kind {
                 "控制器最快为 {0} mm/min，而程序要求 {1} mm/min：实际会更慢，进入材料的能量更多。",
                 "O mais rápido que o controlador se move é {0} mm/min e o programa pede {1} mm/min: iria mais devagar e poria mais energia no material.",
             ],
+            Kind::SoftLimitsOff => [
+                "The soft limits are off ($20=0) although homing is on ($22=1): nothing stops the head at the end of the travel, so a move outside the bed is not refused by the controller.",
+                "Los límites por software están apagados ($20=0) aunque el homing está activo ($22=1): nada detiene el cabezal al final del recorrido: el controlador no rechaza un movimiento fuera de la cama.",
+                "Die Software-Grenzen sind aus ($20=0), obwohl die Referenzfahrt an ist ($22=1): nichts hält den Kopf am Ende des Verfahrwegs an, ein Verfahren über das Bett hinaus lehnt die Steuerung nicht ab.",
+                "Les limites logicielles sont désactivées ($20=0) alors que le homing est actif ($22=1) : rien n'arrête la tête en fin de course, le contrôleur ne refuse donc pas un mouvement hors du plateau.",
+                "I limiti software sono spenti ($20=0) anche se l'homing è attivo ($22=1): nulla ferma la testa a fine corsa, quindi il controllore non rifiuta un movimento fuori dal piano.",
+                "ホーミングが有効（$22=1）なのにソフトリミットがオフです（$20=0）：移動範囲の端でヘッドを止めるものがなく、ベッド外への移動をコントローラは拒否しません。",
+                "回零已开启（$22=1）但软限位已关闭（$20=0）：行程末端没有任何东西阻止激光头，控制器不会拒绝超出工作台的移动。",
+                "Os limites por software estão desligados ($20=0) embora o homing esteja ativo ($22=1): nada pára a cabeça no fim do curso, por isso o controlador não recusa um movimento fora da mesa.",
+            ],
+            Kind::SoftLimitsNoHoming => [
+                "The soft limits are on ($20=1) but homing is off ($22=0): they judge only the position of the power-up and can stop a good job or let a bad one pass.",
+                "Los límites por software están activos ($20=1) pero el homing está apagado ($22=0): solo juzgan la posición del encendido y pueden parar un buen trabajo o dejar pasar uno malo.",
+                "Die Software-Grenzen sind an ($20=1), die Referenzfahrt aus ($22=0): sie beurteilen nur die Einschaltposition und können einen guten Auftrag stoppen oder einen schlechten durchlassen.",
+                "Limites logicielles activées ($20=1) mais homing désactivé ($22=0) : elles ne jugent que la position à la mise sous tension et peuvent bloquer un bon travail ou en laisser passer un mauvais.",
+                "I limiti software sono attivi ($20=1) ma l'homing è spento ($22=0): giudicano solo la posizione all'accensione e possono fermare un lavoro giusto o lasciarne passare uno sbagliato.",
+                "ソフトリミットは有効（$20=1）ですがホーミングはオフです（$22=0）：電源投入時の位置を基準に判断するため、正しいジョブを止めたり、誤ったジョブを通したりすることがあります。",
+                "软限位已开启（$20=1）但回零已关闭（$22=0）：它们依据的只是开机时激光头所在的位置，可能误停正确的作业，也可能放过错误的作业。",
+                "Os limites por software estão ligados ($20=1) mas o homing está desligado ($22=0): julgam só a posição do arranque e podem parar um bom trabalho ou deixar passar um mau.",
+            ],
         }
     }
 }
@@ -265,6 +291,15 @@ pub fn check(dump: &Dump, expect: &Expect) -> Vec<Finding> {
     }
     if dump.get(13) == Some(1.0) {
         add(Kind::Inches, Vec::new());
+    }
+    match (dump.get(20), dump.get(22)) {
+        (Some(soft), Some(homing)) if soft == 0.0 && homing != 0.0 => {
+            add(Kind::SoftLimitsOff, Vec::new());
+        }
+        (Some(soft), Some(homing)) if soft != 0.0 && homing == 0.0 => {
+            add(Kind::SoftLimitsNoHoming, Vec::new());
+        }
+        _ => {}
     }
     if let Some((bx, by)) = expect.bed_mm {
         for (number, bed) in [(130, bx), (131, by)] {
