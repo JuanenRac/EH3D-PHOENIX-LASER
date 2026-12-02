@@ -85,6 +85,23 @@ pub fn fill(template: &str, values: &[&str]) -> String {
     out
 }
 
+/// How the note of an SVG that gives no size at all begins in English, the language the reading writes its notes in.
+pub const SVG_NO_SIZE_HEAD: &str = "the svg has no width, height or view box";
+
+/// A note of the reading of a drawing in a language: the ones the program knows are said in it and any other is left as it was written.
+pub fn localize_note(note: &str, lang: Lang) -> String {
+    if note.starts_with(SVG_NO_SIZE_HEAD) {
+        let mm = note
+            .split(" read as ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next());
+        if let Some(mm) = mm {
+            return fill(Msg::SvgNoSize.tr(lang), &[mm]);
+        }
+    }
+    note.to_string()
+}
+
 /// Every word and sentence of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Msg {
@@ -402,10 +419,12 @@ pub enum Msg {
     MergeAsk,
     SMaxWarns,
     SMaxWarnsHelp,
+    SvgNoSize,
+    PresetLinkLeftOut,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 314] = [
+    pub const ALL: [Msg; 316] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -720,6 +739,8 @@ impl Msg {
         Msg::MergeAsk,
         Msg::SMaxWarns,
         Msg::SMaxWarnsHelp,
+        Msg::SvgNoSize,
+        Msg::PresetLinkLeftOut,
     ];
 
     /// The words in the order English, Spanish, German, French, Italian, Japanese, Chinese, Portuguese.
@@ -3830,6 +3851,26 @@ impl Msg {
                 "默认关闭。控制器满功率（$30）与程序的 S 不一致时，功率换算错误，可能烧得比要求更重：材料可能受损或起火。",
                 "Desligado por defeito. Se a potência máxima do controlador ($30) não for o S do programa, a potência fica mal escalada e pode queimar demais: o material pode estragar-se ou incendiar-se.",
             ],
+            Msg::SvgNoSize => [
+                "the svg has no width, height or view box, so its size is a guess: a pixel is read as {0} mm (the dpi of the settings); check the size of the part before cutting it",
+                "El SVG no tiene ancho, alto ni viewBox, así que su tamaño es una conjetura: un píxel se lee como {0} mm (los ppp de los ajustes); compruebe el tamaño de la pieza antes de cortarla",
+                "Das SVG hat weder Breite noch Höhe noch viewBox, seine Größe ist daher eine Vermutung: ein Pixel wird als {0} mm gelesen (die dpi der Einstellungen); die Größe des Teils vor dem Schneiden prüfen",
+                "Le SVG n'a ni largeur, ni hauteur, ni viewBox : sa taille est donc une supposition : un pixel est lu comme {0} mm (les dpi des réglages) ; vérifier la taille de la pièce avant de la découper",
+                "L'SVG non ha né larghezza, né altezza, né viewBox, quindi la sua dimensione è una congettura: un pixel è letto come {0} mm (i dpi delle impostazioni); verificare la dimensione del pezzo prima di tagliarlo",
+                "この SVG には幅・高さ・viewBox のいずれもないため、大きさは推測です：1 ピクセルを {0} mm として読みます（設定の dpi）。切断する前に部品の寸法を確認してください",
+                "此 SVG 没有宽度、高度和 viewBox，因此尺寸只是推测：1 像素按 {0} mm 读取（设置中的 dpi）；切割前请核对零件尺寸",
+                "O SVG não tem largura, altura nem viewBox, por isso o tamanho é uma suposição: um pixel é lido como {0} mm (os dpi das definições); verifique o tamanho da peça antes de a cortar",
+            ],
+            Msg::PresetLinkLeftOut => [
+                "Link of {0} left out: the settings have no sub-layer of that name",
+                "Enlace de {0} omitido: los ajustes no tienen ninguna subcapa con ese nombre",
+                "Verknüpfung von {0} ausgelassen: die Einstellungen haben keine Unterebene dieses Namens",
+                "Lien de {0} ignoré : les réglages n'ont pas de sous-couche de ce nom",
+                "Collegamento di {0} escluso: le impostazioni non hanno alcun sotto-livello con quel nome",
+                "{0} のリンクは省きました：設定にその名前のサブレイヤーがありません",
+                "已跳过 {0} 的链接：设置中没有同名的子图层",
+                "Ligação de {0} ignorada: as definições não têm nenhuma subcamada com esse nome",
+            ],
         }
     }
 
@@ -3913,6 +3954,29 @@ mod tests {
         assert_eq!(Lang::from_code("ja"), Some(Lang::Ja));
         assert_eq!(Lang::from_code("xx"), None);
         assert_eq!(Lang::from_code(""), None);
+    }
+
+    #[test]
+    fn the_note_of_a_size_that_is_a_guess_is_said_in_each_language() {
+        let en = fill(Msg::SvgNoSize.tr(Lang::En), &["0.2646"]);
+        assert!(en.starts_with(SVG_NO_SIZE_HEAD), "{en}");
+        for l in Lang::ALL {
+            let said = localize_note(&en, l);
+            assert_eq!(
+                said,
+                fill(Msg::SvgNoSize.tr(l), &["0.2646"]),
+                "{}",
+                l.code()
+            );
+            assert!(said.contains("0.2646"), "{}", l.code());
+            assert_eq!(said == en, l == Lang::En, "{}", l.code());
+        }
+        // any other note is left as it was written
+        let other = "a use with no href was skipped";
+        assert_eq!(localize_note(other, Lang::Es), other);
+        // a note that begins the same way but gives no size is left alone too
+        let cut = format!("{SVG_NO_SIZE_HEAD}, nothing more");
+        assert_eq!(localize_note(&cut, Lang::De), cut);
     }
 
     #[test]

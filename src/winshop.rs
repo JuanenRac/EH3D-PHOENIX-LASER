@@ -159,6 +159,7 @@ impl Window {
                 s_max,
                 bed_mm: self.settings.machine.bed_mm,
                 max_feed_mm_min: None,
+                arc_tolerance_mm: None,
             },
         );
         Some(grblset::judge(found, self.shop.s_max_warns))

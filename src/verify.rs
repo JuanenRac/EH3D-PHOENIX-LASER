@@ -48,6 +48,19 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// The same limits with the acceleration and the rapid speed that a controller lists, where it lists them: what it does not list stays as it was.
+    pub fn with_motion(mut self, motion: &crate::grblset::Motion) -> Limits {
+        if let Some(a) = motion.accel_mm_s2 {
+            self.accel_mm_s2 = a;
+        }
+        if let Some(r) = motion.max_rate_mm_min {
+            self.rapid_mm_min = r;
+        }
+        self
+    }
+}
+
 /// The checks that depend on the settings file and not on the machine alone: the forbidden zones of the bed and the interlocks.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Guard<'a> {
@@ -85,6 +98,8 @@ pub struct Verdict {
     pub max_power_percent: f64,
     /// The highest feed of a move that is not rapid, mm/min.
     pub max_feed: f64,
+    /// Whether the program has an arc (a word G2 or G3 outside of a comment).
+    pub arcs: bool,
     /// The names of the checks of the settings file that were made besides the usual ones (`forbidden_zones`, `interlocks`).
     pub guards: Vec<&'static str>,
     /// What makes the program fail.
@@ -112,6 +127,7 @@ impl Verdict {
                 s_max: l.s_max,
                 bed_mm: l.bed_mm,
                 max_feed_mm_min: (self.max_feed > 0.0).then_some(self.max_feed),
+                arc_tolerance_mm: self.arcs.then_some(l.arc_tolerance_mm),
             },
         );
         let found = crate::grblset::judge(found, s_max_mismatch_warns);
@@ -126,6 +142,29 @@ impl Verdict {
         }
         found
     }
+}
+
+/// Whether a program has an arc: a word `G2`, `G02`, `G3` or `G03` outside of a comment (`;` to the end of the line, or between parentheses).
+fn has_arcs(text: &str) -> bool {
+    text.lines().any(|line| {
+        let mut code = String::new();
+        let mut depth = 0u32;
+        for c in line.chars() {
+            match c {
+                ';' if depth == 0 => break,
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ if depth == 0 => code.push(c.to_ascii_uppercase()),
+                _ => {}
+            }
+        }
+        code.match_indices('G').any(|(at, _)| {
+            let rest = &code[at + 1..];
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            let after = rest[digits.len()..].chars().next();
+            matches!(digits.trim_start_matches('0'), "2" | "3") && after != Some('.')
+        })
+    })
 }
 
 /// Whether a note of the analysis makes a program fail: a power above the full power of the controller or work outside of the bed. What the reading itself finds (the laser on during a
@@ -262,6 +301,7 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
         problems.extend(i.problems());
     }
     Ok(Verdict {
+        arcs: has_arcs(&String::from_utf8_lossy(bytes)),
         sha256: sha256_hex(bytes),
         bytes: bytes.len(),
         moves: report.moves,

@@ -14,6 +14,7 @@ fn expect() -> Expect {
         s_max: 1000,
         bed_mm: Some((400.0, 300.0)),
         max_feed_mm_min: Some(3000.0),
+        arc_tolerance_mm: None,
     }
 }
 
@@ -110,6 +111,162 @@ fn soft_limits_that_do_not_fit_the_homing_are_a_warning_and_never_serious() {
         false,
     );
     assert!(!v.passes());
+}
+
+#[test]
+fn an_arc_check_much_coarser_than_the_controller_is_a_warning_for_a_program_with_arcs() {
+    let with = |tolerance: Option<f64>, extra: &str| -> Vec<Kind> {
+        let expect = Expect {
+            arc_tolerance_mm: tolerance,
+            ..expect()
+        };
+        check(&parse(&format!("{GOOD}{extra}")).unwrap(), &expect)
+            .iter()
+            .map(|f| f.kind)
+            .collect()
+    };
+    assert_eq!(with(Some(0.05), "$12=0.002\n"), vec![Kind::ArcCoarse]);
+    assert_eq!(with(Some(0.021), "$12=0.002\n"), vec![Kind::ArcCoarse]);
+    // within ten times of the controller, a $12 that is not listed or is 0, and no program with arcs: nothing to say
+    assert!(with(Some(0.019), "$12=0.002\n").is_empty());
+    assert!(with(Some(0.05), "").is_empty());
+    assert!(with(Some(0.05), "$12=0\n").is_empty());
+    assert!(with(None, "$12=0.002\n").is_empty());
+    assert!(!Kind::ArcCoarse.serious());
+    // the verdict of a program says it when the program has an arc, and passes all the same
+    let limits = Limits {
+        arc_tolerance_mm: 0.05,
+        ..Limits::default()
+    };
+    let listing = parse(&format!("{GOOD}$12=0.002\n")).unwrap();
+    let arc = b"G21\nG90\nF600\nM4 S100\nG2 X10 Y0 I5 J0\nM5\nM2\n";
+    let mut v = verify(arc, &limits).unwrap();
+    assert!(v.arcs);
+    v.add_controller(&listing, &limits, false);
+    assert!(v.passes(), "{:?}", v.problems);
+    assert!(v.notes.iter().any(|n| n.contains("$12")), "{:?}", v.notes);
+    let straight = b"G21\nG90\nF600\nM4 S100\nG1 X10\nM5\nM2\n";
+    let mut v = verify(straight, &limits).unwrap();
+    assert!(!v.arcs);
+    v.add_controller(&listing, &limits, false);
+    assert!(!v.notes.iter().any(|n| n.contains("$12")), "{:?}", v.notes);
+    // an arc is a word G2 or G3 (also G02 and G03) outside of a comment and not G2.1
+    for (text, arcs) in [
+        ("G3 X1 Y1 I1 J0", true),
+        ("g02 x1 y1 i1", true),
+        ("G1 X1 G03 X2", true),
+        ("G1 X1 ; G2 X2", false),
+        ("G1 X1 (G3) Y2", false),
+        ("G1 X1 (a (nested) G2) Y2", false),
+        ("G21 G20 G92 X0", false),
+        ("G2.1 X1", false),
+        ("G12 X1", false),
+    ] {
+        let program = format!("G90\nF600\n{text}\nM2\n");
+        assert_eq!(
+            verify(program.as_bytes(), &Limits::default()).unwrap().arcs,
+            arcs,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn the_motion_of_the_controller_is_the_slower_axis_and_is_never_guessed() {
+    let motion = |text: &str| parse(text).unwrap().motion();
+    let m = motion("$32=1\n$110=8000\n$111=6000\n$120=500\n$121=300\n");
+    assert_eq!(m.accel_mm_s2, Some(300.0));
+    assert_eq!(m.max_rate_mm_min, Some(6000.0));
+    // one axis alone says nothing about the other, and a value the program does not work with is left out
+    let m = motion("$32=1\n$110=8000\n$120=500\n");
+    assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
+    let m = motion("$32=1\n$110=0\n$111=6000\n$120=0.5\n$121=200000\n");
+    assert_eq!((m.accel_mm_s2, m.max_rate_mm_min), (None, None));
+    assert_eq!(motion("$32=1\n"), Default::default());
+    // the limits take what the controller lists and keep the rest
+    let limits = Limits::default();
+    let m = motion("$32=1\n$120=500\n$121=300\n");
+    let taken = limits.with_motion(&m);
+    assert_eq!(taken.accel_mm_s2, 300.0);
+    assert_eq!(taken.rapid_mm_min, limits.rapid_mm_min);
+    let m = motion("$32=1\n$110=4000\n$111=5000\n");
+    let taken = limits.with_motion(&m);
+    assert_eq!(taken.rapid_mm_min, 4000.0);
+    assert_eq!(taken.accel_mm_s2, limits.accel_mm_s2);
+    assert_eq!(limits.with_motion(&Default::default()), limits);
+}
+
+#[test]
+fn the_time_of_a_program_follows_the_acceleration_that_the_controller_lists() {
+    let program = file(
+        "corners.nc",
+        "G21\nG90\nF600\nM4 S100\nG1 X20\nG1 Y20\nG1 X0\nG1 Y0\nM5\nM2\n",
+    );
+    let base = "$13=0\n$30=1000\n$31=0\n$32=1\n";
+    let slow = file("slow.txt", &format!("{base}$120=50\n$121=50\n"));
+    let quick = file("quick.txt", &format!("{base}$120=20000\n$121=20000\n"));
+    let seconds = |args: &[&str]| -> f64 {
+        let (ok, out, err) = run(args);
+        assert!(ok, "{out}{err}");
+        let at = out.find("\"seconds\": ").expect("the record has the time") + 11;
+        out[at..]
+            .split([',', '\n'])
+            .next()
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    };
+    let by_slow = seconds(&["verify", &program, "--controller", &slow, "--json"]);
+    let by_quick = seconds(&["verify", &program, "--controller", &quick, "--json"]);
+    let by_default = seconds(&["verify", &program, "--json"]);
+    assert!(
+        by_slow > by_default && by_default > by_quick,
+        "{by_slow} {by_default} {by_quick}"
+    );
+    // an acceleration that the person gave is not taken over by the controller
+    let given = seconds(&["verify", &program, "--accel", "1000", "--json"]);
+    let kept = seconds(&[
+        "verify",
+        &program,
+        "--accel",
+        "1000",
+        "--controller",
+        &slow,
+        "--json",
+    ]);
+    assert_eq!(given, kept);
+    // the report says where the numbers came from, in each language
+    let both = file(
+        "both.txt",
+        &format!("{base}$110=4000\n$111=5000\n$120=500\n$121=300\n"),
+    );
+    let (ok, out, err) = run(&["report", &program, "--controller", &both, "--lang", "en"]);
+    assert!(ok, "{out}{err}");
+    assert!(
+        out.contains("Time: between") && out.contains("300 mm/s2") && out.contains("4000 mm/min"),
+        "{out}"
+    );
+    let (ok, out, _) = run(&["report", &program, "--controller", &slow, "--lang", "es"]);
+    assert!(
+        ok && out.contains("solo lista parte de lo necesario"),
+        "{out}"
+    );
+    let (ok, out, _) = run(&[
+        "report",
+        &program,
+        "--controller",
+        &file("none.txt", base),
+        "--lang",
+        "de",
+    ]);
+    assert!(
+        ok && out.contains("weder Beschleunigung noch Höchstgeschwindigkeit"),
+        "{out}"
+    );
+    // with no answer of the controller the report has no such line
+    let (ok, out, _) = run(&["report", &program, "--lang", "en"]);
+    assert!(ok && !out.contains("Time: between"), "{out}");
 }
 
 #[test]

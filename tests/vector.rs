@@ -471,6 +471,168 @@ fn work_that_does_not_fit_the_bed_is_refused_and_nothing_is_written() {
 }
 
 #[test]
+fn files_outside_of_the_folders_of_the_settings_are_refused_before_they_are_read_or_written() {
+    let s = Scratch::new("paths");
+    let inside = s.0.join("work");
+    let outside = s.0.join("elsewhere");
+    fs::create_dir_all(&inside).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    let put = |dir: &PathBuf, name: &str| -> String {
+        let p = dir.join(name);
+        fs::write(&p, SQUARE_DXF).unwrap();
+        p.to_string_lossy().into_owned()
+    };
+    let (here, there) = (put(&inside, "sq.dxf"), put(&outside, "sq.dxf"));
+    let list = format!("[paths]\nallowed = {}\n", inside.to_string_lossy());
+    let cfg = s.write("paths.cfg", &list);
+    let made = |dir: &PathBuf| dir.join("o.nc").to_string_lossy().into_owned();
+    // inside, the command works and writes where it is told
+    let (c, _, e) = run(&["cut", &here, &made(&inside), "--config", &cfg]);
+    assert_eq!(c, Some(0), "{e}");
+    assert!(inside.join("o.nc").exists());
+    // a drawing outside of the folders is refused with the reason, and nothing is written
+    let _ = fs::remove_file(inside.join("o.nc"));
+    let (c, _, e) = run(&["cut", &there, &made(&inside), "--config", &cfg]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    assert!(!inside.join("o.nc").exists());
+    // a program that would be written outside is refused too
+    let (c, _, e) = run(&["cut", &here, &made(&outside), "--config", &cfg]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    assert!(!outside.join("o.nc").exists());
+    // a `..` that leads out is out
+    let sneaky = inside.join("..").join("elsewhere").join("sq.dxf");
+    let (c, _, e) = run(&[
+        "cut",
+        &sneaky.to_string_lossy(),
+        &made(&inside),
+        "--config",
+        &cfg,
+    ]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("[paths] allowed"), "{e}");
+    // with no list nothing is kept, and a folder of the list that is not there refuses the command
+    let plain = s.write("plain.cfg", "[machine]\nmax_power_percent = 100\n");
+    let (c, _, e) = run(&["cut", &there, &made(&outside), "--config", &plain]);
+    assert_eq!(c, Some(0), "{e}");
+    let missing = s.0.join("missing");
+    let bad = s.write(
+        "bad.cfg",
+        &format!("[paths]\nallowed = {}\n", missing.to_string_lossy()),
+    );
+    let (c, _, e) = run(&["cut", &here, &made(&inside), "--config", &bad]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("missing"), "{e}");
+}
+
+#[test]
+fn a_book_of_presets_keeps_its_links_from_one_run_to_the_next() {
+    use eh3d_phoenix_laser::commonmat::What;
+    use eh3d_phoenix_laser::presets::{Binding, Book, Preset, Target};
+    let s = Scratch::new("book");
+    let input = s.write("sq.dxf", SQUARE_DXF);
+    let out = s.path("b.nc");
+    let make = |power: f64, linked: bool| {
+        let mut book = Book::new();
+        book.add(Preset {
+            name: "birch cut".into(),
+            material: "wood/birch-plywood".into(),
+            thickness_mm: Some(3.0),
+            what: What::Cut,
+            power_percent: power,
+            speed_mm_min: 600.0,
+            passes: 1,
+            air_assist: None,
+            verified: false,
+            alternative: false,
+        })
+        .unwrap();
+        book.bindings.push(Binding {
+            target: Target::layer("l"),
+            preset: "birch cut".into(),
+            linked,
+        });
+        book.to_text().unwrap()
+    };
+    // the preset says 70 %: the program burns at S700; the preset is told to be not tried
+    let book = s.write("book.cfg", &make(70.0, true));
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book]);
+    assert_eq!(c, Some(0), "{e}");
+    assert!(fs::read_to_string(&out).unwrap().contains("S700"));
+    assert!(e.contains("birch cut"), "{e}");
+    // the book is changed and the next run follows it
+    let book = s.write("book.cfg", &make(30.0, true));
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book]);
+    assert_eq!(c, Some(0), "{e}");
+    let text = fs::read_to_string(&out).unwrap();
+    assert!(text.contains("S300") && !text.contains("S700"), "{text}");
+    // the options of the command line still win over it
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book, "--power", "20"]);
+    assert_eq!(c, Some(0), "{e}");
+    assert!(fs::read_to_string(&out).unwrap().contains("S200"));
+    // a copy is not followed: the layer keeps the default power of the program
+    let copy = s.write("copy.cfg", &make(70.0, false));
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &copy]);
+    assert_eq!(c, Some(0), "{e}");
+    assert!(fs::read_to_string(&out).unwrap().contains("S500"));
+    // a power over the limit of the machine refuses the run and writes nothing
+    let (c, _, e) = run(&[
+        "cut",
+        &input,
+        &s.path("none.nc"),
+        "--presets",
+        &book,
+        "--max-power",
+        "10",
+    ]);
+    assert_ne!(c, Some(0));
+    assert!(e.contains("power"), "{e}");
+    assert!(!PathBuf::from(s.path("none.nc")).exists());
+    // the book is never written over by the output of the command
+    let (c, _, e) = run(&["cut", &input, &book, "--presets", &book]);
+    assert_ne!(c, Some(0), "{e}");
+    assert!(fs::read_to_string(&book).unwrap().contains("[preset"));
+}
+
+#[test]
+fn the_note_of_an_svg_with_no_size_is_said_in_the_language_of_the_person() {
+    let s = Scratch::new("nosize");
+    let bare = s.write(
+        "bare.svg",
+        r##"<svg><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
+    );
+    let sized = s.write("sized.svg", PLATE_SVG);
+    let say = |file: &str, code: &str| {
+        let out = Command::new(BIN)
+            .args(["layers", file])
+            .env("LC_ALL", code)
+            .output()
+            .expect("the program starts");
+        assert!(out.status.success(), "{code}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    for (code, word) in [
+        ("en", "guess"),
+        ("es", "conjetura"),
+        ("de", "Vermutung"),
+        ("fr", "supposition"),
+        ("it", "congettura"),
+        ("ja", "推測"),
+        ("zh", "推测"),
+        ("pt", "suposição"),
+    ] {
+        let err = say(&bare, code);
+        assert!(
+            err.contains("note: ") && err.contains(word) && err.contains("0.2646"),
+            "{code}: {err}"
+        );
+        // a drawing that gives its size says nothing of the kind
+        assert!(!say(&sized, code).contains(word), "{code}");
+    }
+}
+
+#[test]
 fn the_options_and_the_files_that_are_wrong_say_so() {
     let s = Scratch::new("wrong");
     let input = s.write("sq.dxf", SQUARE_DXF);
@@ -772,7 +934,7 @@ fn every_setting_the_file_reads_is_documented_and_every_documented_setting_is_re
         }
     }
     assert_eq!(layer_keys, 15, "{keys:?}");
-    assert_eq!(keys.len(), 15 + 137 + 12, "{keys:?}");
+    assert_eq!(keys.len(), 15 + 138 + 12, "{keys:?}");
     for k in &keys {
         assert!(
             doc.contains(&format!("`{k}`")),

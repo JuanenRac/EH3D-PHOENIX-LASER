@@ -459,7 +459,15 @@ The work is placed by one of the nine points of its box, and that point goes to 
 | `anchor` | bottom_left | the point of the box of the work that goes to the origin: `bottom_left`, `bottom`, `bottom_right`, `left`, `center`, `right`, `top_left`, `top` or `top_right` |
 | `accel_mm_s2` | 1000 | the acceleration of the head for the time of the work, from 1 to 100000 mm/s2 |
 
-The keys of `[job]` are `anchor` and `accel_mm_s2`.
+The keys of `[job]` are `anchor` and `accel_mm_s2`. `report --controller` and `verify --controller` take the acceleration and the rapid speed from a saved answer to `$$` instead (the slower of `$120` and `$121`, and of `$110` and `$111`, when both are listed) and keep the settings for what it does not list; `verify --accel` stays over the controller.
+
+### `[paths]`: the folders the files are kept to
+
+| Key | Default | Meaning |
+|---|---|---|
+| `allowed` | none | folders, separated by `;`, that every file the command line reads (a drawing, a picture, a program, a book of presets) or writes (a program, a drawing, a picture) has to be in; none keeps no file to any folder |
+
+The keys of `[paths]` are `allowed`. The folders must exist and are compared as the system resolves them (a `..` in a name, or a link, that leads out of them is out), also for a file that is not there yet (its folder is what counts). A file outside of them is refused with the folder list named in the error, before anything is read or written. It holds for the commands that name the settings file with `--config`; the settings file itself, the libraries of materials and the saved answers of a controller are not kept to the list, and neither is the window. A project of the suite never changes the list.
 
 ### `[live]`: the range of the live adjustment
 

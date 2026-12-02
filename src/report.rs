@@ -22,6 +22,9 @@ pub enum Key {
     NoWorkBox,
     Power,
     Speed,
+    TimeRead,
+    TimePartlyRead,
+    TimeNotRead,
     Energy,
     MaterialVerified,
     MaterialNotVerified,
@@ -51,7 +54,7 @@ pub enum Key {
 
 impl Key {
     /// Every key, to check that none is missing a language.
-    pub const ALL: [Key; 33] = [
+    pub const ALL: [Key; 36] = [
         Key::Title,
         Key::Program,
         Key::Hash,
@@ -60,6 +63,9 @@ impl Key {
         Key::NoWorkBox,
         Key::Power,
         Key::Speed,
+        Key::TimeRead,
+        Key::TimePartlyRead,
+        Key::TimeNotRead,
         Key::Energy,
         Key::MaterialVerified,
         Key::MaterialNotVerified,
@@ -90,6 +96,36 @@ impl Key {
     /// The text in a language, in the order of [`Lang::ALL`]. `{0}`, `{1}`... are the places of the values.
     fn texts(self) -> [&'static str; 8] {
         match self {
+            Key::TimeRead => [
+                "Time: between {0} (no braking at all) and {1} (braking at every corner), with the acceleration of {2} mm/s2 and the rapid speed of {3} mm/min that the controller lists ($120/$121 and $110/$111); an estimate, not a promise",
+                "Tiempo: entre {0} (sin frenar nunca) y {1} (frenando en cada esquina), con la aceleración de {2} mm/s2 y la velocidad en vacío de {3} mm/min que lista el controlador ($120/$121 y $110/$111); es una estimación, no una promesa",
+                "Zeit: zwischen {0} (ganz ohne Bremsen) und {1} (Bremsen an jeder Ecke), mit der Beschleunigung von {2} mm/s2 und der Eilgangsgeschwindigkeit von {3} mm/min, die die Steuerung angibt ($120/$121 und $110/$111); eine Schätzung, kein Versprechen",
+                "Durée : entre {0} (sans aucun freinage) et {1} (freinage à chaque angle), avec l'accélération de {2} mm/s2 et la vitesse rapide de {3} mm/min que donne le contrôleur ($120/$121 et $110/$111) ; une estimation, pas une promesse",
+                "Tempo: tra {0} (senza mai frenare) e {1} (frenando a ogni angolo), con l'accelerazione di {2} mm/s2 e la velocità rapida di {3} mm/min indicate dal controllore ($120/$121 e $110/$111); è una stima, non una promessa",
+                "時間：{0}（まったく減速しない場合）から {1}（すべての角で減速する場合）の間。コントローラが示す加速度 {2} mm/s2 と早送り速度 {3} mm/min を使用（$120/$121、$110/$111）。見積もりであり、保証ではありません",
+                "时间：介于 {0}（完全不减速）与 {1}（每个拐角都减速）之间，使用控制器给出的加速度 {2} mm/s2 和空走速度 {3} mm/min（$120/$121 与 $110/$111）；这是估计值，不是保证",
+                "Tempo: entre {0} (sem nunca travar) e {1} (a travar em cada canto), com a aceleração de {2} mm/s2 e a velocidade rápida de {3} mm/min que o controlador indica ($120/$121 e $110/$111); é uma estimativa, não uma promessa",
+            ],
+            Key::TimePartlyRead => [
+                "Time: between {0} (no braking at all) and {1} (braking at every corner), with {2} mm/s2 and {3} mm/min: the controller lists only part of what is needed ($120/$121 and $110/$111) and the rest comes from the settings file; an estimate, not a promise",
+                "Tiempo: entre {0} (sin frenar nunca) y {1} (frenando en cada esquina), con {2} mm/s2 y {3} mm/min: el controlador solo lista parte de lo necesario ($120/$121 y $110/$111) y el resto sale del fichero de ajustes; es una estimación, no una promesa",
+                "Zeit: zwischen {0} (ganz ohne Bremsen) und {1} (Bremsen an jeder Ecke), mit {2} mm/s2 und {3} mm/min: die Steuerung gibt nur einen Teil des Nötigen an ($120/$121 und $110/$111), der Rest stammt aus der Einstellungsdatei; eine Schätzung, kein Versprechen",
+                "Durée : entre {0} (sans aucun freinage) et {1} (freinage à chaque angle), avec {2} mm/s2 et {3} mm/min : le contrôleur ne donne qu'une partie du nécessaire ($120/$121 et $110/$111) et le reste vient du fichier de réglages ; une estimation, pas une promesse",
+                "Tempo: tra {0} (senza mai frenare) e {1} (frenando a ogni angolo), con {2} mm/s2 e {3} mm/min: il controllore indica solo una parte del necessario ($120/$121 e $110/$111) e il resto viene dal file delle impostazioni; è una stima, non una promessa",
+                "時間：{0}（まったく減速しない場合）から {1}（すべての角で減速する場合）の間。{2} mm/s2 と {3} mm/min を使用：コントローラが示すのは必要な値の一部だけ（$120/$121、$110/$111）で、残りは設定ファイルの値です。見積もりであり、保証ではありません",
+                "时间：介于 {0}（完全不减速）与 {1}（每个拐角都减速）之间，使用 {2} mm/s2 和 {3} mm/min：控制器只给出所需值的一部分（$120/$121 与 $110/$111），其余取自设置文件；这是估计值，不是保证",
+                "Tempo: entre {0} (sem nunca travar) e {1} (a travar em cada canto), com {2} mm/s2 e {3} mm/min: o controlador só indica parte do necessário ($120/$121 e $110/$111) e o resto vem do ficheiro de definições; é uma estimativa, não uma promessa",
+            ],
+            Key::TimeNotRead => [
+                "Time: between {0} (no braking at all) and {1} (braking at every corner), with {2} mm/s2 and {3} mm/min of the settings file: the controller lists no acceleration or top speed ($120/$121 and $110/$111); an estimate, not a promise",
+                "Tiempo: entre {0} (sin frenar nunca) y {1} (frenando en cada esquina), con {2} mm/s2 y {3} mm/min del fichero de ajustes: el controlador no lista aceleración ni velocidad máxima ($120/$121 y $110/$111); es una estimación, no una promesa",
+                "Zeit: zwischen {0} (ganz ohne Bremsen) und {1} (Bremsen an jeder Ecke), mit {2} mm/s2 und {3} mm/min aus der Einstellungsdatei: die Steuerung gibt weder Beschleunigung noch Höchstgeschwindigkeit an ($120/$121 und $110/$111); eine Schätzung, kein Versprechen",
+                "Durée : entre {0} (sans aucun freinage) et {1} (freinage à chaque angle), avec {2} mm/s2 et {3} mm/min du fichier de réglages : le contrôleur ne donne ni accélération ni vitesse maximale ($120/$121 et $110/$111) ; une estimation, pas une promesse",
+                "Tempo: tra {0} (senza mai frenare) e {1} (frenando a ogni angolo), con {2} mm/s2 e {3} mm/min del file delle impostazioni: il controllore non indica né accelerazione né velocità massima ($120/$121 e $110/$111); è una stima, non una promessa",
+                "時間：{0}（まったく減速しない場合）から {1}（すべての角で減速する場合）の間。設定ファイルの {2} mm/s2 と {3} mm/min を使用：コントローラは加速度も最高速度も示していません（$120/$121、$110/$111）。見積もりであり、保証ではありません",
+                "时间：介于 {0}（完全不减速）与 {1}（每个拐角都减速）之间，使用设置文件中的 {2} mm/s2 和 {3} mm/min：控制器没有给出加速度或最高速度（$120/$121 与 $110/$111）；这是估计值，不是保证",
+                "Tempo: entre {0} (sem nunca travar) e {1} (a travar em cada canto), com {2} mm/s2 e {3} mm/min do ficheiro de definições: o controlador não indica aceleração nem velocidade máxima ($120/$121 e $110/$111); é uma estimativa, não uma promessa",
+            ],
             Key::ControllerNotRead => [
                 "Controller: its answer to $$ was not read, so the laser mode and the value of full power are unknown: take it as unsafe",
                 "Controlador: no se ha leído su respuesta a $$, así que el modo láser y el valor de la potencia máxima se desconocen: considéralo inseguro",
@@ -438,6 +474,35 @@ pub struct Input<'a> {
     pub interlocks: &'a Interlocks,
     /// What the comparison with the saved answer of the controller to `$$` found; `None` when no answer was read, which the report says.
     pub controller: Option<&'a [Finding]>,
+    /// How the time was worked out when the answer of the controller was read; `None` when it was not, and the time is only the number of the moves.
+    pub time: Option<&'a TimeBasis>,
+}
+
+/// What the time of a program was worked out with when the answer of the controller to `$$` was read: the time with no braking at all (the least) and whether the acceleration and the rapid
+/// speed came from the controller. The most is the time of the verdict, which brakes at every corner.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimeBasis {
+    /// The time with every move at its own feed and no braking (s).
+    pub low_seconds: f64,
+    /// Whether the controller listed the acceleration of both axes.
+    pub accel_read: bool,
+    /// Whether the controller listed the top speed of both axes.
+    pub rate_read: bool,
+}
+
+impl TimeBasis {
+    /// The basis of the time of `program`, worked out with `limits` (which already hold what the controller listed in `motion`).
+    pub fn of(
+        program: &crate::preview::Program,
+        limits: &Limits,
+        motion: &crate::grblset::Motion,
+    ) -> TimeBasis {
+        TimeBasis {
+            low_seconds: crate::job::flat_seconds(program, limits.rapid_mm_min),
+            accel_read: motion.accel_mm_s2.is_some(),
+            rate_read: motion.max_rate_mm_min.is_some(),
+        }
+    }
 }
 
 /// A number as short text (no more than 3 decimals).
@@ -488,6 +553,22 @@ pub fn render(i: &Input, lang: Lang) -> String {
         t(Key::Speed),
         &[&short(v.max_feed), &short(i.limits.max_speed_mm_min)],
     ));
+    if let Some(b) = i.time {
+        let key = match (b.accel_read, b.rate_read) {
+            (true, true) => Key::TimeRead,
+            (false, false) => Key::TimeNotRead,
+            _ => Key::TimePartlyRead,
+        };
+        out.push(fill(
+            t(key),
+            &[
+                &clock(b.low_seconds),
+                &clock(v.seconds),
+                &short(i.limits.accel_mm_s2),
+                &short(i.limits.rapid_mm_min),
+            ],
+        ));
+    }
     if let (Some(e), Some(w), Some(mean)) =
         (i.analysis.energy_j, i.laser_watts, i.analysis.mean_power_w)
     {
@@ -589,6 +670,7 @@ mod tests {
             zones: 2,
             interlocks: i,
             controller: None,
+            time: None,
         }
     }
 
@@ -638,7 +720,7 @@ mod tests {
         // the list holds every key once
         let mut all = Key::ALL.to_vec();
         all.dedup();
-        assert_eq!(all.len(), 33);
+        assert_eq!(all.len(), 36);
     }
 
     #[test]
@@ -748,6 +830,7 @@ mod tests {
             zones: 0,
             interlocks: &none,
             controller: None,
+            time: None,
         };
         for lang in Lang::ALL {
             let text = render(&input, lang);
@@ -766,6 +849,41 @@ mod tests {
         for lang in Lang::ALL {
             let (pass, fail) = (Key::Pass.text(lang), Key::Fail.text(lang));
             assert!(!fail.contains(pass) && !pass.contains(fail), "{lang:?}");
+        }
+    }
+
+    #[test]
+    fn the_time_says_where_its_acceleration_and_its_speed_came_from_in_every_language() {
+        let (v, l, a) = parts(PROGRAM.as_bytes());
+        let none = Interlocks::default();
+        let input = input_of(&v, &l, &a, &none);
+        for lang in Lang::ALL {
+            assert!(
+                !render(&input, lang).contains("$120"),
+                "no time line without the answer of the controller"
+            );
+        }
+        for (accel_read, rate_read, key) in [
+            (true, true, Key::TimeRead),
+            (true, false, Key::TimePartlyRead),
+            (false, true, Key::TimePartlyRead),
+            (false, false, Key::TimeNotRead),
+        ] {
+            let basis = TimeBasis {
+                low_seconds: 1.0,
+                accel_read,
+                rate_read,
+            };
+            let mut input = input_of(&v, &l, &a, &none);
+            input.time = Some(&basis);
+            for lang in Lang::ALL {
+                let want = fill(
+                    key.text(lang),
+                    &[&clock(1.0), &clock(v.seconds), "1000", "6000"],
+                );
+                let text = render(&input, lang);
+                assert!(text.contains(&want), "{lang:?}: {text}");
+            }
         }
     }
 

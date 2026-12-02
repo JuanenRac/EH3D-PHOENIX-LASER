@@ -575,6 +575,13 @@ pub static ENTRIES: &[Entry] = &[
         safety: true,
     },
     Entry {
+        section: "paths",
+        key: "allowed",
+        kind: Kind::Text,
+        default: "none",
+        safety: true,
+    },
+    Entry {
         section: "calibrate",
         key: "steps",
         kind: Kind::Whole,

@@ -10,6 +10,7 @@
 //! (with a note), an external entity or a declared entity is an error, and the size of the file, the depth of the elements, their number and the points are all limited by [`ReadOptions`].
 
 use crate::flatten;
+use crate::lang::{fill, Lang, Msg};
 use crate::vector::{Collector, Drawing, Limits, Pt, ReadOptions, Source};
 use std::collections::HashMap;
 
@@ -1346,7 +1347,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
     Ok(reader.col.finish())
 }
 
-/// Tells what makes the size of a drawing a guess: a width or a height that cannot be read as a length (a percentage, `auto`, damage), a view box that cannot be read, and a page and a view box
+/// Tells what makes the size of a drawing a guess: no width, no height and no view box at all (a pixel is then read at the dpi of the settings), a width or a height that cannot be read as a length (a percentage, `auto`, damage), a view box that cannot be read, and a page and a view box
 /// of another shape. Nothing here changes how the drawing is read; a part cut at the wrong scale is what these notes are for.
 fn warn_of_scale(
     attrs: &[(String, String)],
@@ -1356,6 +1357,9 @@ fn warn_of_scale(
     col: &mut Collector,
 ) {
     let shown = |t: &str| t.trim().chars().take(24).collect::<String>();
+    if get(attrs, "width").is_none() && get(attrs, "height").is_none() && view.0.is_none() {
+        col.warn(fill(Msg::SvgNoSize.tr(Lang::En), &[&format!("{px_mm:.4}")]));
+    }
     for (name, read) in [("width", page.0), ("height", page.1)] {
         if let (Some(text), None) = (get(attrs, name), read) {
             col.warn(format!(
@@ -1443,7 +1447,6 @@ mod tests {
         let body = r##"<path d="M0 0 L10 0" stroke="#f00"/>"##;
         let notes = |head: &str| read(&format!("<svg {head}>{body}</svg>")).warnings;
         assert!(notes(r#"width="40mm" height="30mm" viewBox="0 0 40 30""#).is_empty());
-        assert!(notes("").is_empty(), "a drawing with no size says nothing");
         for head in [
             r#"width="100%" height="30mm""#,
             r#"width="auto" height="auto" viewBox="0 0 40 30""#,
@@ -1463,6 +1466,55 @@ mod tests {
         );
         let n = notes(r#"width="40mm" height="30mm" viewBox="0 0 0 30""#);
         assert!(n.iter().any(|w| w.contains("cannot be read")), "{n:?}");
+    }
+
+    #[test]
+    fn an_svg_with_no_size_at_all_says_that_its_size_is_a_guess() {
+        let body = r##"<path d="M0 0 L10 0" stroke="#f00"/>"##;
+        let notes = |head: &str| read(&format!("<svg {head}>{body}</svg>")).warnings;
+        let n = notes("");
+        assert_eq!(n.len(), 1, "{n:?}");
+        assert!(n[0].starts_with(crate::lang::SVG_NO_SIZE_HEAD), "{n:?}");
+        assert!(n[0].contains("a pixel is read as 1.0000 mm"), "{n:?}");
+        // any one of the three is a size that was given, and there is no news about the others
+        for head in [
+            r#"width="40mm""#,
+            r#"height="30mm""#,
+            r#"viewBox="0 0 40 30""#,
+            r#"viewbox="0 0 40 30""#,
+        ] {
+            let n = notes(head);
+            assert!(
+                n.iter()
+                    .all(|w| !w.starts_with(crate::lang::SVG_NO_SIZE_HEAD)),
+                "{head}: {n:?}"
+            );
+        }
+        // the reading does not change: a pixel is a unit and a unit is a pixel of the dpi
+        let d = read(&format!("<svg>{body}</svg>"));
+        assert!(close(d.shapes[0].pts[1], (10.0, 0.0)));
+        // at the dpi of the program by default the note gives the size of its pixel
+        let d = read_svg(
+            format!("<svg>{body}</svg>").as_bytes(),
+            &ReadOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            d.warnings.iter().any(|w| w.contains("read as 0.2646 mm")),
+            "{:?}",
+            d.warnings
+        );
+        // an svg inside another one is not the page: the note is told once, for the first
+        let d = read(&format!("<svg><svg>{body}</svg></svg>"));
+        assert_eq!(
+            d.warnings
+                .iter()
+                .filter(|w| w.starts_with(crate::lang::SVG_NO_SIZE_HEAD))
+                .count(),
+            1,
+            "{:?}",
+            d.warnings
+        );
     }
 
     #[test]
@@ -1933,7 +1985,7 @@ mod tests {
     fn a_use_brings_in_the_element_it_refers_to_where_it_is_and_moved_by_x_and_y() {
         // the element can be in the defs, and it can come after the use
         let d = read(
-            r##"<svg xmlns:xlink="http://www.w3.org/1999/xlink">
+            r##"<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="100mm" height="100mm" viewBox="0 0 100 100">
               <use href="#r" x="10" y="5"/>
               <use xlink:href="#r" x="20"/>
               <defs><rect id="r" x="0" y="0" width="2" height="1" stroke="red" fill="none"/></defs>

@@ -526,6 +526,45 @@ impl Book {
         Ok(book)
     }
 
+    /// Takes the links of the book up again, as is done when a job starts from a book that was kept: every binding that is a link gives its layer, or its sub-layer, the values of its preset
+    /// (the mode, the power, the speed and the passes; nothing else of the layer is touched). A layer that the settings do not name is added with the defaults under the preset, a
+    /// sub-layer that the settings do not have is left out with a note, and a copy (a binding that is not a link) is never touched. A preset that the book does not have, or values over a
+    /// limit of the machine, refuse the whole book and the settings stay as they were. The notes, in the language given, are the warning of every preset that was not tried and what was left out.
+    pub fn apply_links(&self, s: &mut Settings, lang: Lang) -> Result<Vec<String>, String> {
+        let mut trial = s.clone();
+        let mut notes: Vec<String> = Vec::new();
+        for b in self.bindings.iter().filter(|b| b.linked) {
+            let p = self.find(&b.preset).ok_or_else(|| {
+                format!(
+                    "the link of {} names the preset '{}', which the book does not have",
+                    b.target.name(),
+                    b.preset
+                )
+            })?;
+            if b.target.label.is_empty() && params_mut(&mut trial, &b.target).is_none() {
+                let base = trial.defaults;
+                trial.layers.push((b.target.layer.clone(), base));
+            }
+            match params_mut(&mut trial, &b.target) {
+                Some(slot) => *slot = p.apply_to(slot),
+                None => {
+                    notes.push(fill(Msg::PresetLinkLeftOut.tr(lang), &[&b.target.name()]));
+                    continue;
+                }
+            }
+            if let Some(w) = p.warning(lang) {
+                if !notes.contains(&w) {
+                    notes.push(w);
+                }
+            }
+        }
+        trial
+            .validate()
+            .map_err(|e| format!("the linked presets: {e}"))?;
+        *s = trial;
+        Ok(notes)
+    }
+
     /// Cuts the link of a target: it keeps the values it has and follows the preset no more. False when the target was not linked.
     pub fn unlink(&mut self, target: &Target) -> bool {
         match self

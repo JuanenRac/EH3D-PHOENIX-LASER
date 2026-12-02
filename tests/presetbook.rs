@@ -2,7 +2,9 @@
 //! nothing, and the command that lists a book speaks the language it is asked. A series of random books with a fixed seed is written, read back and damaged.
 
 use eh3d_phoenix_laser::commonmat::What;
+use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::presets::{Binding, Book, Preset, Target};
+use eh3d_phoenix_laser::vconfig;
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_phoenix-laser");
@@ -59,6 +61,104 @@ fn a_book_is_written_and_read_back_as_it_was() {
         Book::from_text(&Book::new().to_text().unwrap()).unwrap(),
         Book::new()
     );
+}
+
+/// A book with two links (a layer and a sub-layer) and a copy.
+fn linked_book() -> Book {
+    let mut b = Book::new();
+    b.add(preset("birch cut", 70.0, false)).unwrap();
+    b.add(preset("birch fine", 30.0, true)).unwrap();
+    for (target, name, linked) in [
+        (Target::layer("c00"), "birch cut", true),
+        (Target::sublayer("c01", "second"), "birch fine", true),
+        (Target::layer("c02"), "birch cut", false),
+    ] {
+        b.bindings.push(Binding {
+            target,
+            preset: name.into(),
+            linked,
+        });
+    }
+    b
+}
+
+const LINKED_SETTINGS: &str = "[layer c00]\nkerf = 0.2\npower = 10\nspeed = 3000\npasses = 1\n[layer c01]\npower = 40\nspeed = 700\n[sublayer c01/second]\npower = 5\nspeed = 500\n";
+
+#[test]
+fn a_link_kept_in_a_book_gives_its_values_again_and_a_copy_is_never_touched() {
+    let mut s = vconfig::parse(LINKED_SETTINGS).unwrap();
+    let notes = linked_book().apply_links(&mut s, Lang::En).unwrap();
+    let layer = |s: &vconfig::Settings, name: &str| {
+        s.layers.iter().find(|(n, _)| n == name).map(|(_, p)| *p)
+    };
+    let c00 = layer(&s, "c00").unwrap();
+    assert_eq!(
+        (c00.power_percent, c00.speed_mm_min, c00.passes),
+        (70.0, 600.0, 2)
+    );
+    assert_eq!(
+        c00.kerf_mm, 0.2,
+        "nothing but the mode, the power, the speed and the passes is touched"
+    );
+    // the layer that is not linked stays as it was, and so does a copy of a layer the settings do not name
+    assert_eq!(layer(&s, "c01").unwrap().power_percent, 40.0);
+    assert!(layer(&s, "c02").is_none());
+    let second = s
+        .sublayers
+        .iter()
+        .find(|x| x.layer == "c01" && x.label == "second")
+        .unwrap();
+    assert_eq!(
+        (second.params.power_percent, second.params.speed_mm_min),
+        (30.0, 600.0)
+    );
+    // only the preset that was not tried is warned of, once
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("birch cut"), "{notes:?}");
+    // a layer that the settings do not name yet is added under the preset with the defaults
+    let mut empty = vconfig::Settings::default();
+    let notes = linked_book().apply_links(&mut empty, Lang::Es).unwrap();
+    let c00 = layer(&empty, "c00").unwrap();
+    assert_eq!((c00.power_percent, c00.passes), (70.0, 2));
+    assert_eq!(c00.kerf_mm, empty.defaults.kerf_mm);
+    // the sub-layer that is not there cannot be made: it is told, in the language asked for
+    assert!(empty.sublayers.is_empty());
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("c01/second") && n.contains("subcapa")),
+        "{notes:?}"
+    );
+    // taking them again gives the same settings
+    let once = s.layers.clone();
+    linked_book().apply_links(&mut s, Lang::En).unwrap();
+    assert_eq!(s.layers, once);
+}
+
+#[test]
+fn a_link_that_cannot_be_taken_refuses_the_whole_book_and_changes_nothing() {
+    let mut s = vconfig::parse(&format!(
+        "[machine]\nmax_power_percent = 50\n{LINKED_SETTINGS}"
+    ))
+    .unwrap();
+    let before = s.layers.clone();
+    let before_sub = s.sublayers.len();
+    let e = linked_book().apply_links(&mut s, Lang::En).unwrap_err();
+    assert!(e.contains("power") || e.contains("c00"), "{e}");
+    assert_eq!(s.layers, before);
+    assert_eq!(s.sublayers.len(), before_sub);
+    // a link to a preset that the book does not have names it
+    let mut book = linked_book();
+    book.bindings.push(Binding {
+        target: Target::layer("c09"),
+        preset: "ghost".into(),
+        linked: true,
+    });
+    let mut s = vconfig::parse(LINKED_SETTINGS).unwrap();
+    let before = s.layers.clone();
+    let e = book.apply_links(&mut s, Lang::En).unwrap_err();
+    assert!(e.contains("ghost") && e.contains("c09"), "{e}");
+    assert_eq!(s.layers, before);
 }
 
 #[test]

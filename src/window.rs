@@ -825,6 +825,7 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 
 /// As `write_atomic`, for bytes that are not text (a picture).
 pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    crate::pathlist::check_write(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
     std::fs::write(&tmp, bytes)
         .and_then(|()| std::fs::rename(&tmp, path))
@@ -3254,6 +3255,11 @@ impl Window {
             self.status = Status::Failed("the limits of the boxes are not valid".to_string());
             return false;
         };
+        // the time is worked out with the acceleration and the rapid speed that the controller lists, where it lists them
+        let limits = match self.shop.controller.as_ref() {
+            Some((_, dump)) => limits.with_motion(&dump.motion()),
+            None => limits,
+        };
         let guard = verify::guard_of(&self.settings);
         let mut verdict = match verify::verify_with(done.gcode.as_bytes(), &limits, &guard) {
             Ok(v) => v,
@@ -3269,6 +3275,11 @@ impl Window {
             .as_ref()
             .map(|(_, dump)| verdict.add_controller(dump, &limits, warns));
         let program = preview::read_with(&done.gcode, limits.arc_tolerance_mm);
+        let basis = self
+            .shop
+            .controller
+            .as_ref()
+            .map(|(_, dump)| crate::report::TimeBasis::of(&program, &limits, &dump.motion()));
         let analysis = match preview::analyse(&program, &self.preview_options(done.s_max)) {
             Ok(a) => a,
             Err(e) => {
@@ -3300,6 +3311,7 @@ impl Window {
                 zones: self.settings.zones.len(),
                 interlocks: &self.settings.interlocks,
                 controller: found.as_deref(),
+                time: basis.as_ref(),
             },
             self.lang,
         ));
@@ -4814,7 +4826,7 @@ mod tests {
         let s = Scratch::new("vec-notes");
         let p = s.write(
             "n.svg",
-            r##"<svg><text x="0" y="0">hello</text><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
+            r##"<svg width="20mm" height="20mm" viewBox="0 0 20 20"><text x="0" y="0">hello</text><path d="M0 0 L10 0" stroke="#f00"/></svg>"##,
         );
         let mut w = Window::new(Lang::En);
         assert!(w.open_vector(&p));

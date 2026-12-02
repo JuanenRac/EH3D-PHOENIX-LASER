@@ -26,6 +26,7 @@ use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::lasermode::LaserMode;
 use eh3d_phoenix_laser::lbrn2::{read_lbrn2, read_project};
 use eh3d_phoenix_laser::materials::{self, Material};
+use eh3d_phoenix_laser::pathlist;
 use eh3d_phoenix_laser::preview;
 use eh3d_phoenix_laser::qr;
 use eh3d_phoenix_laser::raster::{engrave, overscan_for, Params};
@@ -64,7 +65,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser info IMAGE
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
-                [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--dpi N] [--tolerance MM] [--dry-run]
+                [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
@@ -265,7 +266,7 @@ fn take_material(args: &mut Vec<String>) -> Result<Option<(Material, String)>, S
     })?;
     // a material that says it was never tried is used, but the person is told
     if let Some(note) = found.trust_note() {
-        eprintln!("note: {note}");
+        say_note(&note);
     }
     Ok(Some((found.clone(), file)))
 }
@@ -396,6 +397,24 @@ fn drawing_settings(
         }
     };
     take_profile(args, &mut s, config.is_some())?;
+    // `--presets BOOK`: the presets that the book keeps linked to layers give their values again, so that a link is still a link in the next run; a copy is never touched, and the material and
+    // the options of the command line below still win over them
+    let book_file = flag(args, "--presets")?;
+    if let Some(path) = &book_file {
+        let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+        if meta.len() > 1 << 20 {
+            return Err(format!("{path}: the book is larger than 1 MiB"));
+        }
+        let text = pathlist::read_text(path).map_err(|e| format!("{path}: {e}"))?;
+        let book = eh3d_phoenix_laser::presets::Book::from_text(&text)
+            .map_err(|e| format!("{path}: {e}"))?;
+        let notes = book
+            .apply_links(&mut s, Lang::from_env())
+            .map_err(|e| format!("{path}: {e}"))?;
+        for note in notes {
+            eprintln!("note: {note}");
+        }
+    }
     // `--project-layers`: the layers of an LBRN2 or LBRN project give the power, the speed and the passes of their rows, except the ones the settings file names; the material and the
     // options of the command line below still win over them, and the limits of the machine hold over all of them
     if switch(args, "--project-layers") {
@@ -404,7 +423,7 @@ fn drawing_settings(
             .find(|a| !a.starts_with("--"))
             .ok_or("--project-layers needs the project file")?
             .clone();
-        let bytes = fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+        let bytes = pathlist::read_file(&path).map_err(|e| format!("{path}: {e}"))?;
         let project = read_project(&bytes, &s.read).map_err(|e| format!("{path}: {e}"))?;
         let mut taken = 0usize;
         for (key, hint) in project.hints() {
@@ -478,8 +497,20 @@ fn drawing_settings(
                 .map_err(|e| format!("{name}: {e}"))?;
         }
     }
-    let sources = config.into_iter().chain(material.map(|(_, f)| f)).collect();
+    let sources = config
+        .into_iter()
+        .chain(material.map(|(_, f)| f))
+        .chain(book_file)
+        .collect();
     Ok((s, sources))
+}
+
+/// Prints a note of a reading on the error output, in the language of the system when it is one of those the program says in the eight.
+fn say_note(note: &str) {
+    eprintln!(
+        "note: {}",
+        eh3d_phoenix_laser::lang::localize_note(note, Lang::from_env())
+    );
 }
 
 /// Reads an SVG, DXF or LBRN2 file, with the limit on its size that the settings give.
@@ -491,7 +522,7 @@ fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> 
             s.read.limits.max_file_bytes
         ));
     }
-    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
     let ext = Path::new(path)
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
@@ -546,7 +577,7 @@ fn emit_plan(
         }
     }
     for note in &planned.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     let st = &planned.stats;
     println!(
@@ -632,7 +663,7 @@ fn trace_job(mut args: Vec<String>) -> Result<(), String> {
             args[0], settings.read.limits.max_file_bytes
         ));
     }
-    let bytes = fs::read(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
+    let bytes = pathlist::read_file(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
     let img = from_bytes(&bytes).map_err(|e| format!("{}: {e}", args[0]))?;
     let drawing = trace::trace(&img, width, &settings.trace, settings.read.limits)?;
     let planned = plan(&drawing, &settings)?;
@@ -714,7 +745,7 @@ fn layers_job(mut args: Vec<String>) -> Result<(), String> {
         );
     }
     for note in &drawing.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     Ok(())
 }
@@ -746,7 +777,7 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
             "{input}: the program is larger than {MAX_PROGRAM_BYTES} bytes"
         ));
     }
-    let bytes = fs::read(input).map_err(|e| format!("{input}: {e}"))?;
+    let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
     let m = settings.machine;
     let limits = verify::Limits {
         s_max: m.s_max,
@@ -758,11 +789,19 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
         overscan_mm: settings.verify.overscan_mm,
         arc_tolerance_mm: settings.verify.arc_tolerance_mm,
     };
+    // the time is worked out with the acceleration and the rapid speed that the controller lists, where it lists them
+    let limits = match &dump {
+        Some(d) => limits.with_motion(&d.motion()),
+        None => limits,
+    };
     let mut verdict = verify::verify_with(&bytes, &limits, &verify::guard_of(&settings))?;
     let found = dump
         .as_ref()
         .map(|dump| verdict.add_controller(dump, &limits, settings.verify.s_max_mismatch_warns));
     let program = preview::read_with(&String::from_utf8_lossy(&bytes), limits.arc_tolerance_mm);
+    let basis = dump
+        .as_ref()
+        .map(|d| report::TimeBasis::of(&program, &limits, &d.motion()));
     let watts = (m.laser_watts > 0.0).then_some(m.laser_watts);
     let analysis = preview::analyse(
         &program,
@@ -792,6 +831,7 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
                 zones: settings.zones.len(),
                 interlocks: &settings.interlocks,
                 controller: found.as_deref(),
+                time: basis.as_ref(),
             },
             lang,
         )
@@ -835,7 +875,7 @@ fn convert_job(mut args: Vec<String>) -> Result<(), String> {
         format.name()
     );
     for note in &drawing.warnings {
-        eprintln!("note: {note}");
+        say_note(note);
     }
     Ok(())
 }
@@ -1033,7 +1073,7 @@ fn text_series(
                     lim.max_csv_bytes
                 ));
             }
-            let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
             let text = String::from_utf8(bytes.clone()).map_err(|_| {
                 format!("{path}: {}: the file is not UTF-8 text", vartext::CODE_CSV)
             })?;
@@ -1048,7 +1088,7 @@ fn text_series(
     let counter = match (input.counter, input.counter_project) {
         (Some(spec), _) => Some(counter_from_spec(spec, rows)?),
         (None, Some(path)) => {
-            let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
             let project = read_project(&bytes, read).map_err(|e| format!("{path}: {e}"))?;
             let vt = project
                 .variable_text
@@ -1509,7 +1549,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             let (_, drawing) = read_drawing(path, &settings)?;
             let (job, notes) = server::vector_job(&drawing, &settings)?;
             for note in &notes {
-                eprintln!("note: {note}");
+                say_note(note);
             }
             server::check_vector_before_send(&job, &settings)?;
             let file_name = Path::new(path)
@@ -1541,7 +1581,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                     server::MAX_SEND_BYTES
                 ));
             }
-            let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
             let gcode = String::from_utf8(bytes)
                 .map_err(|_| format!("{path}: the program is not UTF-8 text: it is not sent"))?;
             server::check_before_send(&gcode, &settings)?;
@@ -1762,7 +1802,7 @@ fn align_job(mut args: Vec<String>) -> Result<(), String> {
             settings.read.limits.max_file_bytes
         ));
     }
-    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
     let img = eh3d_phoenix_laser::image::from_bytes(&bytes).map_err(|e| format!("{path}: {e}"))?;
     let r = register::register(&img, &strokes, &search).map_err(|e| format!("{path}: {e}"))?;
     println!(
@@ -1953,7 +1993,7 @@ fn presets_job(mut args: Vec<String>) -> Result<(), String> {
     if meta.len() > 1 << 20 {
         return Err(format!("{path}: the book is larger than 1 MiB"));
     }
-    let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = pathlist::read_text(path).map_err(|e| format!("{path}: {e}"))?;
     let book =
         eh3d_phoenix_laser::presets::Book::from_text(&text).map_err(|e| format!("{path}: {e}"))?;
     println!(
@@ -2184,11 +2224,25 @@ fn calibrate_job(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
+/// The folders of `[paths]` in the settings file that `--config` names keep every file the command reads or writes from here on to them; with no `--config`, or no `[paths]`, nothing is kept.
+fn bind_paths(args: &[String]) -> Result<(), String> {
+    let Some(file) = args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|at| args.get(at + 1))
+    else {
+        return Ok(());
+    };
+    let s = vconfig::load(Path::new(file))?;
+    eh3d_phoenix_laser::pathlist::set(&s.paths.allowed)
+}
+
 fn run(mut args: Vec<String>) -> Result<(), String> {
     if args.is_empty() || matches!(args[0].as_str(), "help" | "--help" | "-h") {
         println!("{HELP}");
         return Ok(());
     }
+    bind_paths(&args)?;
     let cmd = args.remove(0);
     if cmd == "gui" {
         // a build with the window never gets here (main opens it): this one is only a command line
@@ -2283,7 +2337,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     args[1]
                 ));
             }
-            let bytes = fs::read(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
+            let bytes = pathlist::read_file(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
             let is_project = Path::new(&args[0])
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("lbrn2") || e.eq_ignore_ascii_case("lbrn"));
@@ -2292,7 +2346,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 let project =
                     read_project(&bytes, &limits.read).map_err(|e| format!("{}: {e}", args[0]))?;
                 for note in &project.drawing.warnings {
-                    eprintln!("note: {note}");
+                    say_note(note);
                 }
                 let n = usize::try_from(picture_no).unwrap_or(0);
                 let Some(pic) = n.checked_sub(1).and_then(|i| project.pictures.get(i)) else {
@@ -2605,7 +2659,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                             "{path}: the program is larger than {MAX_PROGRAM_BYTES} bytes"
                         ));
                     }
-                    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+                    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
                     let program = preview::read(&String::from_utf8_lossy(&bytes));
                     if let Some(first) = program.faults.first() {
                         return Err(format!(
@@ -2725,7 +2779,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     "{input}: the program is larger than {MAX_PROGRAM_BYTES} bytes"
                 ));
             }
-            let bytes = fs::read(input).map_err(|e| format!("{input}: {e}"))?;
+            let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
             let program = preview::read(&String::from_utf8_lossy(&bytes));
             let r = preview::analyse(&program, &o)?;
             if r.moves == 0 {
@@ -2812,8 +2866,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             if let Some(v) = flag(&mut args, "--max-speed")? {
                 l.max_speed_mm_min = num(&v, "--max-speed")?;
             }
-            if let Some(v) = flag(&mut args, "--accel")? {
-                l.accel_mm_s2 = num(&v, "--accel")?;
+            let accel_given = flag(&mut args, "--accel")?;
+            if let Some(v) = &accel_given {
+                l.accel_mm_s2 = num(v, "--accel")?;
             }
             if let Some(v) = flag(&mut args, "--bed")? {
                 let b = list(&v, "--bed")?;
@@ -2841,6 +2896,14 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .as_deref()
                 .map(testcli::read_dump)
                 .transpose()?;
+            // the time is worked out with what the controller lists; an acceleration that the person gave stays
+            if let Some(d) = &dump {
+                let given = l.accel_mm_s2;
+                l = l.with_motion(&d.motion());
+                if accel_given.is_some() {
+                    l.accel_mm_s2 = given;
+                }
+            }
             finish(&args, 1)?;
             let input = args.first().ok_or("verify needs a G-code file")?;
             let meta = fs::metadata(input).map_err(|e| format!("{input}: {e}"))?;
@@ -2849,7 +2912,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     "{input}: the program is larger than {MAX_PROGRAM_BYTES} bytes"
                 ));
             }
-            let bytes = fs::read(input).map_err(|e| format!("{input}: {e}"))?;
+            let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
             let mut v = verify::verify_with(&bytes, &l, &verify::guard_of(&settings))?;
             if let Some(want) = expected.filter(|w| *w != v.sha256) {
                 v.problems.push(format!(
@@ -2898,7 +2961,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "info" => {
             finish(&args, 1)?;
             let path = args.first().ok_or("info needs an image")?;
-            let img = from_bytes(&fs::read(path).map_err(|e| format!("{path}: {e}"))?)?;
+            let img = from_bytes(&pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?)?;
             let mean =
                 img.data.iter().map(|&v| u64::from(v)).sum::<u64>() as f64 / img.data.len() as f64;
             println!("{} x {} pixels, mean grey {:.1} of 255", img.w, img.h, mean);
