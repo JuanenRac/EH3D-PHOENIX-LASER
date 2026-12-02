@@ -3,7 +3,7 @@
 //! A settings file can list the folders that the files of the command line are kept to (`[paths]` `allowed`). From then on a file that a command reads or writes has to be in one of them:
 //! a file outside is refused, with the list in the error, before anything is read or written. A name is compared as the system resolves it, so a `..` or a link that leads out of the
 //! folders is out, and a file that is not there yet counts by its folder. With no list nothing is kept to anything, and a folder of the list that is not there refuses the command (the
-//! restriction never fails open). The list is held by the process: only the command line sets it, so the library, the tests and the window are never bound by it.
+//! restriction never fails open). The list is held by the process: the command line sets it from the `--config` it is given, and the window takes it from the settings file it loads (`bind`, which never loosens a list that already holds). The library functions of the drawings and the tests set nothing, so they are bound only by what the process set.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,6 +34,37 @@ pub fn set(list: &[String]) -> Result<(), String> {
     let folders = resolve_folders(list)?;
     let mut held = FOLDERS.write().unwrap_or_else(|p| p.into_inner());
     *held = folders;
+    Ok(())
+}
+
+/// The folders that hold after a settings file that is loaded while the program runs (the window) says `wanted`, with `current` as they are now. With no folders yet, the list of the file is
+/// taken as it is. With folders set, the restriction never loosens: a file that lists no folder changes nothing, and a list may only narrow what holds (each of its folders has to be inside one
+/// of the current ones); a list that reaches outside is refused, naming the folder.
+pub fn narrow(current: &[PathBuf], wanted: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
+    if current.is_empty() {
+        return Ok(wanted);
+    }
+    if wanted.is_empty() {
+        return Ok(current.to_vec());
+    }
+    for folder in &wanted {
+        if !current.iter().any(|c| folder.starts_with(c)) {
+            return Err(format!(
+                "[paths] allowed: '{}' is outside the folders that already hold",
+                folder.display()
+            ));
+        }
+    }
+    Ok(wanted)
+}
+
+/// The way the window takes the `[paths] allowed` of a settings file it loads: the same list and the same checks as the command line, but never loosening what already holds (see `narrow`).
+/// When a folder cannot be used, or the list reaches outside the current one, nothing changes and the error says which.
+pub fn bind(list: &[String]) -> Result<(), String> {
+    let wanted = resolve_folders(list)?;
+    let mut held = FOLDERS.write().unwrap_or_else(|p| p.into_inner());
+    let next = narrow(&held, wanted)?;
+    *held = next;
     Ok(())
 }
 
@@ -174,6 +205,75 @@ mod tests {
         // no folders: nothing is kept
         assert!(check_in(&[], &other.join("b.svg"), false).is_ok());
         assert!(check_in(&[], &other.join("new.nc"), true).is_ok());
+    }
+
+    fn p(s: &str) -> PathBuf {
+        PathBuf::from(s)
+    }
+
+    #[test]
+    fn a_later_list_only_narrows_what_holds_and_never_loosens_it() {
+        let cur = vec![p("/work/a"), p("/work/b")];
+        // nothing holds yet: the list of the file is taken, an empty one included
+        assert_eq!(narrow(&[], vec![p("/x")]).unwrap(), vec![p("/x")]);
+        assert!(narrow(&[], vec![]).unwrap().is_empty());
+        // a file that lists nothing changes nothing
+        assert_eq!(narrow(&cur, vec![]).unwrap(), cur);
+        // narrowing: a folder inside a current one, or a current one itself
+        assert_eq!(
+            narrow(&cur, vec![p("/work/a/sub")]).unwrap(),
+            vec![p("/work/a/sub")]
+        );
+        assert_eq!(
+            narrow(&cur, vec![p("/work/b")]).unwrap(),
+            vec![p("/work/b")]
+        );
+        // reaching outside is refused and names the folder, also when only one of several is out
+        let e = narrow(&cur, vec![p("/work")]).unwrap_err();
+        assert!(e.contains("/work") && e.contains("outside"), "{e}");
+        assert!(narrow(&cur, vec![p("/work/a"), p("/other")]).is_err());
+        // a name that only begins like a current folder is not inside it
+        assert!(narrow(&cur, vec![p("/work/a2")]).is_err());
+    }
+
+    #[test]
+    fn narrow_with_a_fixed_seed_never_returns_a_folder_outside_the_current_ones() {
+        // a small generator with a fixed seed: a failure is the same failure every time
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let folder = |next: &mut dyn FnMut() -> u64| {
+            let depth = 1 + next() % 3;
+            let mut out = PathBuf::from("/r");
+            for _ in 0..depth {
+                out.push(["a", "b", "c", "a2"][(next() % 4) as usize]);
+            }
+            out
+        };
+        for _ in 0..3000 {
+            let n_cur = (next() % 3) as usize;
+            let n_new = (next() % 3) as usize;
+            let cur: Vec<PathBuf> = (0..n_cur).map(|_| folder(&mut next)).collect();
+            let new: Vec<PathBuf> = (0..n_new).map(|_| folder(&mut next)).collect();
+            match narrow(&cur, new.clone()) {
+                Ok(got) if cur.is_empty() => assert_eq!(got, new),
+                Ok(got) if new.is_empty() => assert_eq!(got, cur),
+                Ok(got) => {
+                    assert_eq!(got, new);
+                    for f in &got {
+                        assert!(cur.iter().any(|c| f.starts_with(c)), "{f:?} {cur:?}");
+                    }
+                }
+                Err(_) => {
+                    assert!(!cur.is_empty() && !new.is_empty());
+                    assert!(new.iter().any(|f| !cur.iter().any(|c| f.starts_with(c))));
+                }
+            }
+        }
     }
 
     #[test]

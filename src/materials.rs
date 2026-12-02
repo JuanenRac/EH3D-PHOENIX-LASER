@@ -326,6 +326,7 @@ pub fn parse(text: &str) -> Result<Library, String> {
 /// Reads a library from a file, with a limit on its size.
 pub fn load(path: &std::path::Path) -> Result<Library, String> {
     let shown = path.display();
+    crate::pathlist::check_read(path).map_err(|e| format!("{shown}: {e}"))?;
     let meta = std::fs::metadata(path).map_err(|e| format!("{shown}: {e}"))?;
     if meta.len() > MAX_FILE_BYTES {
         return Err(format!(

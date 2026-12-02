@@ -138,6 +138,22 @@ fn artifact_of(name: &str) -> &'static str {
     }
 }
 
+/// Whether a file may be read with the folders of `[paths] allowed` that hold (all pass when none do).
+fn read_ok(path: &Path) -> Result<(), String> {
+    crate::pathlist::check_read(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Whether a file or a folder may be written with the folders of `[paths] allowed` that hold.
+fn write_ok(path: &Path) -> Result<(), String> {
+    crate::pathlist::check_write(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// `read_bounded` after the check of the folders.
+fn bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    read_ok(path)?;
+    read_bounded(path, max).map_err(describe)
+}
+
 /// Puts the work of the laser into the branch `laser/` of the project at `path`, creating the project when it is not there. What is not given stays as it was.
 pub fn save(
     path: &Path,
@@ -147,13 +163,12 @@ pub fn save(
 ) -> Result<Vec<String>, String> {
     let mut contents = Contents::default();
     if let Some(file) = &inputs.drawing {
-        let bytes =
-            read_bounded(Path::new(file), read.limits.max_file_bytes as u64).map_err(describe)?;
+        let bytes = bounded(Path::new(file), read.limits.max_file_bytes as u64)?;
         let name = file_name(Path::new(file)).map_err(describe)?;
         contents.drawing = Some(Held { name, bytes });
     }
     let small = |file: &String| -> Result<Held, String> {
-        let bytes = read_bounded(Path::new(file), MAX_SETTINGS_BYTES).map_err(describe)?;
+        let bytes = bounded(Path::new(file), MAX_SETTINGS_BYTES)?;
         Ok(Held {
             name: file.clone(),
             bytes,
@@ -162,7 +177,7 @@ pub fn save(
     contents.config = inputs.config.as_ref().map(small).transpose()?;
     contents.materials = inputs.materials.as_ref().map(small).transpose()?;
     for file in &inputs.programs {
-        let bytes = read_bounded(Path::new(file), MAX_PROGRAM_BYTES).map_err(describe)?;
+        let bytes = bounded(Path::new(file), MAX_PROGRAM_BYTES)?;
         let name = file_name(Path::new(file)).map_err(describe)?;
         contents.programs.push(Held { name, bytes });
     }
@@ -176,6 +191,7 @@ pub fn save_contents(
     identity: &Identity,
     read: &ReadOptions,
 ) -> Result<Vec<String>, String> {
+    write_ok(path)?;
     if contents.is_empty() {
         return Err(
             "there is nothing to save: give a drawing, settings, materials or a program".into(),
@@ -312,8 +328,9 @@ pub fn import(
     identity: &Identity,
     read: &ReadOptions,
 ) -> Result<(ConversionReport, Vec<String>), String> {
+    write_ok(path)?;
     let name = file_name(source).map_err(describe)?;
-    let bytes = read_bounded(source, read.limits.max_file_bytes as u64).map_err(describe)?;
+    let bytes = bounded(source, read.limits.max_file_bytes as u64)?;
     let report = report_of(&name, &bytes, read)?;
     let notices = KIT
         .import(path, identity, bytes, &report, |copy, original| {
@@ -331,6 +348,7 @@ pub fn take(
     rel: &str,
     read: &ReadOptions,
 ) -> Result<(String, Vec<String>), String> {
+    write_ok(path)?;
     let artifact = artifact_of(rel);
     let outline = artifact == "outline2d";
     let check = |bytes: &[u8]| -> BranchResult<()> {
@@ -356,10 +374,12 @@ pub fn take(
 
 /// The branches of a project, with what is out of date.
 pub fn list(path: &Path) -> Result<Listing, String> {
+    read_ok(path)?;
     appbranch::list(path).map_err(describe)
 }
 
 fn read_branch(path: &Path) -> Result<(Project, Opened), String> {
+    read_ok(path)?;
     let (project, copy, warnings) = KIT.open(path).map_err(describe)?;
     let opened = Opened {
         drawing: copy.text("drawing"),
@@ -382,6 +402,9 @@ pub fn held(path: &Path) -> Result<Opened, String> {
 /// Opens the branch `laser/`: reads and checks what it holds and, with `into`, writes its files there (a file that is there is never written over).
 pub fn open(path: &Path, into: Option<&Path>, read: &ReadOptions) -> Result<Opened, String> {
     let (mut project, mut opened) = read_branch(path)?;
+    if let Some(dir) = into {
+        write_ok(dir)?;
+    }
     if let Some(rel) = &opened.drawing {
         let bytes = opened
             .files
@@ -402,5 +425,7 @@ pub fn open(path: &Path, into: Option<&Path>, read: &ReadOptions) -> Result<Open
 
 /// Writes the files of any branch into a folder, byte for byte (a file that is there is never written over).
 pub fn extract(path: &Path, branch: &str, dir: &Path) -> Result<usize, String> {
+    read_ok(path)?;
+    write_ok(dir)?;
     appbranch::extract(path, branch, dir).map_err(describe)
 }

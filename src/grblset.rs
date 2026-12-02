@@ -108,8 +108,34 @@ pub struct Expect {
     pub arc_tolerance_mm: Option<f64>,
 }
 
-/// How many times coarser than the `$12` of the controller the check of a program may read its arcs before it is said.
+/// How many times coarser than the `$12` of the controller the check of a program may read its arcs before it is said; the same factor holds the other way round (see `arc_side`).
 pub const ARC_COARSER_FACTOR: f64 = 10.0;
+
+/// Which way the tolerance of the check of the arcs lies from the `$12` of the controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcSide {
+    /// Within the factor of the controller, either way: nothing to say.
+    Close,
+    /// More than the factor coarser than the controller.
+    Coarse,
+    /// More than the factor finer than the controller.
+    Fine,
+}
+
+/// Compares the tolerance of the check of the arcs with the `$12` of the controller by the factor `ARC_COARSER_FACTOR` in both directions. Exactly the factor is still close, and a value that is not
+/// a positive finite number is never judged (nothing is guessed from it).
+pub fn arc_side(check_mm: f64, controller_mm: f64) -> ArcSide {
+    let ok = |v: f64| v.is_finite() && v > 0.0;
+    if !ok(check_mm) || !ok(controller_mm) {
+        ArcSide::Close
+    } else if check_mm > controller_mm * ARC_COARSER_FACTOR {
+        ArcSide::Coarse
+    } else if check_mm * ARC_COARSER_FACTOR < controller_mm {
+        ArcSide::Fine
+    } else {
+        ArcSide::Close
+    }
+}
 
 /// What a comparison found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,10 +156,12 @@ pub enum Kind {
     SoftLimitsNoHoming,
     /// The check of a program that has arcs reads them much coarser than the controller cuts them (`$12`).
     ArcCoarse,
+    /// The check of a program that has arcs reads them much finer than the controller cuts them (`$12`): the machine may stray more from the true arc than the check looked at.
+    ArcFine,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::LaserModeOff,
         Kind::LaserModeUnknown,
         Kind::SMaxDiffers,
@@ -146,6 +174,7 @@ impl Kind {
         Kind::SoftLimitsOff,
         Kind::SoftLimitsNoHoming,
         Kind::ArcCoarse,
+        Kind::ArcFine,
     ];
 
     /// Whether a job must not be run with it.
@@ -279,6 +308,16 @@ impl Kind {
                 "检查将圆弧读成与真实圆弧相距最多 {0} mm 的小段，比控制器 $12 的 {1} mm 粗得多：检查比机器实际切割的更粗略。",
                 "A verificação lê os arcos em pedaços até {0} mm do arco verdadeiro, muito mais grossos do que os {1} mm de $12 do controlador: é mais tosca do que aquilo que a máquina corta.",
             ],
+            Kind::ArcFine => [
+                "The check reads arcs in pieces up to {0} mm from the true arc, much finer than the {1} mm of $12 of the controller: the machine may stray from the arc more than the check looked at.",
+                "La comprobación lee los arcos en trozos a hasta {0} mm del arco real, mucho más finos que los {1} mm de $12 del controlador: la máquina puede desviarse del arco más de lo que miró la comprobación.",
+                "Die Prüfung liest Bögen in Stücken bis {0} mm vom echten Bogen, viel feiner als die {1} mm von $12 der Steuerung: die Maschine kann stärker vom Bogen abweichen, als die Prüfung betrachtet hat.",
+                "La vérification lit les arcs par morceaux jusqu'à {0} mm de l'arc réel, bien plus fins que les {1} mm de $12 du contrôleur : la machine peut s'écarter de l'arc plus que la vérification n'a regardé.",
+                "Il controllo legge gli archi a pezzi fino a {0} mm dall'arco vero, molto più fini dei {1} mm di $12 del controllore: la macchina può scostarsi dall'arco più di quanto abbia guardato il controllo.",
+                "チェックは円弧を、真の円弧から最大 {0} mm 離れた断片で読みます。コントローラの $12 の {1} mm よりずっと細かく、機械は確認した範囲より大きく円弧からずれることがあります。",
+                "检查将圆弧读成与真实圆弧相距最多 {0} mm 的小段，比控制器 $12 的 {1} mm 细得多：机器偏离圆弧的程度可能超过检查所看的范围。",
+                "A verificação lê os arcos em pedaços até {0} mm do arco verdadeiro, muito mais finos do que os {1} mm de $12 do controlador: a máquina pode afastar-se do arco mais do que aquilo que a verificação viu.",
+            ],
         }
     }
 }
@@ -341,15 +380,18 @@ pub fn check(dump: &Dump, expect: &Expect) -> Vec<Finding> {
         }
         _ => {}
     }
-    // the controller cuts an arc in pieces that lie `$12` from it; a check that reads them much coarser sees a rougher arc than the machine cuts. A `$12` that is not listed is not guessed
+    // the controller cuts an arc in pieces that lie `$12` from it; a check that reads them much coarser sees a rougher arc than the machine cuts, and one that reads them much finer looks at a
+    // closer arc than the machine cuts (the factor is the same both ways). A `$12` that is not listed is not guessed
     if let (Some(tolerance), Some(own)) =
         (expect.arc_tolerance_mm, dump.get(12).filter(|v| *v > 0.0))
     {
-        if tolerance > own * ARC_COARSER_FACTOR {
-            add(
-                Kind::ArcCoarse,
-                vec![tolerance.to_string(), own.to_string()],
-            );
+        let kind = match arc_side(tolerance, own) {
+            ArcSide::Coarse => Some(Kind::ArcCoarse),
+            ArcSide::Fine => Some(Kind::ArcFine),
+            ArcSide::Close => None,
+        };
+        if let Some(kind) = kind {
+            add(kind, vec![tolerance.to_string(), own.to_string()]);
         }
     }
     if let Some((bx, by)) = expect.bed_mm {

@@ -811,6 +811,7 @@ pub fn fire(t: f64) -> [u8; 3] {
 /// The bytes of a file, if it is not too big.
 fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let shown = path.display();
+    crate::pathlist::check_read(path).map_err(|e| format!("{shown}: {e}"))?;
     let meta = std::fs::metadata(path).map_err(|e| format!("{shown}: {e}"))?;
     if meta.len() > MAX_FILE_BYTES {
         return Err(format!("{shown}: the file is larger than the window reads"));
@@ -874,6 +875,7 @@ pub fn opens_file(path: &Path) -> bool {
 /// The bytes of a file, if it is not larger than `max` bytes.
 pub(crate) fn read_file_up_to(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     let shown = path.display();
+    crate::pathlist::check_read(path).map_err(|e| format!("{shown}: {e}"))?;
     let meta = std::fs::metadata(path).map_err(|e| format!("{shown}: {e}"))?;
     if meta.len() > max {
         return Err(format!(
@@ -2182,7 +2184,12 @@ impl Window {
 
     /// Reads a file of settings: the boxes of the window and the table of layers take what it says.
     pub fn load_config(&mut self, path: &Path) -> bool {
-        match vconfig::load(path) {
+        // a file outside the folders that already hold is not read; the folders of the file it brings can only narrow them, and a bad list leaves the window as it was
+        let loaded = crate::pathlist::check_read(path)
+            .map_err(|e| format!("{}: {e}", path.display()))
+            .and_then(|()| vconfig::load(path))
+            .and_then(|s| crate::pathlist::bind(&s.paths.allowed).map(|()| s));
+        match loaded {
             Ok(s) => {
                 self.apply_settings(s);
                 self.config_path = Some(path.to_path_buf());
@@ -2904,14 +2911,18 @@ impl Window {
     /// Makes a new, empty library of materials in a file that is not there yet (a file that is there is never written over) and loads it.
     pub fn create_materials(&mut self, path: &Path) -> bool {
         use std::io::Write;
-        let made = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .and_then(|mut f| {
-                f.write_all(b"# A library of materials: one [material NAME] section for each material and way of working.\n")
-            })
-            .map_err(|e| format!("{}: {e}", path.display()));
+        let made = crate::pathlist::check_write(path)
+            .map_err(|e| format!("{}: {e}", path.display()))
+            .and_then(|()| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .and_then(|mut f| {
+                        f.write_all(b"# A library of materials: one [material NAME] section for each material and way of working.\n")
+                    })
+                    .map_err(|e| format!("{}: {e}", path.display()))
+            });
         match made {
             Ok(()) => self.load_materials(path),
             Err(e) => {

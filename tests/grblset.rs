@@ -1,7 +1,9 @@
 //! The saved listing of the settings of a controller compared with a program, and the meaning of its alarms and errors. No machine and no port: the listings are written here.
 
 use eh3d_phoenix_laser::grblcodes::{explain, read_answer, Answer, ALARMS, ERRORS};
-use eh3d_phoenix_laser::grblset::{check, parse, Expect, Kind, MAX_DUMP_BYTES};
+use eh3d_phoenix_laser::grblset::{
+    arc_side, check, parse, ArcSide, Expect, Kind, ARC_COARSER_FACTOR, MAX_DUMP_BYTES,
+};
 use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::verify::{verify, Limits};
 use std::process::Command;
@@ -132,7 +134,11 @@ fn an_arc_check_much_coarser_than_the_controller_is_a_warning_for_a_program_with
     assert!(with(Some(0.05), "").is_empty());
     assert!(with(Some(0.05), "$12=0\n").is_empty());
     assert!(with(None, "$12=0.002\n").is_empty());
-    assert!(!Kind::ArcCoarse.serious());
+    assert!(!Kind::ArcCoarse.serious() && !Kind::ArcFine.serious());
+    // the same factor the other way round: a check much finer than the controller is said too
+    assert_eq!(with(Some(0.0001), "$12=0.002\n"), vec![Kind::ArcFine]);
+    assert_eq!(with(Some(0.000199), "$12=0.002\n"), vec![Kind::ArcFine]);
+    assert!(with(Some(0.0003), "$12=0.002\n").is_empty());
     // the verdict of a program says it when the program has an arc, and passes all the same
     let limits = Limits {
         arc_tolerance_mm: 0.05,
@@ -449,4 +455,64 @@ fn the_checklist_of_the_first_run_is_said_in_the_eight_languages_and_checks_noth
     // it only prints: it takes no file, and a wrong language or argument is refused
     assert!(!run(&["checklist", "--lang", "xx"]).0);
     assert!(!run(&["checklist", "something"]).0);
+}
+
+#[test]
+fn the_arc_factor_is_the_same_both_ways_and_exactly_the_factor_is_close() {
+    assert_eq!(ARC_COARSER_FACTOR, 10.0);
+    // the controller cuts 0.01 mm from the arc: from 0.001 to 0.1 mm is close, either side of it is said
+    assert_eq!(arc_side(0.1, 0.01), ArcSide::Close);
+    assert_eq!(arc_side(0.001, 0.01), ArcSide::Close);
+    assert_eq!(arc_side(0.1001, 0.01), ArcSide::Coarse);
+    assert_eq!(arc_side(0.00099, 0.01), ArcSide::Fine);
+    assert_eq!(arc_side(0.01, 0.01), ArcSide::Close);
+    // a value that is not a positive finite number is never judged
+    for bad in [0.0, -0.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(arc_side(bad, 0.01), ArcSide::Close, "{bad}");
+        assert_eq!(arc_side(0.01, bad), ArcSide::Close, "{bad}");
+    }
+    // the extremes of the setting (0.0005 to 1 mm) against an ordinary `$12`
+    assert_eq!(arc_side(1.0, 0.002), ArcSide::Coarse);
+    assert_eq!(arc_side(0.0005, 0.01), ArcSide::Fine);
+    assert_eq!(arc_side(0.0005, 0.005), ArcSide::Close);
+}
+
+#[test]
+fn arc_side_with_a_fixed_seed_is_symmetric_and_agrees_with_the_listing() {
+    // a small generator with a fixed seed: a failure is the same failure every time
+    let mut state: u64 = 0x5eed_0a2c_1d3f_9b77;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    // numbers over six orders of magnitude, from 0.0001 to 100
+    let mut value = move || 10f64.powf((next() % 6000) as f64 / 1000.0 - 4.0);
+    for _ in 0..2000 {
+        let (a, b) = (value(), value());
+        // the swap of the two values swaps the side: coarse becomes fine and close stays close
+        let (ab, ba) = (arc_side(a, b), arc_side(b, a));
+        let mirrored = match ab {
+            ArcSide::Close => ArcSide::Close,
+            ArcSide::Coarse => ArcSide::Fine,
+            ArcSide::Fine => ArcSide::Coarse,
+        };
+        assert_eq!(ba, mirrored, "{a} {b}");
+        // the finding of a listing says what arc_side says, and says nothing else
+        let expect = Expect {
+            arc_tolerance_mm: Some(a),
+            ..expect()
+        };
+        let found: Vec<Kind> = check(&parse(&format!("{GOOD}$12={b}\n")).unwrap(), &expect)
+            .iter()
+            .map(|f| f.kind)
+            .collect();
+        let want = match ab {
+            ArcSide::Close => vec![],
+            ArcSide::Coarse => vec![Kind::ArcCoarse],
+            ArcSide::Fine => vec![Kind::ArcFine],
+        };
+        assert_eq!(found, want, "{a} {b}");
+    }
 }
