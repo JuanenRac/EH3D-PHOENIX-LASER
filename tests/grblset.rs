@@ -257,3 +257,39 @@ fn the_command_line_explains_an_answer() {
     assert!(!ok && err.contains("not in the table"), "{err}");
     assert!(!run(&["explain"]).0);
 }
+
+#[test]
+fn the_checklist_of_the_first_run_is_said_in_the_eight_languages_and_checks_nothing() {
+    let codes = ["en", "es", "de", "fr", "it", "ja", "zh", "pt"];
+    let mut said: Vec<String> = Vec::new();
+    for code in codes {
+        let (ok, out, err) = run(&["checklist", "--lang", code]);
+        assert!(ok, "{code}: {err}");
+        let lines: Vec<&str> = out.lines().collect();
+        // a heading, nine steps and a closing line
+        assert_eq!(lines.len(), 11, "{code}: {out}");
+        for (n, line) in lines[1..10].iter().enumerate() {
+            assert!(line.starts_with(&format!("{}. ", n + 1)), "{code}: {line}");
+        }
+        for line in &lines {
+            assert!(line.chars().count() <= 260, "{code}: {line}");
+        }
+        assert!(!said.contains(&out), "{code} repeats another language");
+        said.push(out);
+    }
+    // the steps that name a command of the program name the same ones in every language
+    for out in &said {
+        for word in [
+            "phoenix-laser controller",
+            "phoenix-laser verify",
+            "phoenix-laser frame",
+            "phoenix-laser record",
+        ] {
+            assert!(out.contains(word), "{word} is missing");
+        }
+        assert!(out.contains("$32") && out.contains("$30"));
+    }
+    // it only prints: it takes no file, and a wrong language or argument is refused
+    assert!(!run(&["checklist", "--lang", "xx"]).0);
+    assert!(!run(&["checklist", "something"]).0);
+}
