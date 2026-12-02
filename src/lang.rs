@@ -420,10 +420,11 @@ pub enum Msg {
     SMaxWarns,
     SMaxWarnsHelp,
     SvgNoSize,
+    PresetLinkLeftOut,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 315] = [
+    pub const ALL: [Msg; 316] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -739,6 +740,7 @@ impl Msg {
         Msg::SMaxWarns,
         Msg::SMaxWarnsHelp,
         Msg::SvgNoSize,
+        Msg::PresetLinkLeftOut,
     ];
 
     /// The words in the order English, Spanish, German, French, Italian, Japanese, Chinese, Portuguese.
@@ -3858,6 +3860,16 @@ impl Msg {
                 "この SVG には幅・高さ・viewBox のいずれもないため、大きさは推測です：1 ピクセルを {0} mm として読みます（設定の dpi）。切断する前に部品の寸法を確認してください",
                 "此 SVG 没有宽度、高度和 viewBox，因此尺寸只是推测：1 像素按 {0} mm 读取（设置中的 dpi）；切割前请核对零件尺寸",
                 "O SVG não tem largura, altura nem viewBox, por isso o tamanho é uma suposição: um pixel é lido como {0} mm (os dpi das definições); verifique o tamanho da peça antes de a cortar",
+            ],
+            Msg::PresetLinkLeftOut => [
+                "Link of {0} left out: the settings have no sub-layer of that name",
+                "Enlace de {0} omitido: los ajustes no tienen ninguna subcapa con ese nombre",
+                "Verknüpfung von {0} ausgelassen: die Einstellungen haben keine Unterebene dieses Namens",
+                "Lien de {0} ignoré : les réglages n'ont pas de sous-couche de ce nom",
+                "Collegamento di {0} escluso: le impostazioni non hanno alcun sotto-livello con quel nome",
+                "{0} のリンクは省きました：設定にその名前のサブレイヤーがありません",
+                "已跳过 {0} 的链接：设置中没有同名的子图层",
+                "Ligação de {0} ignorada: as definições não têm nenhuma subcamada com esse nome",
             ],
         }
     }

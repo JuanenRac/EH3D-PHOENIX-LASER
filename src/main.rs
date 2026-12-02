@@ -64,7 +64,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser info IMAGE
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
-                [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--dpi N] [--tolerance MM] [--dry-run]
+                [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
@@ -396,6 +396,24 @@ fn drawing_settings(
         }
     };
     take_profile(args, &mut s, config.is_some())?;
+    // `--presets BOOK`: the presets that the book keeps linked to layers give their values again, so that a link is still a link in the next run; a copy is never touched, and the material and
+    // the options of the command line below still win over them
+    let book_file = flag(args, "--presets")?;
+    if let Some(path) = &book_file {
+        let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+        if meta.len() > 1 << 20 {
+            return Err(format!("{path}: the book is larger than 1 MiB"));
+        }
+        let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let book = eh3d_phoenix_laser::presets::Book::from_text(&text)
+            .map_err(|e| format!("{path}: {e}"))?;
+        let notes = book
+            .apply_links(&mut s, Lang::from_env())
+            .map_err(|e| format!("{path}: {e}"))?;
+        for note in notes {
+            eprintln!("note: {note}");
+        }
+    }
     // `--project-layers`: the layers of an LBRN2 or LBRN project give the power, the speed and the passes of their rows, except the ones the settings file names; the material and the
     // options of the command line below still win over them, and the limits of the machine hold over all of them
     if switch(args, "--project-layers") {
@@ -478,7 +496,11 @@ fn drawing_settings(
                 .map_err(|e| format!("{name}: {e}"))?;
         }
     }
-    let sources = config.into_iter().chain(material.map(|(_, f)| f)).collect();
+    let sources = config
+        .into_iter()
+        .chain(material.map(|(_, f)| f))
+        .chain(book_file)
+        .collect();
     Ok((s, sources))
 }
 
