@@ -112,6 +112,9 @@ pub fn doubled_segments<'a>(contours: impl Iterator<Item = &'a Contour>) -> usiz
 
 // ---------------------------------------------------------------- placing the shapes
 
+/// The contours placed with the key of their group, and the settings of the groups of objects that have their own.
+type Placed = (Vec<(String, Contour)>, Vec<(String, LayerParams)>);
+
 /// What separates the layer from the identity of an object in the key of the shapes of an object that is worked with settings of its own (a character no name of a layer holds).
 const OBJECT_SEP: char = '\x1f';
 
@@ -122,11 +125,7 @@ fn layer_of_key(key: &str) -> &str {
 
 /// The shapes of the layers that are not skipped, with the y axis up and placed as the settings say; the key of each is its layer, or its layer and its identity when an override of its
 /// object changes the power, the speed, the passes or the mode (`objects`), and then the settings of that key are the second thing that comes back.
-fn place(
-    drawing: &Drawing,
-    s: &Settings,
-    resolved: &[crate::objects::Resolved],
-) -> (Vec<(String, Contour)>, Vec<(String, LayerParams)>) {
+fn place(drawing: &Drawing, s: &Settings, resolved: &[crate::objects::Resolved]) -> Placed {
     let svg = drawing.source == Source::Svg;
     let flip = |p: Pt| if svg { (p.0, -p.1) } else { p };
     let used: Vec<(&Shape, &crate::objects::Resolved)> = drawing
