@@ -8,7 +8,10 @@
 //!
 //! A `text` is drawn with the font of strokes of the program (capitals and its own shapes, a guess at its size and place: see `Reader::text_element`).
 //!
-//! It never runs or fetches anything: scripts, images, a `use` of another file or an address, styles with selectors, filters and every other element it does not know are skipped
+//! The rules of a `style` element whose selector is a tag, a class or an id (`path`, `.a`, `#b`, `path.a`, in a list with commas) give their `fill`, `stroke`, `display`, `text-anchor` and
+//! `font-size` to the elements that match, over the presentation attributes and under the `style` attribute; any other selector, an `@` rule and any other property are skipped.
+//!
+//! It never runs or fetches anything: scripts, images, a `use` of another file or an address, styles with other selectors, filters and every other element it does not know are skipped
 //! (with a note), an external entity or a declared entity is an error, and the size of the file, the depth of the elements, their number and the points are all limited by [`ReadOptions`].
 
 use crate::flatten;
@@ -1100,6 +1103,8 @@ struct Reader<'a> {
     ids: HashMap<String, (usize, usize)>,
     /// The ids that are being expanded, from the outermost: a `use` of one of them is a circular reference.
     expanding: Vec<String>,
+    /// The rules of the `style` elements read so far, in the order of the file.
+    rules: Vec<Rule>,
 }
 
 impl<'a> Reader<'a> {
@@ -1127,6 +1132,11 @@ impl<'a> Reader<'a> {
                             limits.max_nodes
                         ));
                     }
+                    if name == "style" && !empty {
+                        if let Some(css) = style_content(&lexer) {
+                            self.add_css(css);
+                        }
+                    }
                     let is_root = std::mem::take(&mut first);
                     if skip > 0 {
                         if !empty {
@@ -1140,6 +1150,7 @@ impl<'a> Reader<'a> {
                             limits.max_depth
                         ));
                     }
+                    let attrs = self.styled(&name, &attrs);
                     let parent = stack
                         .last()
                         .map_or_else(|| base.clone(), |(_, c)| c.clone());
@@ -1208,10 +1219,7 @@ impl<'a> Reader<'a> {
                         continue;
                     }
                     if SKIPPED.contains(&name.as_str()) {
-                        if matches!(
-                            name.as_str(),
-                            "script" | "image" | "foreignObject" | "style"
-                        ) {
+                        if matches!(name.as_str(), "script" | "image" | "foreignObject") {
                             self.col
                                 .warn(format!("{name} is not supported and was skipped"));
                         }
@@ -1239,6 +1247,69 @@ impl<'a> Reader<'a> {
             return Err("the file ends before an element is closed".to_string());
         }
         Ok(())
+    }
+
+    /// Reads the rules of a `style` element: a tag, a class or an id (alone or joined, as `path.a`, or in a list with commas) with its declarations of paint (`fill`, `stroke`,
+    /// `display`, `text-anchor` and `font-size`). A rule with another kind of selector (a descendant, a child, an attribute, a pseudo class), an `@` rule and a property that is not
+    /// listed are skipped, and the selectors that are skipped are said in a note.
+    fn add_css(&mut self, css: &str) {
+        let parsed = parse_css(css, self.rules.len());
+        for rule in parsed.rules {
+            if self.rules.len() >= MAX_RULES {
+                self.col
+                    .warn("a style has more rules than can be read: the rest were skipped");
+                break;
+            }
+            self.rules.push(rule);
+        }
+        if parsed.skipped_selector {
+            self.col.warn("a style rule with a selector that is not a tag, a class or an id (a descendant, a child, an attribute or a pseudo class) was skipped");
+        }
+        if parsed.skipped_at {
+            self.col
+                .warn("a style with an @ rule (media, font, import) skipped it");
+        }
+    }
+
+    /// The attributes of an element with the declarations of the rules of the `style` elements that match it: the lowest specificity first and the last of the file winning among equals,
+    /// each over the attribute of the same name (a rule beats a presentation attribute, the `style` attribute of the element still beats a rule).
+    fn styled<'x>(
+        &self,
+        name: &str,
+        attrs: &'x [(String, String)],
+    ) -> std::borrow::Cow<'x, [(String, String)]> {
+        if self.rules.is_empty() {
+            return std::borrow::Cow::Borrowed(attrs);
+        }
+        let id = get(attrs, "id");
+        let classes: Vec<&str> = get(attrs, "class")
+            .map(|c| c.split_whitespace().collect())
+            .unwrap_or_default();
+        let mut hits: Vec<&Rule> = self
+            .rules
+            .iter()
+            .filter(|r| r.selector.matches(name, id, &classes))
+            .collect();
+        if hits.is_empty() {
+            return std::borrow::Cow::Borrowed(attrs);
+        }
+        hits.sort_by_key(|r| (r.selector.specificity(), r.order));
+        let mut decls: Vec<(String, String)> = Vec::new();
+        for rule in hits {
+            for (k, v) in &rule.decls {
+                match decls.iter_mut().find(|(have, _)| have == k) {
+                    Some(slot) => slot.1 = v.clone(),
+                    None => decls.push((k.clone(), v.clone())),
+                }
+            }
+        }
+        let mut out: Vec<(String, String)> = attrs
+            .iter()
+            .filter(|(k, _)| !decls.iter().any(|(d, _)| d == k))
+            .cloned()
+            .collect();
+        out.extend(decls);
+        std::borrow::Cow::Owned(out)
     }
 
     /// A `text`: its letters are drawn with the font of strokes of the program (capitals and its own shapes), at the place of its first `x` and `y`, with a capital as high as 0.72 of
@@ -1366,6 +1437,181 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The most rules of the `style` elements of a file that are kept.
+const MAX_RULES: usize = 2000;
+/// The longest style that is read (characters).
+const MAX_CSS_CHARS: usize = 200_000;
+/// The properties of a rule that are taken: the ones that change what is drawn and in which colour.
+const CSS_PROPERTIES: [&str; 5] = ["fill", "stroke", "display", "text-anchor", "font-size"];
+
+/// What a rule picks: an element name (or any when none), an id and some classes.
+#[derive(Debug, Clone, PartialEq)]
+struct Selector {
+    tag: Option<String>,
+    id: Option<String>,
+    classes: Vec<String>,
+}
+
+impl Selector {
+    fn matches(&self, name: &str, id: Option<&str>, classes: &[&str]) -> bool {
+        self.tag.as_deref().is_none_or(|t| t == name)
+            && self.id.as_deref().is_none_or(|want| id == Some(want))
+            && self.classes.iter().all(|c| classes.contains(&c.as_str()))
+    }
+
+    /// The weight of a selector: an id counts more than any number of classes and a class more than a tag.
+    fn specificity(&self) -> usize {
+        usize::from(self.id.is_some()) * 10_000
+            + self.classes.len() * 100
+            + usize::from(self.tag.is_some())
+    }
+}
+
+/// One selector with its declarations, and where it stood in the file.
+#[derive(Debug, Clone, PartialEq)]
+struct Rule {
+    selector: Selector,
+    decls: Vec<(String, String)>,
+    order: usize,
+}
+
+/// The rules of a style and what was skipped.
+struct Css {
+    rules: Vec<Rule>,
+    skipped_selector: bool,
+    skipped_at: bool,
+}
+
+/// A selector that is a tag, a class and an id in any mix with no space (`path`, `.a`, `#b`, `path.a.b`, `*`), or none when it is anything else.
+fn parse_selector(text: &str) -> Option<Selector> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    let mut sel = Selector {
+        tag: None,
+        id: None,
+        classes: Vec::new(),
+    };
+    // cut `t` before each `.` or `#` and read the pieces
+    let mut pieces: Vec<(char, &str)> = Vec::new();
+    let mut kind = ' ';
+    let mut start = 0usize;
+    for (i, c) in t.char_indices() {
+        if c == '.' || c == '#' {
+            pieces.push((kind, &t[start..i]));
+            kind = c;
+            start = i + c.len_utf8();
+        }
+    }
+    pieces.push((kind, &t[start..]));
+    for (k, s) in pieces {
+        match k {
+            ' ' if s.is_empty() => {}
+            ' ' if s == "*" => {}
+            ' ' if word(s) => sel.tag = Some(s.to_string()),
+            '.' if word(s) => sel.classes.push(s.to_string()),
+            '#' if word(s) && sel.id.is_none() => sel.id = Some(s.to_string()),
+            _ => return None,
+        }
+    }
+    Some(sel)
+}
+
+/// Reads the rules of a style. Comments and the markers of a CDATA section are dropped; the nesting of braces is followed so that an `@` rule is skipped whole.
+fn parse_css(css: &str, first_order: usize) -> Css {
+    let limited: String = css.chars().take(MAX_CSS_CHARS).collect();
+    let mut text = String::with_capacity(limited.len());
+    let mut open_rest = limited.as_str();
+    while let Some(a) = open_rest.find("/*") {
+        text.push_str(&open_rest[..a]);
+        text.push(' ');
+        open_rest = match open_rest[a + 2..].find("*/") {
+            Some(e) => &open_rest[a + 2 + e + 2..],
+            None => "",
+        };
+    }
+    text.push_str(open_rest);
+    for marker in ["<![CDATA[", "]]>", "<!--", "-->"] {
+        text = text.replace(marker, " ");
+    }
+    let mut out = Css {
+        rules: Vec::new(),
+        skipped_selector: false,
+        skipped_at: false,
+    };
+    let mut rest = text.as_str();
+    while let Some(open) = rest.find('{') {
+        let head = rest[..open].trim();
+        let mut depth = 1usize;
+        let mut close = None;
+        for (i, c) in rest[open + 1..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(open + 1 + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(close) = close else {
+            break;
+        };
+        let body = &rest[open + 1..close];
+        rest = &rest[close + 1..];
+        if head.starts_with('@') {
+            out.skipped_at = true;
+            continue;
+        }
+        let mut decls: Vec<(String, String)> = Vec::new();
+        for decl in body.split(';') {
+            let Some((k, v)) = decl.split_once(':') else {
+                continue;
+            };
+            let k = k.trim().to_ascii_lowercase();
+            let v = v.trim().trim_end_matches("!important").trim().to_string();
+            if CSS_PROPERTIES.contains(&k.as_str()) && !v.is_empty() {
+                match decls.iter_mut().find(|(have, _)| *have == k) {
+                    Some(slot) => slot.1 = v,
+                    None => decls.push((k, v)),
+                }
+            }
+        }
+        for sel in head.split(',') {
+            match parse_selector(sel) {
+                Some(selector) => out.rules.push(Rule {
+                    selector,
+                    decls: decls.clone(),
+                    order: first_order + out.rules.len(),
+                }),
+                None => out.skipped_selector = true,
+            }
+        }
+    }
+    out
+}
+
+/// The content of the `style` element whose start tag the lexer has just read: it stands before the lexer, which is at the end tag.
+fn style_content<'a>(lexer: &Lexer<'a>) -> Option<&'a str> {
+    let s: &'a str = lexer.s;
+    if !s.get(lexer.i..)?.starts_with("</") {
+        return None;
+    }
+    let before = &s[..lexer.i];
+    let open = before.rfind("<style")?;
+    let gt = before[open..].find('>')?;
+    Some(&before[open + gt + 1..])
+}
+
 /// The content of the `text` element whose start tag the lexer has just read, up to its end tag, and the lexer moved past that end tag; none when the end tag is not there.
 fn take_text_content(lexer: &mut Lexer<'_>) -> Option<String> {
     let rest = &lexer.s[lexer.i..];
@@ -1468,6 +1714,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
             HashMap::new()
         },
         expanding: Vec::new(),
+        rules: Vec::new(),
     };
     reader.walk(Lexer { s: text, i: 0 }, &base, 0, false, None)?;
     if !reader.root_seen {
@@ -1974,8 +2221,8 @@ mod tests {
         assert!(d.warnings.iter().any(|w| w.contains("image")));
         assert!(d.warnings.iter().any(|w| w.contains("use")));
         assert!(
-            d.warnings.iter().any(|w| w.starts_with("style")),
-            "the colours of a class are not read"
+            !d.warnings.iter().any(|w| w.starts_with("style")),
+            "a rule of a class is read, so it is not said to be skipped"
         );
     }
 
