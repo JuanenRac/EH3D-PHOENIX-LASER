@@ -6,7 +6,9 @@
 //! under its `transform` and paint; a `use` that leads back to an element that is being expanded is an error, and what a `use` brings in counts against the number and the depth of
 //! the elements like everything else.
 //!
-//! It never runs or fetches anything: scripts, images, a `use` of another file or an address, text, styles with selectors, filters and every other element it does not know are skipped
+//! A `text` is drawn with the font of strokes of the program (capitals and its own shapes, a guess at its size and place: see `Reader::text_element`).
+//!
+//! It never runs or fetches anything: scripts, images, a `use` of another file or an address, styles with selectors, filters and every other element it does not know are skipped
 //! (with a note), an external entity or a declared entity is an error, and the size of the file, the depth of the elements, their number and the points are all limited by [`ReadOptions`].
 
 use crate::flatten;
@@ -1187,6 +1189,15 @@ impl<'a> Reader<'a> {
                         }
                         continue;
                     }
+                    if name == "text" && !empty && self.root_seen {
+                        if let Some(content) = take_text_content(&mut lexer) {
+                            let ctx = parent.derive(&attrs, &mut self.col);
+                            if !ctx.hidden {
+                                self.text_element(&attrs, &ctx, &content)?;
+                            }
+                            continue;
+                        }
+                    }
                     if !empty {
                         skip = 1;
                     }
@@ -1199,7 +1210,7 @@ impl<'a> Reader<'a> {
                     if SKIPPED.contains(&name.as_str()) {
                         if matches!(
                             name.as_str(),
-                            "script" | "image" | "foreignObject" | "text" | "style"
+                            "script" | "image" | "foreignObject" | "style"
                         ) {
                             self.col
                                 .warn(format!("{name} is not supported and was skipped"));
@@ -1226,6 +1237,73 @@ impl<'a> Reader<'a> {
         }
         if !stack.is_empty() || skip > 0 {
             return Err("the file ends before an element is closed".to_string());
+        }
+        Ok(())
+    }
+
+    /// A `text`: its letters are drawn with the font of strokes of the program (capitals and its own shapes), at the place of its first `x` and `y`, with a capital as high as 0.72 of
+    /// `font-size` (16 pixels when it is not given), moved by `text-anchor` and under the transform of the element. That is a guess at the look of the text, not its font: the
+    /// positions of a `tspan`, its own size, `letter-spacing` and the size that a group gives are not read, and every difference is said in a note. A character that the font has not
+    /// is left blank, and a text with nothing to draw is left out with a note.
+    fn text_element(
+        &mut self,
+        attrs: &[(String, String)],
+        ctx: &Ctx,
+        raw: &str,
+    ) -> Result<(), String> {
+        let Some(color) = ctx.color() else {
+            return Ok(());
+        };
+        let content = plain_content(raw);
+        if content.is_empty() {
+            return Ok(());
+        }
+        let um = ctx.user_mm;
+        let first = |name: &str| -> f64 {
+            get(attrs, name)
+                .and_then(|v| v.split([' ', ',']).find(|s| !s.is_empty()))
+                .and_then(|v| user_len(&[(name.to_string(), v.to_string())], name, um))
+                .unwrap_or(0.0)
+        };
+        let (x, y) = (first("x"), first("y"));
+        let size = prop(attrs, "font-size")
+            .and_then(|v| user_len(&[("font-size".to_string(), v)], "font-size", um))
+            .filter(|s| *s > 0.0)
+            .unwrap_or(16.0 * self.px_mm / um);
+        let drawn = match crate::text::for_drawing(
+            &content,
+            size * 0.72,
+            1.0,
+            crate::vconfig::TextAlign::Left,
+        ) {
+            Ok(d) => d,
+            Err(why) => {
+                self.col.warn(format!("a text was skipped: {why}"));
+                return Ok(());
+            }
+        };
+        let shift = match prop(attrs, "text-anchor").as_deref() {
+            Some("middle") => drawn.width / 2.0,
+            Some("end") => drawn.width,
+            _ => 0.0,
+        };
+        for stroke in &drawn.strokes {
+            if stroke.len() < 2 {
+                continue;
+            }
+            let pts: Vec<Pt> = stroke
+                .iter()
+                .map(|&(gx, gy)| apply(&ctx.m, (x + gx - shift, y - gy)))
+                .collect();
+            self.col
+                .push(&ctx.layer, Some(color.as_str()), pts, false)?;
+        }
+        self.col.warn(
+            "texts are drawn with the stroke font of the program (capitals, its own shapes): the font, the size of the letters and the place of the text are a guess, and the positions of a tspan are not read",
+        );
+        if drawn.blanked > 0 {
+            self.col
+                .warn("a character that the stroke font has not was left blank in a text");
         }
         Ok(())
     }
@@ -1286,6 +1364,58 @@ impl<'a> Reader<'a> {
         self.expanding.pop();
         done
     }
+}
+
+/// The content of the `text` element whose start tag the lexer has just read, up to its end tag, and the lexer moved past that end tag; none when the end tag is not there.
+fn take_text_content(lexer: &mut Lexer<'_>) -> Option<String> {
+    let rest = &lexer.s[lexer.i..];
+    let mut from = 0usize;
+    let end = loop {
+        let at = from + rest[from..].find("</text")?;
+        let after = rest[at + 6..].chars().next()?;
+        if after == '>' || after.is_whitespace() {
+            break at;
+        }
+        from = at + 6;
+    };
+    let close = rest[end..].find('>')?;
+    let raw = rest[..end].to_string();
+    lexer.i += end + close + 1;
+    Some(raw)
+}
+
+/// The letters of the content of a `text`: the tags (a `tspan`) and the comments are dropped, the entities are turned into their letters and the white space is one space.
+fn plain_content(raw: &str) -> String {
+    let mut bare = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(at) = rest.find('<') {
+        bare.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if let Some(inside) = rest.strip_prefix("<![CDATA[") {
+            match inside.find("]]>") {
+                Some(e) => {
+                    bare.push_str(&inside[..e]);
+                    rest = &inside[e + 3..];
+                }
+                None => return String::new(),
+            }
+        } else if let Some(inside) = rest.strip_prefix("<!--") {
+            match inside.find("-->") {
+                Some(e) => rest = &inside[e + 3..],
+                None => return String::new(),
+            }
+        } else {
+            match rest.find('>') {
+                Some(e) => rest = &rest[e + 1..],
+                None => return String::new(),
+            }
+        }
+    }
+    bare.push_str(rest);
+    decode(&bare)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The view box of a `symbol` that a `use` brings in: it is scaled to fit the width and height of the `use` (keeping the shape, centred), when both are given.
@@ -1834,7 +1964,6 @@ mod tests {
               <script>if (a < b) { fetch("http://example.org/x") }</script>
               <image href="http://example.org/a.png" width="10" height="10"/>
               <use href="a"/>
-              <text x="0" y="0">hello</text>
               <style>.a { stroke: red }</style>
               <path d="M0 0 L1 0" stroke="red"/>
             </svg>"#,

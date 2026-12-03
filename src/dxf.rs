@@ -1,10 +1,11 @@
 //! The reader of DXF drawings (the text form): `LINE`, `LWPOLYLINE` and the old `POLYLINE` with its `VERTEX` list (both with arcs given as bulges), `ARC`, `CIRCLE`, `ELLIPSE` (whole or an arc
 //! of it) and `SPLINE` (evaluated from its control points and knots, or taken through its fit points), and `INSERT`, which draws a block of the `BLOCKS` section at its place, scale and
-//! rotation (also as an array of columns and rows, and a block inside a block), `HATCH` (the outline of its boundary paths, never its fill pattern) and `SOLID` and `TRACE` (their outline). The unit of the file (`$INSUNITS`) turns everything into millimetres; the layer and the colour of each
+//! rotation (also as an array of columns and rows, and a block inside a block), `HATCH` (the outline of its boundary paths, never its fill pattern), `SOLID` and `TRACE` (their outline) and `TEXT` and `MTEXT` (their letters, drawn with the font of strokes of the program). The unit of the file (`$INSUNITS`) turns everything into millimetres; the layer and the colour of each
 //! entity are kept, and an entity of a block that is on layer 0 or has no colour takes the layer and the colour of the `INSERT`. Everything else is skipped with a note. The size of the
 //! file, the number of entities (what a block adds counts), how deep blocks nest, the points and the pieces of a curve are limited by [`ReadOptions`].
 
 use crate::flatten::{bulge_arc, circle_arc, wrap_degrees};
+use crate::vconfig::TextAlign;
 use crate::vector::{Collector, Drawing, Pt, ReadOptions, Source};
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -104,6 +105,131 @@ fn all_floats(g: &[Group], code: i32) -> Vec<f64> {
         .filter_map(|(_, v)| v.trim().parse::<f64>().ok())
         .filter(|v| v.is_finite())
         .collect()
+}
+
+/// The letter of `\U+XXXX` (four hexadecimal digits) that starts at `at` in `c`, and how many characters it takes.
+fn unicode_escape(c: &[char], at: usize) -> Option<(char, usize)> {
+    if c.get(at) == Some(&'\\')
+        && c.get(at + 1) == Some(&'U')
+        && c.get(at + 2) == Some(&'+')
+        && at + 7 <= c.len()
+    {
+        let digits: String = c[at + 3..at + 7].iter().collect();
+        let n = u32::from_str_radix(&digits, 16).ok()?;
+        return Some((char::from_u32(n).filter(|ch| !ch.is_control())?, 7));
+    }
+    None
+}
+
+/// The letters of a `TEXT`: the codes of a drawing program (`%%d` the degree sign, `%%p` plus or minus, `%%c` the diameter sign, `%%%` a percent sign, `%%nnn` the character with that
+/// code, and `%%u`, `%%o` and `%%k` that only turn a line or a strike on and are dropped) and `\U+XXXX` become the character they stand for.
+fn text_plain(raw: &str) -> String {
+    let c: Vec<char> = raw.chars().collect();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0usize;
+    while i < c.len() {
+        if let Some((ch, used)) = unicode_escape(&c, i) {
+            out.push(ch);
+            i += used;
+            continue;
+        }
+        if c[i] == '%' && i + 2 < c.len() && c[i + 1] == '%' {
+            let code = c[i + 2].to_ascii_lowercase();
+            if code.is_ascii_digit() {
+                let digits: String = c[i + 2..]
+                    .iter()
+                    .take(3)
+                    .take_while(|x| x.is_ascii_digit())
+                    .collect();
+                let n: u32 = digits.parse().unwrap_or(0);
+                out.push(
+                    char::from_u32(n)
+                        .filter(|ch| !ch.is_control())
+                        .unwrap_or(' '),
+                );
+                i += 2 + digits.len();
+                continue;
+            }
+            match code {
+                'd' => out.push('\u{b0}'),
+                'p' => out.push('\u{b1}'),
+                'c' => out.push('\u{d8}'),
+                '%' => out.push('%'),
+                'u' | 'o' | 'k' => {}
+                _ => {
+                    out.push('%');
+                    i += 1;
+                    continue;
+                }
+            }
+            i += 3;
+            continue;
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The letters of an `MTEXT` without its formatting: `\P` ends a line, `\~` is a space, `\\`, `\{` and `\}` are the signs themselves, the commands that take a value up to a `;` (font,
+/// height, colour, width, tracking, tilt, alignment, paragraph) are dropped with it, `\L`, `\O` and `\K` (and their off switches) are dropped, a stack `\S1/2;` keeps its two parts
+/// with a slash, and the braces that group are dropped.
+fn mtext_plain(raw: &str) -> String {
+    let c: Vec<char> = raw.chars().collect();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0usize;
+    while i < c.len() {
+        if let Some((ch, used)) = unicode_escape(&c, i) {
+            out.push(ch);
+            i += used;
+            continue;
+        }
+        match c[i] {
+            '{' | '}' => i += 1,
+            '\\' if i + 1 < c.len() => {
+                let next = c[i + 1];
+                let semi = c[i + 2..].iter().position(|&x| x == ';');
+                match next {
+                    'P' | 'X' => {
+                        out.push('\n');
+                        i += 2;
+                    }
+                    '~' => {
+                        out.push(' ');
+                        i += 2;
+                    }
+                    '\\' | '{' | '}' => {
+                        out.push(next);
+                        i += 2;
+                    }
+                    'L' | 'l' | 'O' | 'o' | 'K' | 'k' => i += 2,
+                    'S' => match semi {
+                        Some(j) => {
+                            out.extend(c[i + 2..i + 2 + j].iter().map(|&x| match x {
+                                '#' | '^' => '/',
+                                other => other,
+                            }));
+                            i += 2 + j + 1;
+                        }
+                        None => i += 2,
+                    },
+                    'A' | 'C' | 'c' | 'F' | 'f' | 'H' | 'Q' | 'T' | 'W' | 'p' => match semi {
+                        Some(j) => i += 2 + j + 1,
+                        None => i += 2,
+                    },
+                    other => {
+                        out.push(other);
+                        i += 2;
+                    }
+                }
+            }
+            ch => {
+                out.push(ch);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /// A polyline of the old kind while its vertices are being read.
@@ -370,9 +496,132 @@ impl Reader<'_> {
             "INSERT" => self.insert(g, &layer, color.as_deref())?,
             "HATCH" => self.hatch(g, &layer, color.as_deref())?,
             "SOLID" | "TRACE" => self.solid(g, &layer, color.as_deref())?,
+            "TEXT" | "MTEXT" => self.text_entity(g, &kind, &layer, color.as_deref())?,
             other => self.col.warn(format!(
                 "{other} entities are not supported and were skipped"
             )),
+        }
+        Ok(())
+    }
+
+    /// A `TEXT` or an `MTEXT`: its letters are drawn with the font of strokes of the program (capitals and its own shapes) at the place, the height (of a capital), the rotation and the
+    /// alignment that the entity gives (a `TEXT` also its width factor). The font, the style and the formatting of the file are not used, and that is said in a note; a character that
+    /// the font has not is left blank. A `TEXT` that is aligned, fitted or in the middle, one with no place or height, and a text with nothing to draw are skipped with a note.
+    fn text_entity(
+        &mut self,
+        g: &[Group],
+        kind: &str,
+        layer: &str,
+        color: Option<&str>,
+    ) -> Result<(), String> {
+        let mtext = kind == "MTEXT";
+        let u = self.unit;
+        let raw: String = if mtext {
+            // the pieces of 250 characters come first (code 3) and the last piece (code 1) ends the text
+            g.iter()
+                .filter(|(c, _)| *c == 3 || *c == 1)
+                .map(|(_, v)| *v)
+                .collect()
+        } else {
+            text(g, 1).unwrap_or_default()
+        };
+        let plain = if mtext {
+            text_plain(&mtext_plain(&raw))
+        } else {
+            text_plain(&raw)
+        };
+        let (Some(x), Some(y)) = (float(g, 10), float(g, 20)) else {
+            self.col
+                .warn(format!("{kind} without its place was skipped"));
+            return Ok(());
+        };
+        let Some(height) = float(g, 40).filter(|h| *h > 0.0) else {
+            self.col
+                .warn(format!("{kind} without a height was skipped"));
+            return Ok(());
+        };
+        // across: 0 left, 1 centre, 2 right; down: 0 top, 1 middle, 2 bottom (a baseline is the bottom: the font has no letters that hang below it)
+        let (across, down, moved) = if mtext {
+            let a = float(g, 71).map_or(1, |v| v as i64).clamp(1, 9) - 1;
+            (a % 3, a / 3, false)
+        } else {
+            let h = float(g, 72).map_or(0, |v| v as i64);
+            let v = float(g, 73).map_or(0, |v| v as i64);
+            if !(0..=2).contains(&h) || !(0..=3).contains(&v) {
+                self.col.warn(format!(
+                    "TEXT that is aligned, fitted or in the middle (justification {h} {v}) was skipped"
+                ));
+                return Ok(());
+            }
+            (
+                h,
+                match v {
+                    3 => 0,
+                    2 => 1,
+                    _ => 2,
+                },
+                h != 0 || v != 0,
+            )
+        };
+        let (px, py) = if moved {
+            (float(g, 11).unwrap_or(x), float(g, 21).unwrap_or(y))
+        } else {
+            (x, y)
+        };
+        let align = match across {
+            0 => TextAlign::Left,
+            1 => TextAlign::Centre,
+            _ => TextAlign::Right,
+        };
+        let factor = if mtext {
+            1.0
+        } else {
+            float(g, 41).filter(|f| *f > 0.0).unwrap_or(1.0)
+        };
+        let drawn = match crate::text::for_drawing(&plain, height * u, factor, align) {
+            Ok(d) => d,
+            Err(why) => {
+                self.col.warn(format!(
+                    "{kind} that the stroke font cannot draw was skipped: {why}"
+                ));
+                return Ok(());
+            }
+        };
+        let rotation = if mtext {
+            match (float(g, 11), float(g, 21)) {
+                (Some(dx), Some(dy)) if dx != 0.0 || dy != 0.0 => dy.atan2(dx),
+                _ => float(g, 50).unwrap_or(0.0),
+            }
+        } else {
+            float(g, 50).unwrap_or(0.0).to_radians()
+        };
+        let (sin, cos) = rotation.sin_cos();
+        let mirror = Self::mirrored(g);
+        let (ox, oy) = (
+            -drawn.width * across as f64 / 2.0,
+            -drawn.height * (2 - down) as f64 / 2.0,
+        );
+        for stroke in &drawn.strokes {
+            if stroke.len() < 2 {
+                continue;
+            }
+            let pts: Vec<Pt> = stroke
+                .iter()
+                .map(|&(gx, gy)| {
+                    let (lx, ly) = (gx + ox, gy + oy);
+                    let wx = px * u + lx * cos - ly * sin;
+                    let wy = py * u + lx * sin + ly * cos;
+                    (if mirror { -wx } else { wx }, wy)
+                })
+                .collect();
+            self.emit(layer, color, pts, false)?;
+        }
+        self.col.warn(
+            "TEXT and MTEXT are drawn with the stroke font of the program (capitals, its own shapes): the font, the style and the formatting of the file are not used",
+        );
+        if drawn.blanked > 0 {
+            self.col
+                .warn("a character that the stroke font has not was left blank in a text");
         }
         Ok(())
     }
