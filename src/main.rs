@@ -3309,7 +3309,8 @@ fn main() -> ExitCode {
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("error: {e}");
+            let said = eh3d_phoenix_laser::lang::localize_note(&e, Lang::from_env());
+            eprintln!("error: {said}");
             ExitCode::from(1)
         }
     }

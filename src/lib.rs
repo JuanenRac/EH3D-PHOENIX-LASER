@@ -35,6 +35,7 @@ pub mod linkpane;
 pub mod live;
 pub mod materials;
 pub mod objects;
+pub mod objwords;
 pub mod offset;
 pub mod order;
 pub mod panels;
