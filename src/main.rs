@@ -22,6 +22,7 @@ use eh3d_phoenix_laser::gate;
 use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
 use eh3d_phoenix_laser::guard::Zone;
 use eh3d_phoenix_laser::image::from_bytes;
+use eh3d_phoenix_laser::job;
 use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::lasermode::LaserMode;
 use eh3d_phoenix_laser::lbrn2::{read_lbrn2, read_project};
@@ -67,6 +68,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
                 [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
+  phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
@@ -115,6 +117,7 @@ layers lists the layers of a drawing with what would be done with each. --projec
 matrix writes the power-against-speed matrix as a project: a square for every pair of --powers (percent) and --feeds (mm/min), each on its own layer named after its pair (P40 F1200), filled with lines or only outlined with --outline, --square-mm (8) wide and --gap-mm (3) apart; --powers and --feeds take lists (20,40,60) and ranges FIRST:LAST:STEP (20:60:20), as calibrate does. ytest writes the project that shows which way the y axis of a project points: a square, a rectangle and an arrow whose point is at the larger y of the file; open it in the program that made your projects and set lbrn2_flip_y of [read] to match what you see. presets reads a book of presets (the file that Book::to_text writes: [preset NAME] and [bind LAYER] sections) and lists it in a language, naming the line of any mistake.
 convert reads a drawing (an SVG, a DXF or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
 outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
+split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
@@ -977,6 +980,112 @@ fn outline_job(mut args: Vec<String>) -> Result<(), String> {
     }
     for note in &drawing.warnings {
         say_note(note);
+    }
+    Ok(())
+}
+
+/// `split`: a drawing becomes the G-code of the laser in the pieces of a grid of zones, to be burnt in turns with the work moved under the head.
+fn split_job(mut args: Vec<String>) -> Result<(), String> {
+    let dry_run = switch(&mut args, "--dry-run");
+    let (settings, sources) = drawing_settings(&mut args, LayerMode::Cut)?;
+    let size =
+        flag(&mut args, "--zone")?.ok_or("split needs --zone W,H (the size of a zone in mm)")?;
+    let size = list(&size, "--zone")?;
+    let [zone_w, zone_h] = size.as_slice() else {
+        return Err("--zone needs W,H".into());
+    };
+    let needed = if dry_run { 1 } else { 2 };
+    if args.len() < needed {
+        return Err(if dry_run {
+            "a drawing is needed".into()
+        } else {
+            "a drawing and an output file are needed".into()
+        });
+    }
+    finish(&args, 2)?;
+    let (bytes, drawing) = read_drawing(&args[0], &settings)?;
+    let planned = cut::plan_unmoded(&drawing, &settings)?;
+    let zones = job::split_program(&planned.gcode, settings.machine.origin, *zone_w, *zone_h)?;
+    let name = Path::new(&args[0])
+        .file_name()
+        .map_or_else(|| args[0].clone(), |p| p.to_string_lossy().into_owned());
+    let limits = held_to(&settings.machine, settings.verify.overscan_mm);
+    // every piece is made and checked before the first one is written
+    let mut pieces: Vec<(std::path::PathBuf, String)> = Vec::new();
+    for z in &zones {
+        cut::verify_gcode(&z.gcode, settings.machine.s_max, settings.machine.bed_mm)?;
+        let written = settings
+            .machine
+            .laser_mode
+            .apply(&z.gcode, settings.machine.overscan_mm)?;
+        let tools = format!(
+            "laser, S 0-{}, vector layers, zone r{}c{}",
+            settings.machine.s_max, z.row, z.col
+        );
+        let head = header(&Header {
+            generator: "phoenix-laser",
+            version: env!("CARGO_PKG_VERSION"),
+            source: Some((&name, sha256_hex(&bytes))),
+            tools: &tools,
+        });
+        let text = format!("{head}{}", written.gcode);
+        gate::before_write(&text, &limits, &settings.zones)?;
+        let path = if dry_run {
+            std::path::PathBuf::new()
+        } else {
+            let out = Path::new(&args[1]);
+            let stem = out
+                .file_stem()
+                .map_or_else(|| "zone".to_string(), |s| s.to_string_lossy().into_owned());
+            let ext = out
+                .extension()
+                .map_or_else(|| "nc".to_string(), |e| e.to_string_lossy().into_owned());
+            let path = out.with_file_name(format!("{stem}-r{}c{}.{ext}", z.row, z.col));
+            if same_file(Path::new(&args[0]), &path)
+                || sources.iter().any(|c| same_file(Path::new(c), &path))
+            {
+                return Err(format!(
+                    "{}: the output would be written over a file it is made from",
+                    path.display()
+                ));
+            }
+            path
+        };
+        pieces.push((path, text));
+    }
+    if !dry_run {
+        for (path, text) in &pieces {
+            write_program(path, text, &limits, &settings.zones)?;
+        }
+    }
+    for note in &planned.warnings {
+        say_note(note);
+    }
+    for (z, (path, _)) in zones.iter().zip(&pieces) {
+        println!(
+            "zone r{}c{}: x {:.1} to {:.1} mm, y {:.1} to {:.1} mm of the work, {:.0} mm burnt{}",
+            z.row,
+            z.col,
+            z.lo.0,
+            z.hi.0,
+            z.lo.1,
+            z.hi.1,
+            z.burn_mm,
+            if dry_run {
+                String::new()
+            } else {
+                format!(", written to {}", path.display())
+            }
+        );
+    }
+    if let Some(first) = zones.first() {
+        println!(
+            "{} zone(s) of {zone_w} x {zone_h} mm{}: every zone is burnt with its lower left corner at X{} Y{} of the machine, so move the work under the head between them",
+            zones.len(),
+            if dry_run { " (dry run, nothing written)" } else { "" },
+            first.at.0,
+            first.at.1
+        );
     }
     Ok(())
 }
@@ -2553,6 +2662,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "layers" => layers_job(args),
         "convert" => convert_job(args),
         "outline" => outline_job(args),
+        "split" => split_job(args),
         "settings" => {
             let json = switch(&mut args, "--json");
             finish(&args, 0)?;
