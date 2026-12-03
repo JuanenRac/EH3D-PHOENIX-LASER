@@ -84,6 +84,7 @@ pub fn project_job(mut args: Vec<String>) -> Result<(), String> {
                 drawing: flag(&mut args, "--drawing")?,
                 config: flag(&mut args, "--config")?,
                 materials: flag(&mut args, "--materials")?,
+                objects: flag(&mut args, "--objects")?,
                 programs: Vec::new(),
             };
             while let Some(program) = flag(&mut args, "--program")? {
@@ -141,6 +142,7 @@ pub fn project_job(mut args: Vec<String>) -> Result<(), String> {
                 "materials {}",
                 opened.materials.as_deref().unwrap_or("none")
             );
+            println!("objects   {}", opened.objects.as_deref().unwrap_or("none"));
             println!("programs  {}", opened.programs.len());
             for program in &opened.programs {
                 println!("  {program}");

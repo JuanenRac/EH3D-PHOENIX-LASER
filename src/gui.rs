@@ -6,6 +6,7 @@ use crate::commonmat;
 use crate::lang::{fill, Lang, Msg};
 use crate::lasermode::LaserMode;
 use crate::materials;
+use crate::objects::OnExcess;
 use crate::panels::{self, id as pid, Cmd, LayoutWatch, MenuFacts};
 use crate::shot::{ShotRequest, ShotTheme, ShotWindow, PATIENCE_FRAMES};
 use crate::suitecore;
@@ -1801,7 +1802,104 @@ impl App {
                 });
             egui::ScrollArea::vertical()
                 .id_salt("passes_scroll")
-                .show(ui, |ui| self.pass_group(ui));
+                .show(ui, |ui| {
+                    self.objects_group(ui);
+                    self.pass_group(ui);
+                });
+        });
+    }
+
+    /// The objects of the drawing and the settings of the one that is selected (`winobjects`). What the job would refuse is shown with its code.
+    fn objects_group(&mut self, ui: &mut egui::Ui) {
+        let lang = self.win.lang;
+        egui::CollapsingHeader::new(self.heading(ui, Msg::SectionObjects))
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(Msg::ObjectsLoad.tr(lang)).clicked() {
+                        self.ask(Job::OpenObjects);
+                    }
+                    if ui.button(Msg::ObjectsSave.tr(lang)).clicked() {
+                        self.ask(Job::SaveObjects);
+                    }
+                    let mut clamp = self.win.settings.objects.on_excess == OnExcess::Clamp;
+                    if ui
+                        .checkbox(&mut clamp, Msg::ObjectsClamp.tr(lang))
+                        .changed()
+                    {
+                        self.win.set_object_excess(if clamp {
+                            OnExcess::Clamp
+                        } else {
+                            OnExcess::Reject
+                        });
+                    }
+                });
+                let rows = self.win.object_rows().to_vec();
+                let selected = self.win.objects_pane.selected.clone();
+                let height = ui.spacing().interact_size.y;
+                egui::ScrollArea::vertical()
+                    .id_salt("objects_scroll")
+                    .max_height(180.0)
+                    .show_rows(ui, height, rows.len(), |ui, shown| {
+                        for row in &rows[shown] {
+                            let o = &row.info;
+                            let name = o.name.as_deref().unwrap_or("-");
+                            let mark = match (&row.ov, &row.refused) {
+                                (_, Some(_)) => " !",
+                                (Some(_), None) => " *",
+                                (None, None) => "",
+                            };
+                            let text =
+                                format!("{} | {name} | {} | {}{mark}", o.id, o.layer, o.strokes);
+                            let on = selected.as_deref() == Some(o.id.as_str());
+                            if ui.selectable_label(on, text).clicked() {
+                                self.win.select_object(&o.id);
+                            }
+                        }
+                    });
+                for row in rows.iter().filter(|r| r.ov.is_some()) {
+                    for said in row.refused.iter().chain(&row.clamped) {
+                        let said = crate::lang::localize_note(said, lang);
+                        ui.label(egui::RichText::new(said).color(CAUTION).small());
+                    }
+                }
+                if let Some(id) = self.win.objects_pane.selected.clone() {
+                    self.object_boxes(ui, &id);
+                }
+            });
+    }
+
+    fn object_boxes(&mut self, ui: &mut egui::Ui, id: &str) {
+        let lang = self.win.lang;
+        ui.separator();
+        ui.label(id);
+        let pane = &mut self.win.objects_pane;
+        for (msg, text) in [
+            (Msg::LayerPower, &mut pane.power),
+            (Msg::LayerSpeed, &mut pane.speed),
+            (Msg::Passes, &mut pane.passes),
+            (Msg::LayerName, &mut pane.layer),
+        ] {
+            ui.label(msg.tr(lang));
+            ui.add(egui::TextEdit::singleline(text).desired_width(90.0));
+        }
+        ui.label(Msg::LayerModeHead.tr(lang));
+        egui::ComboBox::from_id_salt("object-mode")
+            .width(110.0)
+            .selected_text(pane.mode.map_or("-", |m| mode_word(m).tr(lang)))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut pane.mode, None, "-");
+                for m in [LayerMode::Cut, LayerMode::Engrave, LayerMode::Skip] {
+                    ui.selectable_value(&mut pane.mode, Some(m), mode_word(m).tr(lang));
+                }
+            });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(Msg::ObjectsApply.tr(lang)).clicked() {
+                self.win.apply_object_boxes();
+            }
+            if ui.button(Msg::ObjectsRemove.tr(lang)).clicked() {
+                self.win.remove_object_override(id);
+            }
         });
     }
 
@@ -2277,7 +2375,13 @@ impl App {
                         | Job::NewMaterials
                         | Job::ExportGcode
                         | Job::OpenController
-                        | Job::MergeMaterials => {}
+                        | Job::MergeMaterials
+                        | Job::SaveObjects => {}
+                        Job::OpenObjects => {
+                            if self.win.vector.is_some() {
+                                self.win.compute();
+                            }
+                        }
                     }
                 } else {
                     // the window stays open so that another file or name can be tried

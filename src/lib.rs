@@ -65,4 +65,5 @@ pub mod vector;
 pub mod verify;
 pub mod viewport;
 pub mod window;
+pub mod winobjects;
 pub mod winshop;

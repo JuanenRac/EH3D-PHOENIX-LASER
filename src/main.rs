@@ -104,7 +104,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser kerf --gap MM [--strips 10]
   phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [--material NAME --materials FILE] [--controller SETTINGS.txt]
-  phoenix-laser project list FILE.eh3d [--json] | save FILE.eh3d [--drawing D] [--config FILE] [--materials FILE] [--program P.nc] [--name NAME] [--id ID] | import FILE.eh3d DRAWING [--name NAME] [--id ID]
+  phoenix-laser project list FILE.eh3d [--json] | save FILE.eh3d [--drawing D] [--config FILE] [--materials FILE] [--objects FILE] [--program P.nc] [--name NAME] [--id ID] | import FILE.eh3d DRAWING [--name NAME] [--id ID]
                 | open FILE.eh3d [--into DIR] | take FILE.eh3d BRANCH NAME | extract FILE.eh3d BRANCH DIR
   phoenix-laser settings [--json]
   phoenix-laser [gui] [FILE]                     the window (a build with --features gui): with no arguments, with a file or with gui it opens; the commands above never open it

@@ -35,6 +35,7 @@ use crate::vconfig::{
 use crate::vector::{Drawing, ReadOptions};
 use crate::verify;
 use crate::viewport::Viewport;
+use crate::winobjects::ObjectsPane;
 use crate::winshop::Shop;
 use std::path::{Path, PathBuf};
 
@@ -66,6 +67,10 @@ pub enum Job {
     SuiteOpen,
     /// The name of a project file of the suite to save into.
     SuiteSaveAs,
+    /// A file of objects to read.
+    OpenObjects,
+    /// The name of the file of objects to write.
+    SaveObjects,
     /// A drawing to import into the project, keeping the original.
     SuiteImport,
     /// The folder a branch of the project is written into.
@@ -76,7 +81,11 @@ impl Job {
     pub fn is_export(self) -> bool {
         matches!(
             self,
-            Job::ExportGcode | Job::NewMaterials | Job::SuiteSaveAs | Job::SuiteExtract
+            Job::ExportGcode
+                | Job::NewMaterials
+                | Job::SaveObjects
+                | Job::SuiteSaveAs
+                | Job::SuiteExtract
         )
     }
 
@@ -95,7 +104,7 @@ impl Job {
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
             Job::OpenImage => &["png", "pgm", "svg", "dxf", "lbrn2", "lbrn"],
-            Job::OpenConfig => &["cfg"],
+            Job::OpenConfig | Job::OpenObjects | Job::SaveObjects => &["cfg"],
             Job::ExportGcode => &["nc", "ngc", "gcode", "gc", "tap", "txt"],
             Job::OpenMaterials => &["cfg"],
             Job::OpenGcode => &["nc", "ngc", "gcode", "gc", "tap", "txt"],
@@ -118,6 +127,8 @@ impl Job {
             Job::NewMaterials => Msg::TitleNewMaterials,
             Job::OpenController => Msg::TitleOpenController,
             Job::MergeMaterials => Msg::TitleMergeMaterials,
+            Job::OpenObjects => Msg::ObjectsLoad,
+            Job::SaveObjects => Msg::ObjectsSave,
             Job::SuiteOpen | Job::SuiteImport => Msg::TitleOpenImage,
             Job::SuiteSaveAs | Job::SuiteExtract => Msg::TitleExport,
         }
@@ -1499,6 +1510,8 @@ pub struct Window {
     pub suite: SuiteState,
     /// The controller, the extra passes and the results of the tests (`winshop`).
     pub shop: Shop,
+    /// The list of the objects of the drawing and the boxes of one of them (`winobjects`).
+    pub objects_pane: ObjectsPane,
 }
 
 impl Window {
@@ -1559,6 +1572,7 @@ impl Window {
             report_text: None,
             suite: SuiteState::default(),
             shop: Shop::default(),
+            objects_pane: ObjectsPane::default(),
         }
     }
 
@@ -1601,6 +1615,7 @@ impl Window {
         // whatever changes, the laser is not lit unless the person says it again
         self.pilot_confirmed = false;
         self.report_text = None;
+        self.objects_pane.rows = None;
         if self.done.is_some() {
             self.stale = true;
         }
@@ -1925,6 +1940,9 @@ impl Window {
 
     /// The name offered for the G-code to write.
     pub fn suggested_output_for(&self, job: Job) -> Option<PathBuf> {
+        if job == Job::SaveObjects {
+            return Some(PathBuf::from("objects.cfg"));
+        }
         if job == Job::NewMaterials {
             return Some(PathBuf::from("materials.cfg"));
         }
@@ -2095,6 +2113,15 @@ impl Window {
 
     /// All the settings of the vector work: the file of settings under the boxes of the window and the table of layers.
     pub fn vector_settings(&self) -> Result<Settings, Status> {
+        let s = self.layer_settings()?;
+        for ov in &s.objects.overrides {
+            self.material_ceiling_of(ov).map_err(Status::Failed)?;
+        }
+        Ok(s)
+    }
+
+    /// [`Window::vector_settings`] without the ceiling of the material over the objects (the list of the objects says that one by one).
+    pub(crate) fn layer_settings(&self) -> Result<Settings, Status> {
         let mut s = self.settings.clone();
         s.read = self.read_options()?;
         s.machine.s_max = self.whole(Key::SMax, 1.0, 100_000.0)?;
@@ -2147,6 +2174,7 @@ impl Window {
         let name = file.name.clone();
         let shapes = file.drawing.shapes.len();
         self.vector = Some(file);
+        self.objects_pane = ObjectsPane::default();
         self.rebuild_rows();
         self.mode = Mode::Cut;
         self.work_mode = Mode::Cut;
@@ -2296,7 +2324,10 @@ impl Window {
         self.qr_mirror = s.qr.mirror;
         self.text_mirror = s.text.mirror;
         self.text_align = s.text.align;
+        // a settings file holds no overrides of objects: the ones of the work stay
+        let objects = std::mem::take(&mut self.settings.objects);
         self.settings = s;
+        self.settings.objects = objects;
         self.rebuild_rows();
         self.mark_stale();
     }
@@ -3126,7 +3157,8 @@ impl Window {
         let drawing = trace::trace(&pic.gray, width, &t, self.settings.read.limits)
             .map_err(Status::Failed)?;
         let feed = self.number(Key::Feed)?;
-        let mut s = self.settings.clone();
+        // the outline of a picture has no objects of the drawing
+        let mut s = self.settings_without_objects();
         s.machine.s_max = self.whole(Key::SMax, 1.0, 100_000.0)?;
         (s.machine.max_power_percent, s.machine.max_speed_mm_min) = self.limits()?;
         s.machine.overscan_mm = if self.overscan_auto {
@@ -4049,6 +4081,8 @@ impl Window {
             Job::OpenGcode => self.open_gcode(path),
             Job::OpenController => self.load_controller(path),
             Job::MergeMaterials => self.merge_library(path),
+            Job::OpenObjects => self.load_objects(path),
+            Job::SaveObjects => self.save_objects(path),
             Job::ExportGcode => self.export(path),
             Job::NewMaterials => {
                 let made = self.create_materials(path);

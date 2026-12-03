@@ -7,7 +7,7 @@ An `.eh3d` file is the project of the EH3D Fabrication Suite: one ZIP file with 
 | Command | What it does |
 |---|---|
 | `project list FILE.eh3d [--json]` | the branches, who wrote each one, their format, and what is out of date or wrong |
-| `project save FILE.eh3d [--drawing D] [--config C] [--materials M] [--program P] [--name N] [--id ID]` | puts the files in `laser/`; the project is created when it is not there (the name and the identifier are only for a new one); what is not given stays |
+| `project save FILE.eh3d [--drawing D] [--config C] [--materials M] [--objects O] [--program P] [--name N] [--id ID]` | puts the files in `laser/`; the project is created when it is not there (the name and the identifier are only for a new one); what is not given stays |
 | `project import FILE.eh3d DRAWING` | takes an LBRN2, LBRN, SVG or DXF file, keeps it as it is under `laser/origin/` with `report.json`, and makes it the drawing |
 | `project take FILE.eh3d BRANCH NAME` | copies a file of another branch to `laser/taken/BRANCH/NAME` with a reference to the state of its source; a drawing becomes the drawing of the work, a mesh is only kept |
 | `project open FILE.eh3d [--into DIR]` | reads and checks `laser/` and says what it holds; with `--into` writes its files |
@@ -24,6 +24,7 @@ What every program does with its branch (open or create, save, import with a rep
 File > Suite project (.eh3d) does the same with the window: Open suite project, Save suite project, Save suite project as, Import a file and keep the original, Take from another branch, Extract a branch and Branches of the project. A project can also be dropped on the window or given on the command line.
 
 - Open replaces the work of the window with what `laser/` holds: the drawing, the settings, the library of materials and, with no drawing, the first program. A project without `laser/` is taken as it is, with no work, and Save puts the work there. A project that cannot be read changes nothing.
+- The file of objects (the settings of single objects) goes into the branch as `settings/objects.cfg` when the window has overrides, or when the project already held one (so removed overrides do not come back); opening a project replaces the overrides of the window with its own.
 - Save puts the drawing, the settings file and the library that were chosen in the window (or that the project held) and the program that was worked out and is up to date. A file the window read by itself when it started is not put, and neither is a settings file with the token of the server. What the project holds already is not written again, so a file taken from another branch keeps its reference. What is typed in the boxes is not kept, and a picture to engrave has no place in the branch: only its program goes.
 - Save as to a new file copies the whole project first, so every branch goes with it. A file that is there keeps its own branches: only `laser/` is written, after a question.
 - The window asks before writing a project it did not open, a `laser/` that changed since it was read, or one whose signature (of the project or of the branch) the write removes. Nothing is written until *Write* is pressed: Escape and *Cancel* say no, and no button has the keyboard, so Enter does not write. The commands do not ask.

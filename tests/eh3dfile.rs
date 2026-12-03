@@ -96,6 +96,7 @@ fn everything() -> Inputs {
         drawing: Some(example("plate.svg")),
         config: Some(example("plate.cfg")),
         materials: Some(example("materials.cfg")),
+        objects: None,
         programs: Vec::new(),
     }
 }
