@@ -1108,6 +1108,13 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
+    /// The next element that draws something is an object of the file: its `id` is its identity and its `inkscape:label` (or `data-name`) its name.
+    fn begin_element(&mut self, attrs: &[(String, String)]) {
+        let id = get(attrs, "id");
+        let name = get(attrs, "inkscape:label").or_else(|| get(attrs, "data-name"));
+        self.col.begin_object("s", id, name.or(id));
+    }
+
     /// Reads the elements of `lexer` one after the other. `depth0` is how deep the elements already are (the `use` that brought them in counts), and `from_use` says that the first element
     /// is the one a `use` refers to: a `symbol` is then read as a group, scaled into `symbol_size` (the width and height of the `use`) when it has a view box.
     fn walk(
@@ -1179,6 +1186,7 @@ impl<'a> Reader<'a> {
                         if !self.root_seen {
                             continue;
                         }
+                        self.begin_element(&attrs);
                         let ctx = parent.derive(&attrs, &mut self.col);
                         if ctx.hidden {
                             continue;
@@ -1202,6 +1210,7 @@ impl<'a> Reader<'a> {
                     }
                     if name == "text" && !empty && self.root_seen {
                         if let Some(content) = take_text_content(&mut lexer) {
+                            self.begin_element(&attrs);
                             let ctx = parent.derive(&attrs, &mut self.col);
                             if !ctx.hidden {
                                 self.text_element(&attrs, &ctx, &content)?;

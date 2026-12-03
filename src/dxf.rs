@@ -383,6 +383,13 @@ impl Reader<'_> {
             "SEQEND" => return self.finish_old(),
             _ => self.finish_old()?,
         }
+        // an entity of the drawing is an object, named by its handle; the entities of a block that an `INSERT` draws are parts of the object of the `INSERT`
+        if self.depth == 0 {
+            let handle = text(g, 5)
+                .filter(|h| !h.trim().is_empty())
+                .map(|h| format!("h{}", h.trim()));
+            self.col.begin_object("e", handle.as_deref(), None);
+        }
         let (layer, color) = self.layer_and_color(g);
         let (layer, color) = self.inherited(layer, color);
         let u = self.unit;
