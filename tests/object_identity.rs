@@ -203,7 +203,7 @@ impl Lcg {
 
 #[test]
 fn random_drawings_give_stable_identities_that_no_two_objects_share() {
-    let mut rng = Lcg(0x5EED_1D);
+    let mut rng = Lcg(0x005E_ED1D);
     let names = ["a", "b", "a b", "x/y", "A", "a", "", "q.1", "q_1"];
     for round in 0..40 {
         let mut body = String::new();
