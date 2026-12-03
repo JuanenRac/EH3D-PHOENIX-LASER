@@ -125,7 +125,8 @@ impl Window {
     /// Reads a saved answer of the controller to `$$`. A file that cannot be read leaves the one that was read before.
     pub fn load_controller(&mut self, path: &Path) -> bool {
         let read = read_file_up_to(path, grblset::MAX_DUMP_BYTES as u64).and_then(|bytes| {
-            grblset::parse(&String::from_utf8_lossy(&bytes))
+            crate::vector::decode_text(&bytes)
+                .and_then(grblset::parse)
                 .map_err(|e| format!("{}: {e}", path.display()))
         });
         match read {

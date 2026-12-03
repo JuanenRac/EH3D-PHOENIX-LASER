@@ -218,7 +218,9 @@ pub fn read_dump(path: &str) -> Result<grblset::Dump, String> {
         ));
     }
     let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    grblset::parse(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{path}: {e}"))
+    let text =
+        eh3d_phoenix_laser::vector::decode_text(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    grblset::parse(text).map_err(|e| format!("{path}: {e}"))
 }
 
 pub fn controller_job(mut args: Vec<String>) -> Result<(), String> {

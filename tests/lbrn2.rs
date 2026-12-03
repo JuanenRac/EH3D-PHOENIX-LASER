@@ -639,7 +639,7 @@ fn refused(text: &str) -> String {
 
 #[test]
 fn files_that_are_not_projects_are_refused_with_the_reason() {
-    assert!(refused("").contains("no element"));
+    assert!(refused("").contains("PHOENIX-LASER-TEXT-EMPTY"));
     assert!(refused("hello").contains("no element"));
     assert!(refused("<svg xmlns=\"http://www.w3.org/2000/svg\"/>").contains("no LightBurnProject"));
     assert!(refused("<LightBurnProject><Shape></LightBurnProject>").contains("is closed as"));

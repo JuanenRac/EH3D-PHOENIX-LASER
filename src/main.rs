@@ -41,7 +41,7 @@ use eh3d_phoenix_laser::tone::Tone;
 use eh3d_phoenix_laser::trace;
 use eh3d_phoenix_laser::vartext;
 use eh3d_phoenix_laser::vconfig::{self, KerfSide, LayerMode, LayerParams, Settings};
-use eh3d_phoenix_laser::vector::{Drawing, ReadOptions};
+use eh3d_phoenix_laser::vector::{decode_text, Drawing, ReadOptions};
 use eh3d_phoenix_laser::verify;
 use eh3d_phoenix_laser::window::{same_file, write_atomic, write_atomic_bytes};
 use std::env;
@@ -798,7 +798,10 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
     let found = dump
         .as_ref()
         .map(|dump| verdict.add_controller(dump, &limits, settings.verify.s_max_mismatch_warns));
-    let program = preview::read_with(&String::from_utf8_lossy(&bytes), limits.arc_tolerance_mm);
+    let program = preview::read_with(
+        decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?,
+        limits.arc_tolerance_mm,
+    );
     let basis = dump
         .as_ref()
         .map(|d| report::TimeBasis::of(&program, &limits, &d.motion()));
@@ -2660,7 +2663,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                         ));
                     }
                     let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-                    let program = preview::read(&String::from_utf8_lossy(&bytes));
+                    let program =
+                        preview::read(decode_text(&bytes).map_err(|e| format!("{path}: {e}"))?);
                     if let Some(first) = program.faults.first() {
                         return Err(format!(
                             "{path}: no frame is made of a program that fails the check, since its place may not be the one it reads: {first}"
@@ -2780,7 +2784,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 ));
             }
             let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
-            let program = preview::read(&String::from_utf8_lossy(&bytes));
+            let program = preview::read(decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?);
             let r = preview::analyse(&program, &o)?;
             if r.moves == 0 {
                 return Err(format!("{input}: the program has no move in the plane"));

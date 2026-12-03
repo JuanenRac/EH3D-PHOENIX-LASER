@@ -201,7 +201,8 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
             l.arc_tolerance_mm
         ));
     }
-    let program = read_with(&String::from_utf8_lossy(bytes), l.arc_tolerance_mm);
+    let text = crate::vector::decode_text(bytes)?;
+    let program = read_with(text, l.arc_tolerance_mm);
     let report = analyse(
         &program,
         &Options {
@@ -301,7 +302,7 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
         problems.extend(i.problems());
     }
     Ok(Verdict {
-        arcs: has_arcs(&String::from_utf8_lossy(bytes)),
+        arcs: has_arcs(text),
         sha256: sha256_hex(bytes),
         bytes: bytes.len(),
         moves: report.moves,
@@ -662,7 +663,11 @@ mod tests {
 
     #[test]
     fn a_file_with_nothing_to_do_fails_and_a_limit_that_is_not_possible_is_an_error() {
-        for junk in [&b""[..], b"not a program", b"(a comment)\n"] {
+        // an empty file is refused as text before it is read
+        assert!(verify(b"", &Limits::default())
+            .unwrap_err()
+            .contains("PHOENIX-LASER-TEXT-EMPTY"));
+        for junk in [&b"not a program"[..], b"(a comment)\n"] {
             let v = verify(junk, &Limits::default()).unwrap();
             assert!(!v.passes());
             assert!(v.problems[0].contains("no move"));

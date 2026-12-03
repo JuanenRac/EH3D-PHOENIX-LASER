@@ -859,8 +859,7 @@ pub fn read_dxf(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
     if bytes.starts_with(b"AutoCAD Binary DXF") {
         return Err("a binary DXF file is not supported: save it as a text DXF".to_string());
     }
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = crate::vector::decode_text(bytes)?;
     let mut rd = Reader {
         opts,
         col: Collector::new(Source::Dxf, opts.limits),
