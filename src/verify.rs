@@ -663,7 +663,11 @@ mod tests {
 
     #[test]
     fn a_file_with_nothing_to_do_fails_and_a_limit_that_is_not_possible_is_an_error() {
-        for junk in [&b""[..], b"not a program", b"(a comment)\n"] {
+        // an empty file is refused as text before it is read
+        assert!(verify(b"", &Limits::default())
+            .unwrap_err()
+            .contains("PHOENIX-LASER-TEXT-EMPTY"));
+        for junk in [&b"not a program"[..], b"(a comment)\n"] {
             let v = verify(junk, &Limits::default()).unwrap();
             assert!(!v.passes());
             assert!(v.problems[0].contains("no move"));

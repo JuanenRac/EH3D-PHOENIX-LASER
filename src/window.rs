@@ -6606,11 +6606,11 @@ hatch_cross = on
         let binary = s.0.join("b.cfg");
         let bytes = b"# caf\xe9\n[material A]\npower = 10\n".to_vec();
         fs::write(&binary, &bytes).unwrap();
-        assert!(w.load_materials(&binary));
-        assert!(w.material_edit("A"));
-        w.set_draft_value(draft_index("power"), "20".to_string());
-        assert!(!w.material_save());
-        assert!(matches!(&w.status, Status::Failed(e) if e.contains("not UTF-8")));
+        // a library that is not UTF-8 is refused when it is loaded, so it is never edited or rewritten
+        assert!(!w.load_materials(&binary));
+        assert!(
+            matches!(&w.status, Status::Failed(e) if e.contains("PHOENIX-LASER-TEXT-NOT-UTF8"))
+        );
         assert_eq!(fs::read(&binary).unwrap(), bytes);
     }
 
