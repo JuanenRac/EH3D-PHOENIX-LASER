@@ -334,8 +334,8 @@ pub fn load(path: &std::path::Path) -> Result<Library, String> {
         ));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("{shown}: {e}"))?;
-    let text = String::from_utf8_lossy(&bytes);
-    parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| format!("{shown}: {e}"))
+    let text = crate::vector::decode_text_or_empty(&bytes).map_err(|e| format!("{shown}: {e}"))?;
+    parse(text).map_err(|e| format!("{shown}: {e}"))
 }
 
 /// The keys of a material, in the order a section writes them (`note` comes first and is not one of them).

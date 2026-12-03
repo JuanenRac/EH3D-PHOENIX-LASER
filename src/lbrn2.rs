@@ -1318,8 +1318,7 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
             limits.max_file_bytes
         ));
     }
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = crate::vector::decode_text(bytes)?;
     let root = parse_elements(
         text,
         limits.max_depth,
@@ -1525,8 +1524,7 @@ pub fn inventory(bytes: &[u8], opts: &ReadOptions) -> Result<Inventory, String> 
             limits.max_file_bytes
         ));
     }
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = crate::vector::decode_text(bytes)?;
     let root = parse_elements(
         text,
         limits.max_depth,

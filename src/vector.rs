@@ -178,6 +178,45 @@ impl Limits {
     }
 }
 
+/// The error of a file with nothing in it.
+pub const CODE_TEXT_EMPTY: &str = "PHOENIX-LASER-TEXT-EMPTY";
+/// The error of a file in UTF-16 (or UTF-32), which a reader of text here does not take.
+pub const CODE_TEXT_UTF16: &str = "PHOENIX-LASER-TEXT-UTF16";
+/// The error of a text file that holds a NUL byte: a cut file padded with zeros, or a file that is not text.
+pub const CODE_TEXT_NUL: &str = "PHOENIX-LASER-TEXT-NUL";
+/// The error of a text file that is not UTF-8 (a Latin-1 or another 8-bit text).
+pub const CODE_TEXT_NOT_UTF8: &str = "PHOENIX-LASER-TEXT-NOT-UTF8";
+
+/// The text of a file that may be empty (a settings file with nothing in it means the defaults): UTF-8 only, with a byte order mark taken off. A file in UTF-16, one with a NUL byte
+/// and one that is not valid UTF-8 are refused with a stable code at the start of the message; nothing is ever decoded halfway.
+pub fn decode_text_or_empty(bytes: &[u8]) -> Result<&str, String> {
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return Err(format!(
+            "{CODE_TEXT_UTF16}: the file is in UTF-16: save it as UTF-8 text"
+        ));
+    }
+    if let Some(at) = bytes.iter().position(|&b| b == 0) {
+        return Err(format!(
+            "{CODE_TEXT_NUL}: the file holds a NUL byte (at byte {at}): it is not a text file, or it is cut"
+        ));
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(text.strip_prefix('\u{feff}').unwrap_or(text)),
+        Err(error) => Err(format!(
+            "{CODE_TEXT_NOT_UTF8}: the file is not UTF-8 text (first bad byte at {}): save it as UTF-8",
+            error.valid_up_to()
+        )),
+    }
+}
+
+/// The text of a file that must hold something (a drawing, a program, a listing): like [`decode_text_or_empty`], and an empty file is refused too.
+pub fn decode_text(bytes: &[u8]) -> Result<&str, String> {
+    if bytes.is_empty() {
+        return Err(format!("{CODE_TEXT_EMPTY}: the file is empty"));
+    }
+    decode_text_or_empty(bytes)
+}
+
 /// How a file is read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReadOptions {

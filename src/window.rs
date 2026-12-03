@@ -1995,10 +1995,14 @@ impl Window {
     /// Opens a G-code program (this program's or another's) to see: its path is drawn and the preview says its time and what looks dangerous. It is read as text and never run, and the
     /// window never writes it again.
     pub fn open_gcode(&mut self, path: &Path) -> bool {
-        let loaded = read_file(path).map(|bytes| ProgramFile {
-            path: path.to_path_buf(),
-            name: name_of(path),
-            text: String::from_utf8_lossy(&bytes).into_owned(),
+        let loaded = read_file(path).and_then(|bytes| {
+            Ok(ProgramFile {
+                path: path.to_path_buf(),
+                name: name_of(path),
+                text: crate::vector::decode_text(&bytes)
+                    .map_err(|e| format!("{}: {e}", path.display()))?
+                    .to_owned(),
+            })
         });
         let program = match loaded {
             Ok(p) => p,

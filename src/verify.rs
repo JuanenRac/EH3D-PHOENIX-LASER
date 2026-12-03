@@ -201,7 +201,8 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
             l.arc_tolerance_mm
         ));
     }
-    let program = read_with(&String::from_utf8_lossy(bytes), l.arc_tolerance_mm);
+    let text = crate::vector::decode_text(bytes)?;
+    let program = read_with(text, l.arc_tolerance_mm);
     let report = analyse(
         &program,
         &Options {
@@ -301,7 +302,7 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
         problems.extend(i.problems());
     }
     Ok(Verdict {
-        arcs: has_arcs(&String::from_utf8_lossy(bytes)),
+        arcs: has_arcs(text),
         sha256: sha256_hex(bytes),
         bytes: bytes.len(),
         moves: report.moves,

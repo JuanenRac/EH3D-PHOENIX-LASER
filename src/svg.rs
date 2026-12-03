@@ -1314,8 +1314,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
             limits.max_file_bytes
         ));
     }
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = crate::vector::decode_text(bytes)?;
     let px_mm = 25.4 / opts.dpi;
     let base = Ctx {
         m: IDENTITY,
