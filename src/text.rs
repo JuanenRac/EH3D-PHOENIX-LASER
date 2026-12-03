@@ -394,6 +394,78 @@ pub fn layout(text: &str, t: &TextSettings) -> Result<Layout, String> {
     })
 }
 
+/// The most characters of one text that a drawing may hold.
+pub const DRAWING_MAX_CHARS: usize = 1000;
+
+/// A text of an imported drawing, laid out with the font of strokes: the strokes in the unit of `height` (the lower left corner of the whole text at `0, 0`, y up), the size of the box
+/// and how many characters the font has not and were left blank.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrawnText {
+    pub strokes: Vec<Vec<(f64, f64)>>,
+    pub width: f64,
+    pub height: f64,
+    pub blanked: usize,
+}
+
+/// Lays out the text of a drawing (an SVG `text` or a DXF `TEXT` or `MTEXT`) with the font of strokes. `height` is the height of a capital in any unit and the strokes come back in that
+/// unit; `width_factor` stretches the letters across. A character that the font has not is left blank and counted (a drawing is never refused for one letter); a text with nothing
+/// left to draw, one with more than [`DRAWING_MAX_CHARS`] characters or a height or a factor that is not a positive number is an error.
+pub fn for_drawing(
+    text: &str,
+    height: f64,
+    width_factor: f64,
+    align: TextAlign,
+) -> Result<DrawnText, String> {
+    if !(height.is_finite() && height > 0.0) {
+        return Err("the height of the text is not a positive number".to_string());
+    }
+    if !(width_factor.is_finite() && width_factor > 0.0) {
+        return Err("the width factor of the text is not a positive number".to_string());
+    }
+    if text.chars().count() > DRAWING_MAX_CHARS {
+        return Err(format!(
+            "the text has more than {DRAWING_MAX_CHARS} characters"
+        ));
+    }
+    let mut blanked = 0usize;
+    let letters: String = text
+        .chars()
+        .filter(|c| *c != '\r')
+        .map(|c| match c {
+            '\n' | ' ' => c,
+            '\t' => ' ',
+            _ if has_glyph(c) => c,
+            _ => {
+                blanked += 1;
+                ' '
+            }
+        })
+        .collect();
+    let settings = TextSettings {
+        height_mm: 10.0,
+        max_height_mm: 10.0,
+        max_chars: DRAWING_MAX_CHARS as u32,
+        align,
+        ..TextSettings::default()
+    };
+    let laid = layout(&letters, &settings)?;
+    let k = height / 10.0;
+    Ok(DrawnText {
+        strokes: laid
+            .strokes
+            .iter()
+            .map(|s| {
+                s.iter()
+                    .map(|&(x, y)| (x * k * width_factor, y * k))
+                    .collect()
+            })
+            .collect(),
+        width: laid.width_mm * k * width_factor,
+        height: laid.height_mm * k,
+        blanked,
+    })
+}
+
 /// What a program of text needs from the machine.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Machine {
