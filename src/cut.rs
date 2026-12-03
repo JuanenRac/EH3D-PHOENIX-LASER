@@ -883,6 +883,16 @@ fn engrave_layer(out: &mut Out, layer: &Layer, notes: &mut Vec<String>) -> Resul
 /// cut, and the ones of each kind by their `order`. Everything the plan could not do is in `warnings`; a value that is not valid, a hatch that is too big or work that goes outside of
 /// the bed is an error.
 pub fn plan(drawing: &Drawing, s: &Settings) -> Result<Plan, String> {
+    plan_in_mode(drawing, s, true)
+}
+
+/// The plan as [`plan`] works it out but before the mode of the laser is applied: the program is written with `M4` and no run-ups, so that it can be cut into pieces (`job::split_program`)
+/// whose own run-ups are then made for each piece. The program is checked like the one of `plan`.
+pub fn plan_unmoded(drawing: &Drawing, s: &Settings) -> Result<Plan, String> {
+    plan_in_mode(drawing, s, false)
+}
+
+fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan, String> {
     s.validate()?;
     let mut notes: Vec<String> = drawing.warnings.clone();
     let placed = place(drawing, s);
@@ -947,7 +957,15 @@ pub fn plan(drawing: &Drawing, s: &Settings) -> Result<Plan, String> {
     out.line("M5");
     out.line("M2");
     verify_gcode(&out.g, s.machine.s_max, s.machine.bed_mm)?;
-    let written = s.machine.laser_mode.apply(&out.g, s.machine.overscan_mm)?;
+    let written = if with_mode {
+        s.machine.laser_mode.apply(&out.g, s.machine.overscan_mm)?
+    } else {
+        crate::lasermode::Written {
+            gcode: out.g.clone(),
+            extra_mm: 0.0,
+            extra_seconds: 0.0,
+        }
+    };
     Ok(Plan {
         gcode: written.gcode,
         stats: Stats {
@@ -1869,5 +1887,22 @@ hatch_cross = maybe
         let p1 = plan(&ok, &before).unwrap();
         assert_eq!(layer_times(&ok, &before, 1000.0).unwrap().len(), 1);
         assert_eq!(plan(&ok, &before).unwrap().gcode, p1.gcode);
+    }
+
+    #[test]
+    fn the_plan_before_the_mode_is_written_with_m4_and_the_one_in_constant_mode_with_m3() {
+        let d = dxf(vec![shape("l", &square(0.0, 0.0, 10.0), true)]);
+        let s = settings("[machine]\nlaser_mode = m3\n");
+        let raw = plan_unmoded(&d, &s).unwrap();
+        let moded = plan(&d, &s).unwrap();
+        assert!(raw.gcode.contains("M4 S0") && !raw.gcode.contains("M3"));
+        assert!(moded.gcode.contains("M3 S0"));
+        assert!(moded.gcode.len() > raw.gcode.len());
+        // in the dynamic mode, which is the default, the two are the same program
+        let dynamic = settings("");
+        assert_eq!(
+            plan_unmoded(&d, &dynamic).unwrap().gcode,
+            plan(&d, &dynamic).unwrap().gcode
+        );
     }
 }
