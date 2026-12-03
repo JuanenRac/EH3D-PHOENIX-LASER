@@ -784,6 +784,10 @@ impl Reader<'_> {
         bump(&mut self.stats.shape_types, &kind);
         let cut = e.number("CutIndex").filter(|v| *v >= 0.0).map(|v| v as u32);
         let layer = self.layer_of(cut);
+        // every shape that is not a group is an object, named by its place in the file (a project gives no identity to its shapes)
+        if kind != "Group" {
+            self.col.begin_object("o", None, None);
+        }
         for k in &e.kids {
             if !matches!(
                 k.name.as_str(),

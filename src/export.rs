@@ -285,12 +285,7 @@ mod tests {
     use crate::vector::{ReadOptions, Source};
 
     fn shape(layer: &str, color: Option<&str>, pts: &[Pt], closed: bool) -> Shape {
-        Shape {
-            layer: layer.to_string(),
-            color: color.map(str::to_string),
-            pts: pts.to_vec(),
-            closed,
-        }
+        Shape::new(layer, color, pts.to_vec(), closed)
     }
 
     fn drawing(shapes: Vec<Shape>) -> Drawing {

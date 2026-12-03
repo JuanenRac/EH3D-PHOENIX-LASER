@@ -26,6 +26,74 @@ pub struct Shape {
     pub color: Option<String>,
     pub pts: Vec<Pt>,
     pub closed: bool,
+    /// The identity of the object of the file this stroke belongs to: the `id` of an SVG element, the handle of a DXF entity (`h` and the handle) or the place of the shape in a project
+    /// (`o` and its number), and the same text every time the same file is read. An object that is drawn with several strokes gives them all the same `id` (told apart by `part`), and two
+    /// objects never share one. Empty for a shape that was not read from a file (one the program made itself).
+    pub id: String,
+    /// The place of this stroke among those of its object (0 for the first).
+    pub part: u32,
+    /// A name a person can read for the object, when the file gives one (the label of an SVG element).
+    pub name: Option<String>,
+}
+
+impl Shape {
+    /// A shape that no file gave an identity to (the identity is empty, and no override of an object can reach it).
+    pub fn new(layer: &str, color: Option<&str>, pts: Vec<Pt>, closed: bool) -> Shape {
+        Shape {
+            layer: layer.to_string(),
+            color: color.map(str::to_string),
+            pts,
+            closed,
+            id: String::new(),
+            part: 0,
+            name: None,
+        }
+    }
+}
+
+/// The longest identity of an object.
+pub const MAX_ID_CHARS: usize = 64;
+
+/// The longest name of an object.
+pub const MAX_NAME_CHARS: usize = 80;
+
+/// Makes the text a file gave as an identity into one that can be written on a command line and in a settings file: letters, figures, `_`, `-` and `.`; anything else becomes `_`; the
+/// first [`MAX_ID_CHARS`] characters are kept. Nothing is left of an empty or a blank text.
+pub fn clean_id(text: &str) -> Option<String> {
+    let id: String = text
+        .trim()
+        .chars()
+        .take(MAX_ID_CHARS)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    (!id.is_empty()).then_some(id)
+}
+
+/// Whether a text is an identity as [`clean_id`] writes them (the only ones an override may name).
+pub fn is_valid_id(text: &str) -> bool {
+    !text.is_empty()
+        && text.chars().count() <= MAX_ID_CHARS + 6
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '~'))
+}
+
+/// A name for a person: no control characters, at most [`MAX_NAME_CHARS`] characters.
+pub fn clean_name(text: &str) -> Option<String> {
+    let name: String = text
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME_CHARS)
+        .collect();
+    let name = name.trim().to_string();
+    (!name.is_empty()).then_some(name)
 }
 
 /// What a file says: its shapes and what was left out.
@@ -267,6 +335,13 @@ pub struct Collector {
     drawing: Drawing,
     limits: Limits,
     points: usize,
+    /// The identity and the name of the object being read, and how many strokes it has given so far.
+    current: (String, Option<String>, u32),
+    /// How many objects were begun (the number in the identity of an object the file does not name).
+    objects: usize,
+    /// Whether the reader says where each object begins (`begin_object`).
+    explicit: bool,
+    used_ids: std::collections::HashSet<String>,
 }
 
 impl Collector {
@@ -280,7 +355,33 @@ impl Collector {
             },
             limits,
             points: 0,
+            current: (String::new(), None, 0),
+            objects: 0,
+            explicit: false,
+            used_ids: std::collections::HashSet::new(),
         }
+    }
+
+    /// Begins the next object of the file: the strokes that are pushed from now on belong to it. `native` is the identity the file gives it (the `id` of an SVG element, the handle of a DXF
+    /// entity), cleaned by [`clean_id`]; without one the identity is `prefix` and the number of the object in the file (the order of reading, so the same file gives the same identity
+    /// every time). An identity that an earlier object already has (a repeated `id`, a `use` that draws an element again) gets `~2`, `~3`... after it, in the order of reading.
+    pub fn begin_object(&mut self, prefix: &str, native: Option<&str>, name: Option<&str>) {
+        self.explicit = true;
+        self.start_object(prefix, native, name);
+    }
+
+    fn start_object(&mut self, prefix: &str, native: Option<&str>, name: Option<&str>) {
+        self.objects += 1;
+        let base = native
+            .and_then(clean_id)
+            .unwrap_or_else(|| format!("{prefix}{}", self.objects));
+        let mut id = base.clone();
+        let mut n = 2usize;
+        while !self.used_ids.insert(id.clone()) {
+            id = format!("{base}~{n}");
+            n += 1;
+        }
+        self.current = (id, name.and_then(clean_name), 0);
     }
 
     /// Notes something that was skipped. The same note is kept once, and only [`MAX_WARNINGS`] of them are kept.
@@ -341,11 +442,20 @@ impl Collector {
             ));
         }
         self.points += v.len();
+        if !self.explicit {
+            // a reader that did not say where its objects begin: every stroke is an object of its own
+            self.start_object("s", None, None);
+        }
+        let part = self.current.2;
+        self.current.2 += 1;
         self.drawing.shapes.push(Shape {
             layer: layer.to_string(),
             color: color.map(str::to_string),
             pts: v,
             closed,
+            id: self.current.0.clone(),
+            part,
+            name: self.current.1.clone(),
         });
         Ok(())
     }
@@ -567,11 +677,8 @@ mod tests {
 
     #[test]
     fn shapes_are_grouped_by_colour_for_an_svg_and_by_layer_for_a_dxf() {
-        let shape = |layer: &str, color: Option<&str>| Shape {
-            layer: layer.to_string(),
-            color: color.map(str::to_string),
-            pts: vec![(0.0, 0.0), (1.0, 1.0)],
-            closed: false,
+        let shape = |layer: &str, color: Option<&str>| {
+            Shape::new(layer, color, vec![(0.0, 0.0), (1.0, 1.0)], false)
         };
         let shapes = vec![
             shape("Top", Some("#FF0000")),

@@ -1073,12 +1073,7 @@ mod tests {
     use crate::vconfig::parse;
 
     fn shape(layer: &str, pts: &[Pt], closed: bool) -> Shape {
-        Shape {
-            layer: layer.to_string(),
-            color: None,
-            pts: pts.to_vec(),
-            closed,
-        }
+        Shape::new(layer, None, pts.to_vec(), closed)
     }
 
     fn square(x: f64, y: f64, side: f64) -> Vec<Pt> {
