@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::eh3dfile::{self, Contents, Held, Identity, Opened, BRANCH};
 use crate::materials::{self, Library};
+use crate::objects::ObjectSettings;
 use crate::suitecore::{self, name_of, ProjectView};
 use crate::suitetext::{Said, S};
 use crate::vconfig::{self, Settings};
@@ -103,6 +104,7 @@ struct Loaded {
     materials: Option<(Library, Vec<u8>)>,
     drawing: Option<VectorFile>,
     program: Option<ProgramFile>,
+    objects: Option<ObjectSettings>,
 }
 
 /// The settings of a project over the settings of the person: how the work is done comes from the project, and the server, what is
@@ -184,6 +186,13 @@ fn drop_unchanged(contents: &mut Contents, held: &Opened) {
         .is_some_and(|h| same(&held.materials, &h.bytes))
     {
         contents.materials = None;
+    }
+    if contents
+        .objects
+        .as_ref()
+        .is_some_and(|h| same(&held.objects, &h.bytes))
+    {
+        contents.objects = None;
     }
     contents
         .programs
@@ -322,7 +331,15 @@ impl Window {
             }),
             _ => None,
         };
+        let objects = match file_of(held, &held.objects)? {
+            Some((rel, bytes)) => Some(
+                crate::objects::parse(&eh3dfile::text_of(&bytes))
+                    .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?,
+            ),
+            None => None,
+        };
         Ok(Loaded {
+            objects,
             settings,
             materials: library,
             drawing,
@@ -372,6 +389,8 @@ impl Window {
         if let Some(drawing) = loaded.drawing {
             self.show_vector(drawing);
         }
+        // the overrides of the work of before never stay with another work
+        self.show_objects(loaded.objects.unwrap_or_default());
         if let Some(program) = loaded.program {
             self.program = Some(program);
             self.mode = Mode::Preview;
@@ -415,6 +434,10 @@ impl Window {
                 self.materials_path.as_deref(),
                 "materials.cfg",
             )?,
+            objects: (!self.settings.objects.overrides.is_empty()).then(|| Held {
+                name: "objects.cfg".to_owned(),
+                bytes: crate::objects::to_text(&self.settings.objects).into_bytes(),
+            }),
             programs: Vec::new(),
         };
         // the project is a file that is passed on: the token of the server never goes into it
@@ -701,7 +724,19 @@ impl Window {
             };
             if found.branch(BRANCH).is_some() {
                 match eh3dfile::held(base) {
-                    Ok(held) => drop_unchanged(&mut contents, &held),
+                    Ok(held) => {
+                        // overrides that were all removed here must not come back when the project is opened again
+                        if (same || copy_from.is_some())
+                            && held.objects.is_some()
+                            && contents.objects.is_none()
+                        {
+                            contents.objects = Some(Held {
+                                name: "objects.cfg".to_owned(),
+                                bytes: crate::objects::to_text(&self.settings.objects).into_bytes(),
+                            });
+                        }
+                        drop_unchanged(&mut contents, &held);
+                    }
                     Err(e) => return self.suite_fail(e),
                 }
             }

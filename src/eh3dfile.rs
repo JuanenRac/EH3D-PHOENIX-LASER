@@ -46,6 +46,8 @@ pub struct Inputs {
     pub config: Option<String>,
     /// The library of materials.
     pub materials: Option<String>,
+    /// The file of objects (the settings of single objects).
+    pub objects: Option<String>,
     /// Programs of the laser (G-code).
     pub programs: Vec<String>,
 }
@@ -61,6 +63,8 @@ pub struct Opened {
     pub settings: Option<String>,
     /// The library of materials.
     pub materials: Option<String>,
+    /// The file of objects.
+    pub objects: Option<String>,
     /// The programs.
     pub programs: Vec<String>,
     /// The report of the last import.
@@ -91,6 +95,8 @@ pub struct Contents {
     pub config: Option<Held>,
     /// The library of materials.
     pub materials: Option<Held>,
+    /// The file of objects.
+    pub objects: Option<Held>,
     /// Programs of the laser, each under the name of its file.
     pub programs: Vec<Held>,
 }
@@ -101,6 +107,7 @@ impl Contents {
         self.drawing.is_none()
             && self.config.is_none()
             && self.materials.is_none()
+            && self.objects.is_none()
             && self.programs.is_empty()
     }
 }
@@ -176,6 +183,7 @@ pub fn save(
     };
     contents.config = inputs.config.as_ref().map(small).transpose()?;
     contents.materials = inputs.materials.as_ref().map(small).transpose()?;
+    contents.objects = inputs.objects.as_ref().map(small).transpose()?;
     for file in &inputs.programs {
         let bytes = bounded(Path::new(file), MAX_PROGRAM_BYTES)?;
         let name = file_name(Path::new(file)).map_err(describe)?;
@@ -217,6 +225,9 @@ pub fn save_contents(
     if let Some(held) = &contents.materials {
         materials::parse(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
     }
+    if let Some(held) = &contents.objects {
+        crate::objects::parse(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
+    }
     let programs: Vec<(String, Vec<u8>)> = contents
         .programs
         .iter()
@@ -239,6 +250,10 @@ pub fn save_contents(
             if let Some(held) = &contents.materials {
                 copy.put("settings/materials.cfg", held.bytes.clone())?;
                 copy.set("materials", "settings/materials.cfg");
+            }
+            if let Some(held) = &contents.objects {
+                copy.put("settings/objects.cfg", held.bytes.clone())?;
+                copy.set("objects", "settings/objects.cfg");
             }
             for (rel, bytes) in programs {
                 copy.put(&rel, bytes)?;
@@ -395,6 +410,7 @@ fn read_branch(path: &Path) -> Result<(Project, Opened), String> {
         drawing: copy.text("drawing"),
         settings: copy.text("settings"),
         materials: copy.text("materials"),
+        objects: copy.text("objects"),
         programs: copy.list("programs"),
         warnings,
         report: copy.report().map_err(describe)?,

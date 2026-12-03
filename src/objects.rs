@@ -695,6 +695,57 @@ pub fn resolve(drawing: &Drawing, s: &Settings) -> Result<(Vec<Resolved>, Vec<St
     Ok((out, notes))
 }
 
+/// Whether the job would take one override on its own: the same rules as [`resolve`] (what would be brought back to a limit comes as notes, what is refused as the error with its
+/// code). Only the strokes of its object, and one of the layer it is moved to, are looked at.
+pub fn check(drawing: &Drawing, s: &Settings, ov: &ObjectOverride) -> Result<Vec<String>, String> {
+    let mut part = Drawing {
+        source: drawing.source,
+        shapes: Vec::new(),
+        warnings: Vec::new(),
+        page_height_mm: drawing.page_height_mm,
+    };
+    part.shapes
+        .extend(drawing.shapes.iter().filter(|sh| sh.id == ov.id).cloned());
+    if let Some(layer) = &ov.layer {
+        let there = drawing
+            .shapes
+            .iter()
+            .find(|sh| sh.id != ov.id && drawing.key_of(sh, s.group_by) == *layer);
+        part.shapes.extend(there.cloned());
+    }
+    let mut one = s.clone();
+    one.objects.overrides = vec![ov.clone()];
+    resolve(&part, &one).map(|(_, notes)| notes)
+}
+
+/// The overrides written as a file of objects, which [`parse`] reads back to the same.
+pub fn to_text(o: &ObjectSettings) -> String {
+    let mut out = format!(
+        "[objects]\non_excess = {}\nmax_overrides = {}\n",
+        o.on_excess.word(),
+        o.max_overrides
+    );
+    for ov in &o.overrides {
+        out.push_str(&format!("\n[object {}]\n", ov.id));
+        if let Some(v) = ov.power_percent {
+            out.push_str(&format!("power = {v}\n"));
+        }
+        if let Some(v) = ov.speed_mm_min {
+            out.push_str(&format!("speed = {v}\n"));
+        }
+        if let Some(v) = ov.passes {
+            out.push_str(&format!("passes = {v}\n"));
+        }
+        if let Some(v) = ov.mode {
+            out.push_str(&format!("mode = {}\n", v.word()));
+        }
+        if let Some(v) = &ov.layer {
+            out.push_str(&format!("layer = {v}\n"));
+        }
+    }
+    out
+}
+
 /// An object of a drawing, for the `objects` command and the lists of the clients.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ObjectInfo {

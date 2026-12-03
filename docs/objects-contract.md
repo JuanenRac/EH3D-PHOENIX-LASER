@@ -109,8 +109,8 @@ A client that edits overrides sends, with the job, a list of `{"id", "power", "s
 
 ## What is not done yet
 
-* The window of this program does not list the objects or edit their overrides.
+* The window of this program lists the objects and edits their overrides, but it has not been looked at on a screen by a person.
 * The server and the clients do not read or send overrides: this page is what they would adopt.
-* The overrides are not kept in the `.eh3d` project and not in the settings file; a job keeps them in its file of objects.
+* The overrides are not kept in the settings file; a job keeps them in its file of objects, which the `.eh3d` project holds as `settings/objects.cfg`.
 * The sub-layers of a layer are not applied to an object that has its own power, speed, passes or mode, and the times that `layers --accel` gives are those of the layers.
 * Nothing has been burnt: the programs with overrides were only read back by the checks of the program.
