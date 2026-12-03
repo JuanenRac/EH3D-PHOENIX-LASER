@@ -1195,6 +1195,8 @@ pub struct Settings {
     pub interlocks: Interlocks,
     /// The extra passes over the layers (`[sublayer LAYER/LABEL]`): each starts from the settings of its layer.
     pub sublayers: Vec<SubLayer>,
+    /// What a job changes for single objects of the drawing (a file of objects or `--object`), never read from the settings file.
+    pub objects: crate::objects::ObjectSettings,
     /// Where the work starts and the acceleration its time is worked out with (`[job]`).
     pub job: JobSettings,
     /// The range of the live adjustment of the power and of the speed (`[live]`).
@@ -1243,6 +1245,7 @@ impl Default for Settings {
             zones: Vec::new(),
             interlocks: Interlocks::default(),
             sublayers: Vec::new(),
+            objects: crate::objects::ObjectSettings::default(),
             job: JobSettings::default(),
             live: LiveSettings::default(),
             tone: Tone::default(),
@@ -1384,6 +1387,7 @@ impl Settings {
             }
         }
         crate::sublayers::validate(self)?;
+        crate::objects::validate(self)?;
         Ok(())
     }
 }

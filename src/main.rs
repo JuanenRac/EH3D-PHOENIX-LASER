@@ -67,6 +67,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser info IMAGE
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
                 [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
+                [--objects FILE] [--object ID=key:value,...] [--object-excess reject|clamp]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
@@ -115,6 +116,7 @@ The tone options change the grey levels before the dots are made: --gamma (0.1 t
 DRAWING is an SVG, a DXF or an LBRN2 project file. cut follows the contours (the ones inside first), vector fills the closed shapes with lines and follows the open ones. Every layer (or colour, for an SVG) has its
 own settings in the file of --config (see the documentation); an option of the command line changes them for all the layers. Without --config, cut cuts everything and vector engraves everything.
 layers lists the layers of a drawing with what would be done with each. --project-layers (cut, vector and layers, for an LBRN2 or LBRN project) gives each layer the power, the speed and the passes of its row in the project, except for a layer that the file of --config names; --material and the other options of the command line still win over them and the limits of the machine hold over all of them. An LBRN file (the older format of a project) is read like an LBRN2 one; a text in it that has only its letters is drawn with the stroke font of the program, which is a guess at its shape and its place.
+--objects FILE and --object ID=key:value,... (cut, vector, split, layers and the other commands that plan a drawing) change what is done with one object, named by the identity that objects lists: the keys are power, speed, passes, mode and layer, and a file of objects holds one [object ID] section for each (and [objects] with on_excess and max_overrides). An object can only be made safer than its layer: its power cannot be over the power of the layer, its speed cannot be under the speed of the layer and nothing goes over the limits of the machine or of --material; a value over what is allowed is an error that starts with a stable code (PHOENIX-LASER-OBJ-...), or, with --object-excess clamp, is brought back to the limit with a note that has the same code. An object with a power, speed, passes or mode of its own is one more operation of the program, after the ones of its layer, and the program is checked like any other.
 objects lists the objects of a drawing: the identity each one has (the `id` of an SVG element, `h` and the handle of a DXF entity, or `o` and the number of a shape of a project, the same every time the same file is read), the name the file gives it when it has one, its layer or colour and its size; an object drawn with several strokes is one line.
 matrix writes the power-against-speed matrix as a project: a square for every pair of --powers (percent) and --feeds (mm/min), each on its own layer named after its pair (P40 F1200), filled with lines or only outlined with --outline, --square-mm (8) wide and --gap-mm (3) apart; --powers and --feeds take lists (20,40,60) and ranges FIRST:LAST:STEP (20:60:20), as calibrate does. ytest writes the project that shows which way the y axis of a project points: a square, a rectangle and an arrow whose point is at the larger y of the file; open it in the program that made your projects and set lbrn2_flip_y of [read] to match what you see. presets reads a book of presets (the file that Book::to_text writes: [preset NAME] and [bind LAYER] sections) and lists it in a language, naming the line of any mistake.
 convert reads a drawing (an SVG, a DXF or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
@@ -487,6 +489,20 @@ fn drawing_settings(
     for (_, p) in s.layers.iter_mut() {
         over.apply(p);
     }
+    // the settings of single objects: a file of objects and `--object ID=key:value,...` (each given as often as needed); an object is never given more power than its layer has
+    let excess = flag(args, "--object-excess")?;
+    let mut objects = match flag(args, "--objects")? {
+        Some(path) => eh3d_phoenix_laser::objects::load(Path::new(&path))?,
+        None => eh3d_phoenix_laser::objects::ObjectSettings::default(),
+    };
+    while let Some(spec) = flag(args, "--object")? {
+        objects.add(eh3d_phoenix_laser::objects::parse_spec(&spec)?)?;
+    }
+    if let Some(word) = excess {
+        objects.on_excess = eh3d_phoenix_laser::objects::OnExcess::from_word(&word)
+            .ok_or_else(|| format!("--object-excess '{word}' is not reject or clamp"))?;
+    }
+    s.objects = objects;
     s.validate()?;
     // the ceiling of the material holds over the options of the command line too
     if let Some((m, _)) = &material {
@@ -502,6 +518,13 @@ fn drawing_settings(
         {
             m.check_limits(Some(p.power_percent), Some(p.speed_mm_min))
                 .map_err(|e| format!("{name}: {e}"))?;
+        }
+    }
+    // the ceiling of the material holds over the objects that have settings of their own
+    if let Some((m, _)) = &material {
+        for ov in &s.objects.overrides {
+            m.check_limits(ov.power_percent, ov.speed_mm_min)
+                .map_err(|e| format!("object {}: {e}", ov.id))?;
         }
     }
     let sources = config
