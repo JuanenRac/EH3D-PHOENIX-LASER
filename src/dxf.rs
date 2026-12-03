@@ -262,6 +262,8 @@ struct Reader<'a> {
     inherit: Option<(String, Option<String>)>,
     /// How many blocks deep the entity being read is.
     depth: usize,
+    /// How many measurements of the drawing (`DIMENSION`) were left out.
+    dimensions: usize,
 }
 
 impl Reader<'_> {
@@ -504,6 +506,7 @@ impl Reader<'_> {
             "HATCH" => self.hatch(g, &layer, color.as_deref())?,
             "SOLID" | "TRACE" => self.solid(g, &layer, color.as_deref())?,
             "TEXT" | "MTEXT" => self.text_entity(g, &kind, &layer, color.as_deref())?,
+            "DIMENSION" | "ARC_DIMENSION" | "LARGE_RADIAL_DIMENSION" => self.dimensions += 1,
             other => self.col.warn(format!(
                 "{other} entities are not supported and were skipped"
             )),
@@ -1130,6 +1133,7 @@ pub fn read_dxf(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         xf: IDENTITY,
         inherit: None,
         depth: 0,
+        dimensions: 0,
     };
     let mut lines = text.lines();
     let mut entity: Vec<Group> = Vec::new();
@@ -1173,7 +1177,27 @@ pub fn read_dxf(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
     if !seen_group {
         return Err("this is not a DXF file: it has no groups".to_string());
     }
-    Ok(rd.col.finish())
+    let mut drawing = rd.col.finish();
+    if rd.dimensions > 0 {
+        // said even when the list of notes is full: how much was left out must not be lost
+        drawing
+            .warnings
+            .push(format!("{}{DIMENSIONS_NOTE_TAIL}", rd.dimensions));
+    }
+    Ok(drawing)
+}
+
+/// How the note that counts the measurements left out ends (it begins with their number).
+pub const DIMENSIONS_NOTE_TAIL: &str =
+    " DIMENSION entities of the drawing were ignored: a measurement is never cut or engraved";
+
+/// How many measurements (`DIMENSION`, `ARC_DIMENSION`, `LARGE_RADIAL_DIMENSION`) the reading of a drawing left out.
+pub fn ignored_dimensions(drawing: &Drawing) -> usize {
+    drawing
+        .warnings
+        .iter()
+        .find_map(|w| w.strip_suffix(DIMENSIONS_NOTE_TAIL)?.parse().ok())
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
