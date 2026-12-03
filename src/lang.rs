@@ -90,6 +90,9 @@ pub const SVG_NO_SIZE_HEAD: &str = "the svg has no width, height or view box";
 
 /// A note of the reading of a drawing in a language: the ones the program knows are said in it and any other is left as it was written.
 pub fn localize_note(note: &str, lang: Lang) -> String {
+    if let Some(said) = crate::objwords::localize(note, lang) {
+        return said;
+    }
     if note.starts_with(SVG_NO_SIZE_HEAD) {
         let mm = note
             .split(" read as ")

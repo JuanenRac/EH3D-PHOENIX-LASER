@@ -1377,7 +1377,10 @@ impl Status {
                     &format!("{max_speed}"),
                 ],
             ),
-            Status::Failed(e) => fill(Msg::Failed.tr(lang), &[e]),
+            Status::Failed(e) => fill(
+                Msg::Failed.tr(lang),
+                &[&crate::lang::localize_note(e, lang)],
+            ),
         }
     }
 }
