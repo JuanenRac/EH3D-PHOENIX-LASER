@@ -3,9 +3,10 @@
 //! checked to be as far from the original as it should be: a contour that cannot be offset correctly (a neck narrower than the beam) gives nothing instead of a wrong line.
 
 use crate::vector::{
-    dist, dist_to_ring, dist_to_segment, point_in_polygon, segment_crossing, signed_area, Pt,
-    SAME_POINT_MM,
+    bounds_of, dist, dist_to_ring, dist_to_segment, point_in_polygon, segment_crossing,
+    signed_area, Pt, SAME_POINT_MM,
 };
+use std::collections::HashMap;
 
 /// Two points closer than this are one when a line is cut into loops.
 const JOIN: f64 = 1e-12;
@@ -315,6 +316,328 @@ pub fn offset_ring(
     }
 }
 
+/// The most edges that the rings of a union may have all together; more is refused, because the work grows with the square of it.
+pub const MAX_UNION_EDGES: usize = 20_000;
+
+/// Two points closer than this are one corner of the outline.
+const NODE_MM: f64 = 1e-6;
+
+/// A point nearer than this to an edge is on it.
+const ON_EDGE_MM: f64 = 1e-7;
+
+/// What joining closed shapes into one outline gives.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Union {
+    /// The outer lines, counterclockwise.
+    pub rings: Vec<Vec<Pt>>,
+    /// How many holes the joined shapes enclose; they are not in `rings`.
+    pub holes: usize,
+}
+
+/// Where two edges meet, as the cut points that each has to be split at: the first of the pair says which edge (0 for `ab`, 1 for `cd`), then the place along that edge (0 to 1) and
+/// the point, which is the same for both so that the pieces fit exactly. Two edges on one line that overlap are cut at the ends of the other one.
+fn cuts_between(a: Pt, b: Pt, c: Pt, d: Pt) -> Vec<(usize, f64, Pt)> {
+    const END: f64 = 1e-9;
+    let mut out = Vec::new();
+    let (r, s) = ((b.0 - a.0, b.1 - a.1), (d.0 - c.0, d.1 - c.1));
+    let (lr, ls) = (r.0.hypot(r.1), s.0.hypot(s.1));
+    if lr <= 0.0 || ls <= 0.0 {
+        return out;
+    }
+    let den = r.0 * s.1 - r.1 * s.0;
+    let qp = (c.0 - a.0, c.1 - a.1);
+    if den.abs() > 1e-12 * lr * ls {
+        let t = (qp.0 * s.1 - qp.1 * s.0) / den;
+        let u = (qp.0 * r.1 - qp.1 * r.0) / den;
+        let range = -END..=1.0 + END;
+        if range.contains(&t) && range.contains(&u) {
+            let (t, u) = (t.clamp(0.0, 1.0), u.clamp(0.0, 1.0));
+            let p = if t <= END {
+                a
+            } else if t >= 1.0 - END {
+                b
+            } else if u <= END {
+                c
+            } else if u >= 1.0 - END {
+                d
+            } else {
+                (a.0 + t * r.0, a.1 + t * r.1)
+            };
+            out.push((0, t, p));
+            out.push((1, u, p));
+        }
+        return out;
+    }
+    // parallel: only edges on one line can overlap
+    if (qp.0 * r.1 - qp.1 * r.0).abs() / lr > ON_EDGE_MM {
+        return out;
+    }
+    for p in [c, d] {
+        let t = ((p.0 - a.0) * r.0 + (p.1 - a.1) * r.1) / (lr * lr);
+        if t > END && t < 1.0 - END {
+            out.push((0, t, p));
+        }
+    }
+    for p in [a, b] {
+        let u = ((p.0 - c.0) * s.0 + (p.1 - c.1) * s.1) / (ls * ls);
+        if u > END && u < 1.0 - END {
+            out.push((1, u, p));
+        }
+    }
+    out
+}
+
+/// Whether a point is inside a ring, how far it is from the edge, and the direction of the edge that is nearest to it.
+fn locate(ring: &[Pt], p: Pt) -> (bool, f64, Pt) {
+    let n = ring.len();
+    let (mut best, mut dir) = (f64::INFINITY, (0.0, 0.0));
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + 1) % n]);
+        let d = dist_to_segment(p, a, b);
+        if d < best {
+            best = d;
+            dir = (b.0 - a.0, b.1 - a.1);
+        }
+    }
+    (point_in_polygon(ring, p), best, dir)
+}
+
+/// The corners of the outline: points that are `NODE_MM` apart or less are the same corner.
+struct Nodes {
+    cells: HashMap<(i64, i64), Vec<usize>>,
+    pts: Vec<Pt>,
+}
+
+impl Nodes {
+    fn id(&mut self, p: Pt) -> usize {
+        let cell = 2.0 * NODE_MM;
+        let (cx, cy) = ((p.0 / cell).floor() as i64, (p.1 / cell).floor() as i64);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(found) = self.cells.get(&(cx + dx, cy + dy)) {
+                    if let Some(&i) = found.iter().find(|&&i| dist(self.pts[i], p) <= NODE_MM) {
+                        return i;
+                    }
+                }
+            }
+        }
+        self.pts.push(p);
+        let at = self.pts.len() - 1;
+        self.cells.entry((cx, cy)).or_default().push(at);
+        at
+    }
+}
+
+/// One piece of an edge between two places where it meets other edges.
+struct Piece {
+    a: Pt,
+    b: Pt,
+    ring: usize,
+}
+
+/// Joins closed shapes into the outer line that goes round all of them. Every edge is cut where it meets an edge of another ring and a piece is kept when it is not inside another ring
+/// (a piece on the line of another ring is kept once when both go the same way and left out when they go opposite ways, as the wall between two shapes that touch). The pieces that
+/// are kept are joined end to end into rings, and the area of the result is checked against the areas of the rings that were given, so a union that went wrong is an error and never
+/// a line that cuts the wrong part. The rings are made counterclockwise first. More than `max_edges` edges all together is an error.
+pub fn union_outer(rings: &[Vec<Pt>], max_edges: usize) -> Result<Union, String> {
+    let rings: Vec<Vec<Pt>> = rings.iter().filter_map(|r| normalised(r)).collect();
+    let total: usize = rings.iter().map(Vec::len).sum();
+    if total > max_edges {
+        return Err(format!(
+            "the shapes have {total} edges together: more than {max_edges} cannot be joined"
+        ));
+    }
+    if rings.is_empty() {
+        return Ok(Union {
+            rings: Vec::new(),
+            holes: 0,
+        });
+    }
+    let boxes: Vec<(Pt, Pt)> = rings
+        .iter()
+        .map(|r| bounds_of(r.iter().copied()).unwrap_or(((0.0, 0.0), (0.0, 0.0))))
+        .collect();
+    // where each edge has to be cut
+    let mut first_edge: Vec<usize> = Vec::with_capacity(rings.len());
+    let mut count = 0;
+    for r in &rings {
+        first_edge.push(count);
+        count += r.len();
+    }
+    let mut cuts: Vec<Vec<(f64, Pt)>> = vec![Vec::new(); count];
+    for ri in 0..rings.len() {
+        for rj in (ri + 1)..rings.len() {
+            let (bi, bj) = (boxes[ri], boxes[rj]);
+            if bi.1 .0 < bj.0 .0 - ON_EDGE_MM
+                || bj.1 .0 < bi.0 .0 - ON_EDGE_MM
+                || bi.1 .1 < bj.0 .1 - ON_EDGE_MM
+                || bj.1 .1 < bi.0 .1 - ON_EDGE_MM
+            {
+                continue;
+            }
+            let (pi, pj) = (&rings[ri], &rings[rj]);
+            for k in 0..pi.len() {
+                let (a, b) = (pi[k], pi[(k + 1) % pi.len()]);
+                for m in 0..pj.len() {
+                    let (c, d) = (pj[m], pj[(m + 1) % pj.len()]);
+                    if a.0.max(b.0) < c.0.min(d.0) - ON_EDGE_MM
+                        || c.0.max(d.0) < a.0.min(b.0) - ON_EDGE_MM
+                        || a.1.max(b.1) < c.1.min(d.1) - ON_EDGE_MM
+                        || c.1.max(d.1) < a.1.min(b.1) - ON_EDGE_MM
+                    {
+                        continue;
+                    }
+                    for (which, at, p) in cuts_between(a, b, c, d) {
+                        if which == 0 {
+                            cuts[first_edge[ri] + k].push((at, p));
+                        } else {
+                            cuts[first_edge[rj] + m].push((at, p));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // the pieces
+    let mut pieces: Vec<Piece> = Vec::new();
+    for (ri, r) in rings.iter().enumerate() {
+        for k in 0..r.len() {
+            let (a, b) = (r[k], r[(k + 1) % r.len()]);
+            let mut along = std::mem::take(&mut cuts[first_edge[ri] + k]);
+            along.sort_by(|x, y| x.0.total_cmp(&y.0));
+            let mut from = a;
+            for (_, p) in along.into_iter().chain(std::iter::once((1.0, b))) {
+                if dist(from, p) > 1e-9 {
+                    pieces.push(Piece {
+                        a: from,
+                        b: p,
+                        ring: ri,
+                    });
+                    from = p;
+                }
+            }
+        }
+    }
+    // the pieces that are on the outside
+    let kept: Vec<&Piece> = pieces
+        .iter()
+        .filter(|s| {
+            let m = ((s.a.0 + s.b.0) / 2.0, (s.a.1 + s.b.1) / 2.0);
+            let dir = (s.b.0 - s.a.0, s.b.1 - s.a.1);
+            for (j, ring) in rings.iter().enumerate() {
+                if j == s.ring {
+                    continue;
+                }
+                let (lo, hi) = boxes[j];
+                if m.0 < lo.0 - ON_EDGE_MM
+                    || m.0 > hi.0 + ON_EDGE_MM
+                    || m.1 < lo.1 - ON_EDGE_MM
+                    || m.1 > hi.1 + ON_EDGE_MM
+                {
+                    continue;
+                }
+                let (inside, d, other) = locate(ring, m);
+                if d <= ON_EDGE_MM {
+                    let same_way = dir.0 * other.0 + dir.1 * other.1 > 0.0;
+                    if !same_way || j < s.ring {
+                        return false;
+                    }
+                } else if inside {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    // joined end to end
+    let mut nodes = Nodes {
+        cells: HashMap::new(),
+        pts: Vec::new(),
+    };
+    let ends: Vec<(usize, usize)> = kept
+        .iter()
+        .map(|s| (nodes.id(s.a), nodes.id(s.b)))
+        .collect();
+    let mut leaving: Vec<Vec<usize>> = vec![Vec::new(); nodes.pts.len()];
+    for (i, &(from, _)) in ends.iter().enumerate() {
+        leaving[from].push(i);
+    }
+    let mut used = vec![false; ends.len()];
+    let mut lines: Vec<Vec<Pt>> = Vec::new();
+    for first in 0..ends.len() {
+        if used[first] {
+            continue;
+        }
+        let start = ends[first].0;
+        let mut line = vec![nodes.pts[start]];
+        let mut e = first;
+        loop {
+            used[e] = true;
+            let to = ends[e].1;
+            if to == start {
+                break;
+            }
+            line.push(nodes.pts[to]);
+            if line.len() > ends.len() + 1 {
+                return Err("the outline of the shapes could not be closed".to_string());
+            }
+            match leaving[to].iter().copied().find(|&k| !used[k]) {
+                Some(k) => e = k,
+                None => return Err("the outline of the shapes could not be closed".to_string()),
+            }
+        }
+        lines.push(line);
+    }
+    // the area of what came out must fit the areas of what went in
+    let net: f64 = lines.iter().map(|l| signed_area(l)).sum();
+    let areas: Vec<f64> = rings.iter().map(|r| signed_area(r)).collect();
+    let (biggest, sum) = (
+        areas.iter().copied().fold(0.0, f64::max),
+        areas.iter().sum::<f64>(),
+    );
+    if net < biggest * (1.0 - 1e-6) - 1e-6 || net > sum * (1.0 + 1e-6) + 1e-6 {
+        return Err(
+            "the outline of the shapes could not be checked against their area".to_string(),
+        );
+    }
+    let mut out = Union {
+        rings: Vec::new(),
+        holes: 0,
+    };
+    for line in lines {
+        let area = signed_area(&line);
+        if area > 1e-9 {
+            out.rings.push(line);
+        } else if area < -1e-9 {
+            out.holes += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// One outline round closed shapes: each is moved outwards by `d` mm (the round corners within `tol`) and the moved shapes are joined, so that a logo and its ring have one line of
+/// cut round both. A shape with no area is left out; one that cannot be moved correctly is an error, as is a distance that is not a number or is below 0.
+pub fn around(rings: &[Vec<Pt>], d: f64, tol: f64, max_points: usize) -> Result<Union, String> {
+    if !d.is_finite() || d < 0.0 {
+        return Err("the offset of an outline is a number of millimetres from 0 up".to_string());
+    }
+    let mut moved: Vec<Vec<Pt>> = Vec::new();
+    for (i, r) in rings.iter().enumerate() {
+        if normalised(r).is_none() {
+            continue;
+        }
+        let rings_of_it = offset_ring(r, d, tol, max_points)?;
+        if rings_of_it.is_empty() {
+            return Err(format!(
+                "shape {} cannot be moved by {d} mm without a wrong line",
+                i + 1
+            ));
+        }
+        moved.extend(rings_of_it);
+    }
+    union_outer(&moved, MAX_UNION_EDGES)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,5 +931,167 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn box_ring(x: f64, y: f64, w: f64, h: f64) -> Vec<Pt> {
+        vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    }
+
+    fn union_area(u: &Union) -> f64 {
+        u.rings.iter().map(|r| signed_area(r)).sum()
+    }
+
+    #[test]
+    fn two_squares_that_overlap_join_into_one_line_round_both() {
+        let u = union_outer(
+            &[
+                box_ring(0.0, 0.0, 10.0, 10.0),
+                box_ring(5.0, 5.0, 10.0, 10.0),
+            ],
+            MAX_UNION_EDGES,
+        )
+        .unwrap();
+        assert_eq!((u.rings.len(), u.holes), (1, 0));
+        assert!((union_area(&u) - 175.0).abs() < 1e-6, "{}", union_area(&u));
+        let length: f64 = (0..u.rings[0].len())
+            .map(|i| dist(u.rings[0][i], u.rings[0][(i + 1) % u.rings[0].len()]))
+            .sum();
+        assert!((length - 60.0).abs() < 1e-6, "{length}");
+    }
+
+    #[test]
+    fn squares_that_share_part_of_a_wall_lose_the_wall() {
+        let u = union_outer(
+            &[
+                box_ring(0.0, 0.0, 10.0, 10.0),
+                box_ring(10.0, 5.0, 10.0, 10.0),
+            ],
+            MAX_UNION_EDGES,
+        )
+        .unwrap();
+        assert_eq!((u.rings.len(), u.holes), (1, 0));
+        assert!((union_area(&u) - 200.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_ring_of_squares_has_a_hole_that_is_counted_and_not_given() {
+        let mut around_a_hole: Vec<Vec<Pt>> = Vec::new();
+        for ix in 0..3 {
+            for iy in 0..3 {
+                if (ix, iy) != (1, 1) {
+                    around_a_hole.push(box_ring(
+                        f64::from(ix) * 10.0,
+                        f64::from(iy) * 10.0,
+                        10.0,
+                        10.0,
+                    ));
+                }
+            }
+        }
+        let u = union_outer(&around_a_hole, MAX_UNION_EDGES).unwrap();
+        assert_eq!((u.rings.len(), u.holes), (1, 1));
+        assert!((union_area(&u) - 900.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn shapes_apart_stay_apart_and_a_shape_inside_another_or_a_copy_adds_nothing() {
+        let apart = union_outer(
+            &[
+                box_ring(0.0, 0.0, 10.0, 10.0),
+                box_ring(20.0, 0.0, 10.0, 10.0),
+            ],
+            MAX_UNION_EDGES,
+        )
+        .unwrap();
+        assert_eq!(apart.rings.len(), 2);
+        let mut clockwise = box_ring(2.0, 2.0, 3.0, 3.0);
+        clockwise.reverse();
+        let inside = union_outer(
+            &[
+                box_ring(0.0, 0.0, 10.0, 10.0),
+                clockwise,
+                box_ring(0.0, 0.0, 10.0, 10.0),
+            ],
+            MAX_UNION_EDGES,
+        )
+        .unwrap();
+        assert_eq!(inside.rings.len(), 1);
+        assert!((union_area(&inside) - 100.0).abs() < 1e-6);
+        let nothing = union_outer(&[Vec::new(), vec![(0.0, 0.0), (1.0, 1.0)]], 10).unwrap();
+        assert!(nothing.rings.is_empty() && nothing.holes == 0);
+    }
+
+    #[test]
+    fn more_edges_than_the_limit_are_refused() {
+        let err = union_outer(
+            &[
+                box_ring(0.0, 0.0, 10.0, 10.0),
+                box_ring(5.0, 5.0, 10.0, 10.0),
+            ],
+            7,
+        )
+        .unwrap_err();
+        assert!(err.contains("cannot be joined"), "{err}");
+    }
+
+    #[test]
+    fn squares_on_a_grid_join_into_what_a_count_of_cells_says() {
+        let mut seed = 99u64;
+        let mut next = move |m: u64| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 33) % m
+        };
+        for _ in 0..40 {
+            let mut covered = [[false; 16]; 16];
+            let mut rings: Vec<Vec<Pt>> = Vec::new();
+            for _ in 0..(2 + next(6)) {
+                let (x, y) = (next(10) as usize, next(10) as usize);
+                let (w, h) = (1 + next(5) as usize, 1 + next(5) as usize);
+                for row in covered.iter_mut().skip(y).take(h) {
+                    for cell in row.iter_mut().skip(x).take(w) {
+                        *cell = true;
+                    }
+                }
+                rings.push(box_ring(x as f64, y as f64, w as f64, h as f64));
+            }
+            let cells = covered.iter().flatten().filter(|c| **c).count() as f64;
+            let u = union_outer(&rings, MAX_UNION_EDGES).unwrap();
+            let area = union_area(&u);
+            if u.holes == 0 {
+                assert!((area - cells).abs() < 1e-6, "{area} against {cells}");
+            } else {
+                assert!(area >= cells - 1e-6, "{area} against {cells}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_round_two_shapes_is_one_when_the_offset_closes_the_gap_and_two_when_it_does_not() {
+        let pair = [
+            box_ring(0.0, 0.0, 10.0, 10.0),
+            box_ring(12.0, 0.0, 10.0, 10.0),
+        ];
+        let joined = around(&pair, 1.5, 0.01, 10_000).unwrap();
+        assert_eq!((joined.rings.len(), joined.holes), (1, 0));
+        let area = union_area(&joined);
+        assert!(area > 300.0 && area < 330.0, "{area}");
+        let apart = around(&pair, 0.5, 0.01, 10_000).unwrap();
+        assert_eq!(apart.rings.len(), 2);
+        // no offset is the union of the shapes as they are
+        let flat = around(&pair, 0.0, 0.01, 10_000).unwrap();
+        assert!((union_area(&flat) - 200.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_offset_that_is_not_a_number_or_is_below_zero_is_an_error() {
+        let one = [box_ring(0.0, 0.0, 10.0, 10.0)];
+        for d in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(around(&one, d, 0.01, 1_000).is_err());
+        }
+        assert!(around(&one, 1.0, 0.01, 3)
+            .unwrap_err()
+            .contains("max_points"));
     }
 }

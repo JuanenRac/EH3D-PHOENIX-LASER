@@ -69,6 +69,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -113,6 +114,7 @@ own settings in the file of --config (see the documentation); an option of the c
 layers lists the layers of a drawing with what would be done with each. --project-layers (cut, vector and layers, for an LBRN2 or LBRN project) gives each layer the power, the speed and the passes of its row in the project, except for a layer that the file of --config names; --material and the other options of the command line still win over them and the limits of the machine hold over all of them. An LBRN file (the older format of a project) is read like an LBRN2 one; a text in it that has only its letters is drawn with the stroke font of the program, which is a guess at its shape and its place.
 matrix writes the power-against-speed matrix as a project: a square for every pair of --powers (percent) and --feeds (mm/min), each on its own layer named after its pair (P40 F1200), filled with lines or only outlined with --outline, --square-mm (8) wide and --gap-mm (3) apart; --powers and --feeds take lists (20,40,60) and ranges FIRST:LAST:STEP (20:60:20), as calibrate does. ytest writes the project that shows which way the y axis of a project points: a square, a rectangle and an arrow whose point is at the larger y of the file; open it in the program that made your projects and set lbrn2_flip_y of [read] to match what you see. presets reads a book of presets (the file that Book::to_text writes: [preset NAME] and [bind LAYER] sections) and lists it in a language, naming the line of any mistake.
 convert reads a drawing (an SVG, a DXF or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
+outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
@@ -877,6 +879,102 @@ fn convert_job(mut args: Vec<String>) -> Result<(), String> {
         layers.len(),
         format.name()
     );
+    for note in &drawing.warnings {
+        say_note(note);
+    }
+    Ok(())
+}
+
+/// `outline`: one line round the closed shapes of a drawing (a logo and its ring), moved out by a distance, written with the drawing as a plain SVG or DXF.
+fn outline_job(mut args: Vec<String>) -> Result<(), String> {
+    let (settings, _) = drawing_settings(&mut args, LayerMode::Cut)?;
+    let offset = flag(&mut args, "--offset")?
+        .map(|v| num(&v, "--offset"))
+        .transpose()?
+        .ok_or("outline needs --offset MM (0 for the shapes as they are)")?;
+    let only = flag(&mut args, "--layer")?.map(|l| l.trim().to_lowercase());
+    let name = flag(&mut args, "--name")?.unwrap_or_else(|| "outline".to_string());
+    let outline_only = switch(&mut args, "--outline-only");
+    finish(&args, 2)?;
+    if name.trim().is_empty() || name.chars().count() > 60 {
+        return Err(
+            "--name is the name of the layer of the outline: from 1 to 60 characters".into(),
+        );
+    }
+    let [input, output] = args.as_slice() else {
+        return Err("outline needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
+    };
+    let ext = Path::new(output)
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let format = export::Format::from_extension(&ext)
+        .ok_or_else(|| format!("{output}: the file to write must end in .svg or .dxf"))?;
+    if same_file(Path::new(input), Path::new(output)) {
+        return Err(format!(
+            "{output} is the drawing that is read: it is never written over"
+        ));
+    }
+    let (_, drawing) = read_drawing(input, &settings)?;
+    let mut rings: Vec<Vec<(f64, f64)>> = Vec::new();
+    let mut open = 0usize;
+    for shape in &drawing.shapes {
+        if let Some(wanted) = &only {
+            if drawing.key_of(shape, settings.group_by) != *wanted {
+                continue;
+            }
+        }
+        if shape.closed {
+            rings.push(shape.pts.clone());
+        } else {
+            open += 1;
+        }
+    }
+    if rings.is_empty() {
+        return Err(match &only {
+            Some(l) => format!("{input}: the layer '{l}' has no closed shape"),
+            None => format!("{input}: the drawing has no closed shape"),
+        });
+    }
+    let joined = eh3d_phoenix_laser::offset::around(
+        &rings,
+        offset,
+        settings.read.tolerance_mm,
+        settings.offset_max_points,
+    )
+    .map_err(|e| format!("{input}: {e}"))?;
+    if joined.rings.is_empty() {
+        return Err(format!("{input}: the shapes have no area to go round"));
+    }
+    let mut out = drawing.clone();
+    if outline_only {
+        out.shapes.clear();
+    }
+    for pts in &joined.rings {
+        out.shapes.push(eh3d_phoenix_laser::vector::Shape {
+            layer: name.clone(),
+            color: Some("#ff0000".to_string()),
+            pts: pts.clone(),
+            closed: true,
+        });
+    }
+    let text = export::write(&out, format).map_err(|e| format!("{input}: {e}"))?;
+    write_atomic(Path::new(output), &text)?;
+    println!(
+        "{} shape(s) joined into {} outline(s), {offset} mm out, in layer {name} (red), written to {output} as {}",
+        rings.len(),
+        joined.rings.len(),
+        format.name()
+    );
+    if joined.holes > 0 {
+        say_note(&format!(
+            "{} hole(s) that the shapes enclose are not in the outline",
+            joined.holes
+        ));
+    }
+    if open > 0 {
+        say_note(&format!("{open} open shape(s) are not part of the outline"));
+    }
     for note in &drawing.warnings {
         say_note(note);
     }
@@ -2454,6 +2552,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "vector" => drawing_job(args, LayerMode::Engrave),
         "layers" => layers_job(args),
         "convert" => convert_job(args),
+        "outline" => outline_job(args),
         "settings" => {
             let json = switch(&mut args, "--json");
             finish(&args, 0)?;
