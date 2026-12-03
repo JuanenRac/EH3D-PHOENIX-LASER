@@ -112,19 +112,35 @@ pub fn doubled_segments<'a>(contours: impl Iterator<Item = &'a Contour>) -> usiz
 
 // ---------------------------------------------------------------- placing the shapes
 
-/// The shapes of the layers that are not skipped, with the y axis up and placed as the settings say.
-fn place(drawing: &Drawing, s: &Settings) -> Vec<(String, Contour)> {
+/// The contours placed with the key of their group, and the settings of the groups of objects that have their own.
+type Placed = (Vec<(String, Contour)>, Vec<(String, LayerParams)>);
+
+/// What separates the layer from the identity of an object in the key of the shapes of an object that is worked with settings of its own (a character no name of a layer holds).
+const OBJECT_SEP: char = '\x1f';
+
+/// The layer a key of a group belongs to (the key of an object with settings of its own is its layer, a separator and its identity).
+fn layer_of_key(key: &str) -> &str {
+    key.split_once(OBJECT_SEP).map_or(key, |(layer, _)| layer)
+}
+
+/// The shapes of the layers that are not skipped, with the y axis up and placed as the settings say; the key of each is its layer, or its layer and its identity when an override of its
+/// object changes the power, the speed, the passes or the mode (`objects`), and then the settings of that key are the second thing that comes back.
+fn place(drawing: &Drawing, s: &Settings, resolved: &[crate::objects::Resolved]) -> Placed {
     let svg = drawing.source == Source::Svg;
     let flip = |p: Pt| if svg { (p.0, -p.1) } else { p };
-    let used: Vec<&Shape> = drawing
+    let used: Vec<(&Shape, &crate::objects::Resolved)> = drawing
         .shapes
         .iter()
-        .filter(|sh| s.params_for(&drawing.key_of(sh, s.group_by)).mode != LayerMode::Skip)
+        .zip(resolved)
+        .filter(|(_, r)| r.params.mode != LayerMode::Skip)
         .collect();
     let (dx, dy) = match (s.align, drawing.page_height_mm, svg) {
         (Align::Page, Some(h), true) => (0.0, h),
         (Align::Page, _, false) => (0.0, 0.0),
-        _ => match bounds_of(used.iter().flat_map(|sh| sh.pts.iter().map(|&p| flip(p)))) {
+        _ => match bounds_of(
+            used.iter()
+                .flat_map(|(sh, _)| sh.pts.iter().map(|&p| flip(p))),
+        ) {
             Some((lo, hi)) => {
                 let a = s.job.anchor.point(lo, hi);
                 (-a.0, -a.1)
@@ -133,8 +149,10 @@ fn place(drawing: &Drawing, s: &Settings) -> Vec<(String, Contour)> {
         },
     };
     let (ox, oy) = (s.machine.origin.0 + dx, s.machine.origin.1 + dy);
-    used.into_iter()
-        .map(|sh| {
+    let mut own: Vec<(String, LayerParams)> = Vec::new();
+    let placed = used
+        .into_iter()
+        .map(|(sh, r)| {
             let pts = sh
                 .pts
                 .iter()
@@ -143,23 +161,38 @@ fn place(drawing: &Drawing, s: &Settings) -> Vec<(String, Contour)> {
                     (q.0 + ox, q.1 + oy)
                 })
                 .collect();
+            let key = match &r.own {
+                None => r.layer.clone(),
+                Some(id) => {
+                    let key = format!("{}{OBJECT_SEP}{id}", r.layer);
+                    if !own.iter().any(|(k, _)| *k == key) {
+                        own.push((key.clone(), r.params));
+                    }
+                    key
+                }
+            };
             (
-                drawing.key_of(sh, s.group_by),
+                key,
                 Contour {
                     pts,
                     closed: sh.closed,
                 },
             )
         })
-        .collect()
+        .collect();
+    (placed, own)
 }
 
 /// The shapes of the layers that are not skipped as a list of paths for the server (`layer`, the points in millimetres of the machine with the y axis up, and whether the path is closed), placed
 /// as the settings say. The kerf, the tabs and the hatch of the settings are not applied: the server makes its own program from the paths.
 pub fn placed_paths(drawing: &Drawing, s: &Settings) -> Vec<(String, Vec<Pt>, bool)> {
-    place(drawing, s)
+    let Ok((resolved, _)) = crate::objects::resolve(drawing, s) else {
+        return Vec::new();
+    };
+    place(drawing, s, &resolved)
+        .0
         .into_iter()
-        .map(|(key, c)| (key, c.pts, c.closed))
+        .map(|(key, c)| (layer_of_key(&key).to_string(), c.pts, c.closed))
         .collect()
 }
 
@@ -895,7 +928,11 @@ pub fn plan_unmoded(drawing: &Drawing, s: &Settings) -> Result<Plan, String> {
 fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan, String> {
     s.validate()?;
     let mut notes: Vec<String> = drawing.warnings.clone();
-    let placed = place(drawing, s);
+    let (resolved, object_notes) = crate::objects::resolve(drawing, s)?;
+    for text in object_notes {
+        note(&mut notes, text);
+    }
+    let (placed, own_params) = place(drawing, s, &resolved);
     let mut groups: Vec<(String, Vec<Contour>)> = Vec::new();
     for (key, c) in placed {
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -911,6 +948,19 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
     }
     let mut work: Vec<Layer> = Vec::new();
     for (key, contours) in &groups {
+        // the shapes of an object with settings of its own are one operation, after the ones of its layer
+        if let Some((layer, id)) = key.split_once(OBJECT_SEP) {
+            if let Some((_, params)) = own_params.iter().find(|(k, _)| k == key) {
+                work.push(Layer {
+                    key: layer,
+                    label: format!("@{id}"),
+                    seq: 1,
+                    params: *params,
+                    contours: contours.clone(),
+                });
+            }
+            continue;
+        }
         for (seq, op) in crate::sublayers::operations_of(s, key)
             .into_iter()
             .enumerate()
