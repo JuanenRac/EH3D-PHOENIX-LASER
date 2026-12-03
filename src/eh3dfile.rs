@@ -303,8 +303,18 @@ fn report_of(name: &str, bytes: &[u8], read: &ReadOptions) -> Result<ConversionR
         drawing.shapes.iter().map(|s| s.pts.len()).sum(),
         None,
     ));
+    let dimensions = crate::dxf::ignored_dimensions(&drawing);
+    if dimensions > 0 {
+        not_read.push(counted(
+            "dimensions",
+            dimensions,
+            Some("a measurement of the drawing is never cut or engraved"),
+        ));
+    }
     for warning in &drawing.warnings {
-        not_read.push(counted("note", 1, Some(warning)));
+        if !warning.ends_with(crate::dxf::DIMENSIONS_NOTE_TAIL) {
+            not_read.push(counted("note", 1, Some(warning)));
+        }
     }
     let conversion = Conversion {
         read: got,

@@ -99,6 +99,9 @@ pub fn localize_note(note: &str, lang: Lang) -> String {
             return fill(Msg::SvgNoSize.tr(lang), &[mm]);
         }
     }
+    if let Some(count) = note.strip_suffix(crate::dxf::DIMENSIONS_NOTE_TAIL) {
+        return fill(Msg::DxfDimensionsIgnored.tr(lang), &[count]);
+    }
     note.to_string()
 }
 
@@ -421,10 +424,11 @@ pub enum Msg {
     SMaxWarnsHelp,
     SvgNoSize,
     PresetLinkLeftOut,
+    DxfDimensionsIgnored,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 316] = [
+    pub const ALL: [Msg; 317] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -741,6 +745,7 @@ impl Msg {
         Msg::SMaxWarnsHelp,
         Msg::SvgNoSize,
         Msg::PresetLinkLeftOut,
+        Msg::DxfDimensionsIgnored,
     ];
 
     /// The words in the order English, Spanish, German, French, Italian, Japanese, Chinese, Portuguese.
@@ -3860,6 +3865,16 @@ impl Msg {
                 "この SVG には幅・高さ・viewBox のいずれもないため、大きさは推測です：1 ピクセルを {0} mm として読みます（設定の dpi）。切断する前に部品の寸法を確認してください",
                 "此 SVG 没有宽度、高度和 viewBox，因此尺寸只是推测：1 像素按 {0} mm 读取（设置中的 dpi）；切割前请核对零件尺寸",
                 "O SVG não tem largura, altura nem viewBox, por isso o tamanho é uma suposição: um pixel é lido como {0} mm (os dpi das definições); verifique o tamanho da peça antes de a cortar",
+            ],
+            Msg::DxfDimensionsIgnored => [
+                "{0} DIMENSION entities of the drawing were ignored: a measurement is never cut or engraved",
+                "Se ignoraron {0} cotas (DIMENSION) del dibujo: una cota nunca se corta ni se graba",
+                "{0} Bemaßungen (DIMENSION) der Zeichnung wurden ignoriert: ein Maß wird nie geschnitten oder graviert",
+                "{0} cotes (DIMENSION) du dessin ont été ignorées : une cote n'est jamais découpée ni gravée",
+                "{0} quote (DIMENSION) del disegno sono state ignorate: una quota non viene mai tagliata né incisa",
+                "図面の寸法（DIMENSION）{0} 件を無視しました：寸法は切断も彫刻もしません",
+                "已忽略图纸中的 {0} 个尺寸标注（DIMENSION）：标注永远不会被切割或雕刻",
+                "Foram ignoradas {0} cotas (DIMENSION) do desenho: uma cota nunca é cortada nem gravada",
             ],
             Msg::PresetLinkLeftOut => [
                 "Link of {0} left out: the settings have no sub-layer of that name",

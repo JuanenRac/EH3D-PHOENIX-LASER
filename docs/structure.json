@@ -997,6 +997,19 @@
           }
         },
         {
+          "name": "dxfdims.rs",
+          "desc": {
+            "en": "tests of the measurements of a DXF, skipped and counted",
+            "es": "pruebas de las cotas de un DXF, omitidas y contadas",
+            "de": "Tests der Bemaßungen eines DXF, übersprungen und gezählt",
+            "fr": "essais des cotes d'un DXF, ignorées et comptées",
+            "it": "prove delle quote di un DXF, ignorate e contate",
+            "ja": "DXF の寸法を省いて数えるテスト",
+            "zh": "DXF 尺寸标注被忽略并计数的测试",
+            "pt": "testes das cotas de um DXF, ignoradas e contadas"
+          }
+        },
+        {
           "name": "vartext.rs",
           "desc": {
             "en": "tests of the variable text: CSV files, counters, places, series and fuzz",
