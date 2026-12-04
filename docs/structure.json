@@ -119,6 +119,32 @@
           }
         },
         {
+          "name": "repeat.rs",
+          "desc": {
+            "en": "step and repeat: a drawing copied in a grid",
+            "es": "copias en rejilla de un dibujo",
+            "de": "eine Zeichnung im Raster kopiert",
+            "fr": "un dessin copié en grille",
+            "it": "un disegno copiato in griglia",
+            "ja": "図面の格子状の複製",
+            "zh": "图纸的阵列复制",
+            "pt": "um desenho copiado em grelha"
+          }
+        },
+        {
+          "name": "journal.rs",
+          "desc": {
+            "en": "the journal of the jobs",
+            "es": "el diario de trabajos",
+            "de": "das Journal der Aufträge",
+            "fr": "le journal des travaux",
+            "it": "il registro dei lavori",
+            "ja": "作業の記録簿",
+            "zh": "作业日志",
+            "pt": "o diário de trabalhos"
+          }
+        },
+        {
           "name": "dither.rs",
           "desc": {
             "en": "from grey levels to dots: threshold, Bayer and six ways of spreading the error",

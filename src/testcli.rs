@@ -7,17 +7,20 @@
 use crate::cli_args::{finish, flag, num, switch};
 use crate::{take_profile, whole};
 use eh3d_phoenix_laser::calibrate::{interval_test, kerf_from_gap, kerf_test, series, Grid, Kerf};
-use eh3d_phoenix_laser::gcode_out::{header, Header};
+use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
 use eh3d_phoenix_laser::grblcodes;
 use eh3d_phoenix_laser::grblset;
+use eh3d_phoenix_laser::journal;
 use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::libedit::{self, Measured, OnClash};
+use eh3d_phoenix_laser::pathlist;
 use eh3d_phoenix_laser::safety;
 use eh3d_phoenix_laser::vconfig::{self, Settings};
 use eh3d_phoenix_laser::verify;
 use eh3d_phoenix_laser::window::{same_file, write_atomic};
 use std::fs;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The settings of `--config`, with the machine of `--profile` and the limits of the command line over them.
 fn machine(args: &mut Vec<String>) -> Result<(Settings, Option<String>), String> {
@@ -226,11 +229,18 @@ pub fn read_dump(path: &str) -> Result<grblset::Dump, String> {
 pub fn controller_job(mut args: Vec<String>) -> Result<(), String> {
     let lang = language(&mut args)?;
     let (s, _) = machine(&mut args)?;
+    let older = flag(&mut args, "--compare")?;
     finish(&args, 1)?;
     let path = args
         .first()
         .ok_or("controller needs the saved answer of the controller to $$")?;
     let dump = read_dump(path)?;
+    if let Some(older) = older {
+        let before = read_dump(&older)?;
+        for line in grblset::changes_text(&grblset::changes(&before, &dump), lang) {
+            println!("{line}");
+        }
+    }
     let found = grblset::judge(
         grblset::check(
             &dump,
@@ -398,6 +408,152 @@ pub fn explain_job(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `record`: the result of a test written into a material, held by the limits of the machine of the settings.
+/// The journal as it is; a file that is not there yet is an empty one.
+fn journal_text(path: &str) -> Result<String, String> {
+    match fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => return Err(format!("{path}: {e}")),
+        Ok(meta) if meta.len() > journal::MAX_BYTES as u64 => {
+            return Err(format!(
+                "{path}: the journal is larger than {} bytes",
+                journal::MAX_BYTES
+            ))
+        }
+        Ok(_) => {}
+    }
+    pathlist::read_text(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// The program a command of the journal names, checked against the machine of the settings.
+fn journal_check(path: &str, s: &Settings) -> Result<verify::Verdict, String> {
+    let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+    if meta.len() > s.read.limits.max_file_bytes as u64 {
+        return Err(format!(
+            "{path}: the file is larger than {} bytes (max_file_bytes)",
+            s.read.limits.max_file_bytes
+        ));
+    }
+    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
+    verify::verify_with(&bytes, &limits(s), &verify::guard_of(s))
+        .map_err(|e| format!("{path}: {e}"))
+}
+
+fn entry_line(e: &journal::Entry, lang: Lang) -> String {
+    let verdict = if e.passed {
+        journal::Word::Passed
+    } else {
+        journal::Word::Failed
+    };
+    let mut out = format!(
+        "{}  {}  {}  {}",
+        e.time,
+        &e.sha256[..12],
+        e.program,
+        verdict.text(lang)
+    );
+    for extra in [&e.material, &e.who, &e.note] {
+        if !extra.is_empty() {
+            out.push_str("  | ");
+            out.push_str(extra);
+        }
+    }
+    out
+}
+
+/// `journal add|list|check`: the record of what a person says was burnt.
+pub fn journal_job(mut args: Vec<String>) -> Result<(), String> {
+    let usage = "journal needs add LOG PROGRAM.nc, list LOG or check LOG PROGRAM.nc";
+    if args.is_empty() {
+        return Err(usage.into());
+    }
+    let what = args.remove(0);
+    let lang = language(&mut args)?;
+    match what.as_str() {
+        "list" => {
+            finish(&args, 1)?;
+            let log = args.first().ok_or(usage)?;
+            fs::metadata(log).map_err(|e| format!("{log}: {e}"))?;
+            let entries = journal::parse(&journal_text(log)?).map_err(|e| format!("{log}: {e}"))?;
+            if entries.is_empty() {
+                println!("{}", journal::Word::Empty.text(lang));
+                return Ok(());
+            }
+            for e in &entries {
+                println!("{}", entry_line(e, lang));
+            }
+            println!("{}", journal::Word::Reminder.text(lang));
+            Ok(())
+        }
+        "check" => {
+            finish(&args, 2)?;
+            let [log, program] = args.as_slice() else {
+                return Err(usage.into());
+            };
+            fs::metadata(log).map_err(|e| format!("{log}: {e}"))?;
+            let entries = journal::parse(&journal_text(log)?).map_err(|e| format!("{log}: {e}"))?;
+            let meta = fs::metadata(program).map_err(|e| format!("{program}: {e}"))?;
+            if meta.len() > Settings::default().read.limits.max_file_bytes as u64 {
+                return Err(format!("{program}: the file is too large"));
+            }
+            let bytes = pathlist::read_file(program).map_err(|e| format!("{program}: {e}"))?;
+            let hash = sha256_hex(&bytes);
+            let found: Vec<_> = entries.iter().filter(|e| e.sha256 == hash).collect();
+            if found.is_empty() {
+                return Err(format!("{program}: {}", journal::Word::Missing.text(lang)));
+            }
+            println!("{}:", journal::Word::Found.text(lang));
+            for e in found {
+                println!("{}", entry_line(e, lang));
+            }
+            println!("{}", journal::Word::Reminder.text(lang));
+            Ok(())
+        }
+        "add" => {
+            let material = flag(&mut args, "--material")?.unwrap_or_default();
+            let who = flag(&mut args, "--who")?.unwrap_or_default();
+            let note = flag(&mut args, "--note")?.unwrap_or_default();
+            let (s, config) = machine(&mut args)?;
+            finish(&args, 2)?;
+            let [log, program] = args.as_slice() else {
+                return Err(usage.into());
+            };
+            let over = |other: &str| same_file(Path::new(other), Path::new(log));
+            if over(program) || config.as_deref().is_some_and(over) {
+                return Err(format!(
+                    "{log}: the journal would be written over a file it is made from"
+                ));
+            }
+            let verdict = journal_check(program, &s)?;
+            let name = Path::new(program)
+                .file_name()
+                .map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
+            let seconds = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| "the clock of the computer is before 1970".to_string())?
+                .as_secs();
+            let entry = journal::Entry {
+                time: journal::utc(seconds),
+                sha256: verdict.sha256.clone(),
+                passed: verdict.passes(),
+                program: journal::field("the name of the program", &name)?,
+                material: journal::field("--material", &material)?,
+                who: journal::field("--who", &who)?,
+                note: journal::field("--note", &note)?,
+            };
+            let text =
+                journal::append(&journal_text(log)?, &entry).map_err(|e| format!("{log}: {e}"))?;
+            write_atomic(Path::new(log), &text)?;
+            println!(
+                "{}: {}",
+                journal::Word::Noted.text(lang),
+                entry_line(&entry, lang)
+            );
+            Ok(())
+        }
+        _ => Err(usage.into()),
+    }
+}
+
 pub fn record_job(mut args: Vec<String>) -> Result<(), String> {
     let (s, config) = machine(&mut args)?;
     let name = flag(&mut args, "--material")?.ok_or("record needs --material NAME")?;
