@@ -2,9 +2,14 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A plain text file that a person grows one line at a time, to find again what was burnt and with what: the time (UTC), the SHA-256 of the program, whether the program passed the check
 //! when it was noted, its file name, the material, who noted it and a note. It is a record of what a person said, never a proof that anything was burnt, and nothing is written in it
-//! unless a command asks for it. A file that is not a journal, or has a damaged line, is refused and never written over.
+//! unless a command asks for it or `[journal] auto` (off by default) is on. A file that is not a journal, or has a damaged line, is refused and never written over.
 
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::gcode_out::sha256_hex;
 use crate::lang::Lang;
+use crate::vconfig::JournalSettings;
 
 /// The first line of every journal.
 pub const HEADER: &str = "# phoenix-laser journal v1";
@@ -145,6 +150,57 @@ pub fn append(before: &str, entry: &Entry) -> Result<String, String> {
     Ok(out)
 }
 
+/// Notes a program that was just written or sent, when `[journal] auto` is on (nothing at all when it is off). The caller only
+/// gets here with a program that passed the check before it left, so the line says `pass`; `what` is the note.
+pub fn auto_note(
+    settings: &JournalSettings,
+    program: &str,
+    bytes: &[u8],
+    what: &str,
+) -> Result<(), String> {
+    if !settings.auto {
+        return Ok(());
+    }
+    let log = Path::new(&settings.file);
+    let said = |e: String| format!("{}: {e}", settings.file);
+    let before = match std::fs::metadata(log) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(said(e.to_string())),
+        Ok(meta) if !meta.is_file() => return Err(said("it is not a file".to_string())),
+        Ok(meta) if meta.len() > MAX_BYTES as u64 => {
+            return Err(said(format!(
+                "the journal is larger than {MAX_BYTES} bytes"
+            )))
+        }
+        // a file that is not UTF-8 text is not a journal: it is left as it is
+        Ok(_) => std::fs::read_to_string(log).map_err(|e| said(e.to_string()))?,
+    };
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "the clock of the computer is before 1970".to_string())?
+        .as_secs();
+    let name = Path::new(program)
+        .file_name()
+        .map_or_else(|| program.to_string(), |n| n.to_string_lossy().into_owned());
+    // a name the journal cannot hold is cut or cleaned, so the line is still noted
+    let name: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_FIELD_CHARS)
+        .collect();
+    let entry = Entry {
+        time: utc(seconds),
+        sha256: sha256_hex(bytes),
+        passed: true,
+        program: name,
+        material: String::new(),
+        who: String::new(),
+        note: field("the note", what)?,
+    };
+    let text = append(&before, &entry).map_err(said)?;
+    crate::window::write_atomic(log, &text)
+}
+
 /// The words of the answers of the command, in the order of [`Lang::ALL`].
 const WORDS: [[&str; 8]; 7] = [
     [
@@ -241,6 +297,43 @@ impl Word {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_automatic_note_is_off_by_default_and_never_writes_over_another_file() {
+        let dir = std::env::temp_dir().join(format!("laser_autojournal_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("jobs.journal");
+        let off = JournalSettings {
+            auto: false,
+            file: log.to_string_lossy().into_owned(),
+        };
+        auto_note(&off, "a.nc", b"G0 X0\n", "auto: written").unwrap();
+        assert!(!log.exists(), "off: nothing is made");
+        let on = JournalSettings { auto: true, ..off };
+        auto_note(&on, "some/folder/a.nc", b"G0 X0\n", "auto: written").unwrap();
+        auto_note(&on, "a.nc", b"G0 X1\n", "auto: sent").unwrap();
+        let lines = parse(&std::fs::read_to_string(&log).unwrap()).unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!((lines[0].program.as_str(), lines[0].passed), ("a.nc", true));
+        assert_eq!(lines[1].note, "auto: sent");
+        for other in [&b"G0 X0\n"[..], &[0xff, 0xfe, 0x00]] {
+            std::fs::write(&log, other).unwrap();
+            assert!(auto_note(&on, "a.nc", b"G0", "auto: written").is_err());
+            assert_eq!(std::fs::read(&log).unwrap(), other, "left as it was");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_journal_section_starts_off_and_needs_a_file_to_be_on() {
+        let d = crate::vconfig::Settings::default().journal;
+        assert_eq!(d, JournalSettings::default());
+        assert!(!d.auto);
+        let s = crate::vconfig::parse("[journal]\nauto = on\nfile = jobs.journal\n").unwrap();
+        assert!(s.journal.auto && s.journal.file == "jobs.journal");
+        assert!(crate::vconfig::parse("[journal]\nauto = on\n").is_err());
+        assert!(crate::vconfig::parse("[journal]\nauto = on\nfile = none\n").is_err());
+    }
 
     #[test]
     fn the_time_is_written_as_a_civil_date() {

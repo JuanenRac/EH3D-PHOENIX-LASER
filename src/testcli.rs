@@ -90,7 +90,11 @@ fn write_checked(
             v.problems.join("; ")
         ));
     }
-    write_atomic(Path::new(out), &text)
+    write_atomic(Path::new(out), &text)?;
+    if let Err(e) = journal::auto_note(&s.journal, out, text.as_bytes(), "auto: written") {
+        eprintln!("note: the journal was not noted: {e}");
+    }
+    Ok(())
 }
 
 /// The power of a test, held by the limit of power of the machine.

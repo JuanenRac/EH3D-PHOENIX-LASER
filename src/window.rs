@@ -2863,7 +2863,8 @@ impl Window {
         match self.server_program() {
             Ok((name, text)) => {
                 self.server_job = Some(ServerJob(start(&name, &text)));
-                self.status = Status::ServerSent(name);
+                self.status = Status::ServerSent(name.clone());
+                self.note_in_journal(&name, &text, "auto: send asked");
                 true
             }
             Err(s) => {
@@ -4038,6 +4039,7 @@ impl Window {
         match write_atomic(path, &text) {
             Ok(()) => {
                 self.status = Status::Written(name_of(path));
+                self.note_in_journal(&path.to_string_lossy(), &text, "auto: written");
                 self.pilot_confirmed = false;
                 true
             }
@@ -4045,6 +4047,14 @@ impl Window {
                 self.status = Status::Failed(e);
                 false
             }
+        }
+    }
+
+    /// The journal of `[journal] auto`: what could not be noted is shown, and the program stays written or sent.
+    fn note_in_journal(&mut self, program: &str, text: &str, what: &str) {
+        let journal = &self.settings.journal;
+        if let Err(e) = crate::journal::auto_note(journal, program, text.as_bytes(), what) {
+            self.status = Status::Failed(format!("the journal was not noted: {e}"));
         }
     }
 

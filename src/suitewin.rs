@@ -126,6 +126,7 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
     s.frame.pilot_percent = s.frame.pilot_percent.min(s.frame.max_pilot_percent);
     s.server = mine.server.clone();
     s.send = mine.send;
+    s.journal = mine.journal.clone();
     s.panel = mine.panel.clone();
     s.interlocks = mine.interlocks;
     s.paths = mine.paths.clone();
