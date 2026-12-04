@@ -17,7 +17,7 @@
 
 ---
 
-**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-laser`) con 1262 test che girano su un computer: trasforma un'immagine in punti con la retinatura (dithering) e scrive il G-code di un laser che brucia riga per riga con potenza dinamica e extracorsa, legge disegni SVG, DXF e LBRN2 e scrive il G-code che taglia i loro contorni (prima quelli interni, con la larghezza del fascio, ponti e più passate) e incide le loro forme con righe, con le impostazioni di ogni livello in un file, brucia testo, codici QR e codici a barre, controlla un programma rispetto ai limiti della macchina e scrive una griglia di prova potenza contro avanzamento. Ha una finestra (compilata con `--features gui`), il telaio di pannelli della suite con tredici pannelli e quattro spazi di lavoro, che apre un'immagine o un disegno, mostra il percorso del laser, permette di cambiare le impostazioni ed esporta il G-code; la finestra non è stata vista su uno schermo da una persona. Il lettore dei progetti LBRN2 è stato misurato su dodici progetti reali di un produttore di laser (i dodici si leggono e l'unica immagine che contengono viene decodificata e incisa a punti; il verso del loro asse y non è mai stato confermato con un pezzo reale). Può anche inviare un programma al plugin laser del server EH3D e seguire, sospendere o fermare il lavoro (`phoenix-laser server`), provato solo contro un sostituto del server. **Nulla di qui ha girato su un laser reale**: nulla di ciò che ne deriva, né altro, è stato tagliato o bruciato su una macchina.
+**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-laser`) con 1273 test che girano su un computer: trasforma un'immagine in punti con la retinatura (dithering) e scrive il G-code di un laser che brucia riga per riga con potenza dinamica e extracorsa, legge disegni SVG, DXF e LBRN2 e scrive il G-code che taglia i loro contorni (prima quelli interni, con la larghezza del fascio, ponti e più passate) e incide le loro forme con righe, con le impostazioni di ogni livello in un file, brucia testo, codici QR e codici a barre, controlla un programma rispetto ai limiti della macchina e scrive una griglia di prova potenza contro avanzamento. Ha una finestra (compilata con `--features gui`), il telaio di pannelli della suite con tredici pannelli e quattro spazi di lavoro, che apre un'immagine o un disegno, mostra il percorso del laser, permette di cambiare le impostazioni ed esporta il G-code; la finestra non è stata vista su uno schermo da una persona. Il lettore dei progetti LBRN2 è stato misurato su dodici progetti reali di un produttore di laser (i dodici si leggono e l'unica immagine che contengono viene decodificata e incisa a punti; il verso del loro asse y non è mai stato confermato con un pezzo reale). Può anche inviare un programma al plugin laser del server EH3D e seguire, sospendere o fermare il lavoro (`phoenix-laser server`), provato solo contro un sostituto del server. **Nulla di qui ha girato su un laser reale**: nulla di ciò che ne deriva, né altro, è stato tagliato o bruciato su una macchina.
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | Versione | `0.2.1` |
 | Maturità | Funzionale |
-| Test | 1262 |
+| Test | 1273 |
 | Stack tecnologico | Rust |
 | Su hardware reale | Non provato: nulla di questo ha girato su una macchina |
 
@@ -46,7 +46,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 |---|---|---|
 | Nucleo | 🟡 | trasforma un'immagine in punti con la retinatura e scrive il G-code di un laser che brucia riga per riga con potenza dinamica ed extracorsa, legge disegni SVG e DXF e li taglia o li incide per livello (contorni ordinati, larghezza del fascio, ponticelli, passate, tratteggio), e una griglia di prova potenza contro avanzamento; provato su un computer con input normali e danneggiati, non con una raccolta di file reali. |
 | Riga di comando | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) esegue le stesse funzioni della libreria e stampa il risultato; ogni errore torna come messaggio e codice di uscita diverso da zero. |
-| Test | 🟡 | 1262 test passano (`cargo test`), con casi normali, casi limite e input danneggiati. |
+| Test | 🟡 | 1273 test passano (`cargo test`), con casi normali, casi limite e input danneggiati. |
 | Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo; nessuna revisione indipendente. |
 | Finestra | 🟠 | Scritta (egui, `--features gui`) come telaio di pannelli della suite: aprire o trascinare un'immagine o un disegno SVG, DXF o LBRN2, vedere il percorso del laser (il taglio in un colore, lo spostamento attenuato), modificare la tabella dei livelli, le modalità testo, codice QR, codice a barre, segni, cornice e fuoco, una griglia di calibrazione, zoom e spostamento, stimare il tempo, controllare, rapporto, inviare al server, esportare; la sua logica è testata, ma non è stata vista su uno schermo da una persona. |
 | Hardware reale | 🔴 | Non provato: nulla di questo è stato eseguito su una macchina. |
@@ -109,6 +109,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * **Un controllo che legge come il controllore** (`src/preview.rs`, `src/verify.rs`): gli spazi dentro un numero non contano; `M3` acceso mentre la testa aspetta, è in pausa o il programma finisce, un comando `$` dentro il programma, una parte illeggibile, `G93`, i codici M che altri controllori usano per un laser, i caratteri che GRBL esegue subito e un programma troppo lungo per essere letto tutto fanno fallire `verify`, e nessun'altra nota può spingere un pericolo fuori dal rapporto. Rifiuta anche ciò che il controllore rifiuterebbe (i commenti tra parentesi non si annidano, parole sconosciute, parole che non possono stare sulla stessa riga, una riga troppo lunga, un checksum), un movimento dopo `M2` e la scrittura di ciò che il controllore conserva (`G10`, `G28.1`, `G30.1`); i comandi e la finestra non scrivono alcun programma che non superi il controllo (`src/gate.rs`), e non si scrive mai una potenza maggiore di quella richiesta.
 * **Impostazioni del controllore e allarmi** (`src/grblset.rs`, `src/grblcodes.rs`): `phoenix-laser controller` confronta la risposta salvata a `$$` con la macchina (modalità laser, piena potenza `$30`, potenza minima, pollici, corsa), `verify --controller` la aggiunge al verdetto e `phoenix-laser explain` dice cosa significa un allarme o un errore, nelle otto lingue; nulla viene inviato a una macchina e nessun elenco o allarme di un controllore vero è stato provato.
 * **Prima messa in funzione di un laser** (`src/testcli.rs`): `phoenix-laser checklist` elenca, in otto lingue, i passi che una persona compie prima della prima bruciatura (estintore, occhiali, arresto di emergenza, interblocchi, impostazioni del controllore, il controllo, l'inquadratura e una prima bruciatura alla potenza più bassa); stampa soltanto e non controlla nulla.
+* **Copie a griglia, registro dei lavori e modifiche del controllore** (`src/repeat.rs`, `src/journal.rs`, `src/grblset.rs`): `phoenix-laser repeat` copia un disegno in una griglia con uno spazio libero e lo scrive come SVG o DXF, da tagliare come qualsiasi altro disegno; `phoenix-laser journal` annota, solo su richiesta, lo SHA-256 di un programma, se supera il controllo, il materiale e chi l'ha annotato, e ritrova quel programma esatto; `controller --compare` elenca cosa è cambiato tra due risposte salvate a `$$`, prima le impostazioni del fascio. Una riga del registro non prova che qualcosa sia stato inciso, e nulla è stato provato su una macchina.
 * **Potenza dinamica o costante** (`src/lasermode.rs`): `laser_mode = m4|m3` in `[machine]`, in un profilo o nella finestra. `M4` è il valore predefinito; con `M3` i programmi ricevono rincorse e uscite a laser spento, il controllo segnala dove la potenza costante brucia di più, e il controllore deve essere in modalità laser (`$32=1`) in entrambi i casi. Non provato su una macchina.
 * **Prove di spaziatura delle linee e di larghezza del raggio** (`src/calibrate.rs`): `phoenix-laser interval` riempie una fila di quadrati con spaziature diverse e `phoenix-laser kerf` taglia un rettangolo a strisce il cui gioco dà la larghezza del raggio; vengono scritti solo se superano il controllo, e nulla è stato bruciato.
 * **Alla macchina e dopo una prova** (`src/winshop.rs`, `src/libedit.rs`): la finestra legge una risposta salvata a `$$` e allora non scrive né invia nulla che essa contraddice, spiega gli allarmi e tiene le passate extra dei livelli; `report --controller` dice cosa ha risposto il controllore o che non è stato letto; `record` e `merge` fanno crescere una libreria di materiali senza sovrascrivere nulla senza chiedere; un taglio può essere perforato (`perf_cut`, `perf_gap`) e le linee doppie tagliate una volta (`merge_doubled`). L'interruttore `s_max_mismatch_warns` (spento) rende un `$30` diverso un avviso: una potenza scalata male può bruciare di più. Nulla è stato provato su una macchina.
@@ -205,6 +206,7 @@ phoenix-laser objects DRAWING [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
 phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
 phoenix-laser materials FILE
 phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -214,7 +216,8 @@ phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--mar
               [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
 phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [--material NAME --materials FILE] [--controller SETTINGS.txt]
-phoenix-laser controller SETTINGS.txt [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
+phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
+phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
 phoenix-laser checklist [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
@@ -258,7 +261,7 @@ Per fare un'immagine della finestra senza aprirla a mano, eseguila con `--shot F
 
 ## 🧪 Test
 
-La suite ha 1262 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli input danneggiati: file vuoti, spazzatura e file tagliati non causano mai un panico. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
+La suite ha 1273 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli input danneggiati: file vuoti, spazzatura e file tagliati non causano mai un panico. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilazione e rilascio
 
@@ -287,6 +290,8 @@ EH3D-PHOENIX-LASER/
 │   ├── grblset.rs                               le impostazioni salvate di un controllore contro la macchina
 │   ├── grblcodes.rs                             il significato di allarmi ed errori di GRBL, in otto lingue
 │   ├── testcli.rs                               interval, kerf, controller, explain, record, merge
+│   ├── repeat.rs                                un disegno copiato in griglia
+│   ├── journal.rs                               il registro dei lavori
 │   ├── dither.rs                                dai grigi ai punti: soglia, Bayer e sei modi di diffondere l'errore
 │   ├── materials.rs                             la libreria dei materiali: potenza, velocità, passate, toni
 │   ├── commonmat.rs                             punti di partenza della base comune dei materiali, così come sono

@@ -74,6 +74,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser objects DRAWING [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -97,7 +98,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
                 [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--config FILE] [--profile NAME]
   phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
-  phoenix-laser controller SETTINGS.txt [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
+  phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
+  phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
   phoenix-laser explain ALARM:n|error:n [--lang CODE]
   phoenix-laser checklist [--lang CODE]
   phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
@@ -121,6 +123,8 @@ objects lists the objects of a drawing: the identity each one has (the `id` of a
 matrix writes the power-against-speed matrix as a project: a square for every pair of --powers (percent) and --feeds (mm/min), each on its own layer named after its pair (P40 F1200), filled with lines or only outlined with --outline, --square-mm (8) wide and --gap-mm (3) apart; --powers and --feeds take lists (20,40,60) and ranges FIRST:LAST:STEP (20:60:20), as calibrate does. ytest writes the project that shows which way the y axis of a project points: a square, a rectangle and an arrow whose point is at the larger y of the file; open it in the program that made your projects and set lbrn2_flip_y of [read] to match what you see. presets reads a book of presets (the file that Book::to_text writes: [preset NAME] and [bind LAYER] sections) and lists it in a language, naming the line of any mistake.
 convert reads a drawing (an SVG, a DXF or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
 outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
+repeat copies a drawing (an SVG, a DXF or an LBRN2 project) in a grid of --grid COLUMNSxROWS (from 1 to 100 a side, 2 to 400 copies) with a free --gap MM, or MMx,MMy, between the boxes of the copies (2 when not given), the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other drawing; the layers and colours are kept, nothing is arranged or turned, a grid larger than the bed of --config is said, and with a gap of 0 the edges that touch are burnt twice. It never writes over the drawing it reads.
+journal keeps a plain text file of what a person says was burnt: add notes one line with the time (UTC), the SHA-256 of the program, whether it passes the check of the machine of --config now, its file name and the --material, --who and --note given (nothing is taken from the computer but the time); list shows the lines, and check says whether this exact program is there, with exit code 1 when it is not. A line is not a proof that anything was burnt; a file that is not a journal or has a damaged line is refused and never written over.
 split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
@@ -135,7 +139,7 @@ preview reads a G-code program (this program's or another's) and says what it wo
 verify reads a G-code program as text (it never runs it) and says its SHA-256, what it does and whether it passes: under the limit of power and of speed, inside the bed (--overscan-mm lets the head go that far past the bed with the laser off, as the overscan of another program does; burning outside the bed always fails, and [verify] overscan_mm of --config sets the same), with the laser off during every rapid move and a feed on every burning move; --expect-sha256 HASH ties the check to a program that was authorised: when the SHA-256 of the file is not that one (64 hex digits) the program fails, so a program that was changed after it was looked at is not run by mistake; --json gives the report for another program to keep, and the exit code is 1 when it fails.
 verify also fails a program that holds a command of the controller ($), a part that is not a letter with a number, G93 or G95, an M code that other controllers use to switch a laser, a character GRBL obeys at once, a number of S or F below zero, a program too long to be read whole, or M3 left on while the head waits, pauses, moves only its height or ends; spaces inside a line count for nothing and a comment in brackets ends at the first ), as for GRBL. It fails a line GRBL would refuse (a word it does not know beside other words, two words that cannot share a line, a checksum, more than 79 characters), a move or M3/M4 after M2 or M30, and G10, G28.1 and G30.1. The commands that write a program run this check first (without the interlocks) and write nothing when it fails. --controller SETTINGS.txt compares the saved answer of the controller to $$ with the limits and the program: laser mode off or unknown and a full power $30 that is not s_max fail it. s_max_mismatch_warns = on in [verify] (off by default) turns a $30 that is not s_max into a warning: a wrongly scaled power can burn more than asked, so leave it off unless you know why they differ.
 record writes what a test showed into a material of a library (adding the material when it is not there): the power, the speed and the passes of the square chosen on a grid, and the width of the beam, given with --kerf or worked out from the gap of the strips of kerf with --gap and --strips. What is written is marked verified = off; a value the material already has is not written over without --replace; a power or a speed over a limit is refused. merge brings the materials of OTHER into LIBRARY, marked verified = off; when both have a material with other values nothing is written until --keep-mine or --take-theirs says which stays, and a max_power or max_speed is never raised. report --controller adds the comparison of the saved answer to $$ to the report, which otherwise says that it was not read.
-controller reads the saved answer of a GRBL controller to $$ (a text file: nothing is sent to a machine) and says in a language what does not agree with the machine of --config: the laser mode ($32), the S of full power ($30), the least S ($31), inches ($13) and the travel ($130, $131); a serious finding gives exit code 1. explain says what ALARM:n or error:n means. interval writes a row of squares filled at different spacings of the lines, and kerf a rectangle cut into strips: push the strips to one side, measure the gap and give it to kerf --gap to have the width of the beam. Both test programs are checked like any program and are not written when they fail.
+controller reads the saved answer of a GRBL controller to $$ (a text file: nothing is sent to a machine) and says in a language what does not agree with the machine of --config: the laser mode ($32), the S of full power ($30), the least S ($31), inches ($13) and the travel ($130, $131); a serious finding gives exit code 1. With --compare OLDER.txt it first lists what changed since an older saved answer, the settings of the beam first (!!), then the ones of motion (!); a change alone does not fail. explain says what ALARM:n or error:n means. interval writes a row of squares filled at different spacings of the lines, and kerf a rectangle cut into strips: push the strips to one side, measure the gap and give it to kerf --gap to have the width of the beam. Both test programs are checked like any program and are not written when they fail.
 report is the check of verify written to be read before a job in one of eight languages (--lang en, es, de, fr, it, ja, zh or pt, the one of the system when it is not given): the SHA-256 of the file, the moves, the length burnt and the time, the box of the work, the highest power and speed against the limits, the energy when [machine] laser_watts is set, whether the material of --material was verified, how many forbidden zones were checked, what the interlocks say, the reasons of a failure (these in English, as verify gives them) and a verdict; it reads the file as text, runs nothing, and the exit code is 1 when the program fails.
 project works with a project of the suite (.eh3d, one file with a branch for each program) and writes only the branch laser: save puts the drawing, the settings, the library of materials and the programs there (what is not given stays), import takes a drawing of another program (LBRN2, LBRN, SVG or DXF) and keeps its original with a report of what was read, not read and lost on export, take copies a file of another branch (an outline or a mesh of cad) with a reference to the state it was taken from, so that list and open say OUT OF DATE when that branch changes, open reads the branch and with --into writes its files, extract writes the files of any branch. Every other branch keeps its bytes; a file that is there is never written over by open or extract.
 settings lists every setting of the program (the keys of the settings file and of a library of materials) with its section, the kind of value it takes, its default and whether it is a safety setting (a limit, a zone, an interlock, the token of the server), as lines of text or, with --json, as JSON for another program to read: it is the contract of the settings of this program, and a test keeps it equal to the keys the reader takes.
@@ -1026,6 +1030,69 @@ fn outline_job(mut args: Vec<String>) -> Result<(), String> {
     }
     if open > 0 {
         say_note(&format!("{open} open shape(s) are not part of the outline"));
+    }
+    for note in &drawing.warnings {
+        say_note(note);
+    }
+    Ok(())
+}
+
+/// `repeat`: copies of a drawing in a grid, written as a plain SVG or DXF.
+fn repeat_job(mut args: Vec<String>) -> Result<(), String> {
+    let (settings, _) = drawing_settings(&mut args, LayerMode::Cut)?;
+    let size = flag(&mut args, "--grid")?.ok_or("repeat needs --grid COLUMNSxROWS")?;
+    let (columns, rows) = size
+        .split_once(['x', 'X'])
+        .ok_or("--grid needs COLUMNSxROWS, as 3x2")?;
+    let (columns, rows) = (whole(columns, "--grid")?, whole(rows, "--grid")?);
+    let gap = match flag(&mut args, "--gap")? {
+        Some(v) => match v.split_once(',') {
+            Some((x, y)) => (num(x, "--gap")?, num(y, "--gap")?),
+            None => {
+                let g = num(&v, "--gap")?;
+                (g, g)
+            }
+        },
+        None => (2.0, 2.0),
+    };
+    finish(&args, 2)?;
+    let [input, output] = args.as_slice() else {
+        return Err("repeat needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
+    };
+    let ext = Path::new(output)
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let format = export::Format::from_extension(&ext)
+        .ok_or_else(|| format!("{output}: the file to write must end in .svg or .dxf"))?;
+    if same_file(Path::new(input), Path::new(output)) {
+        return Err(format!(
+            "{output} is the drawing that is read: it is never written over"
+        ));
+    }
+    let (_, drawing) = read_drawing(input, &settings)?;
+    let made = eh3d_phoenix_laser::repeat::grid(&drawing, columns as usize, rows as usize, gap)
+        .map_err(|e| format!("{input}: {e}"))?;
+    let text = export::write(&made.drawing, format).map_err(|e| format!("{input}: {e}"))?;
+    write_atomic(Path::new(output), &text)?;
+    println!(
+        "{} copies ({columns} x {rows}) of {:.2} x {:.2} mm, {:.2} x {:.2} mm in all, written to {output} as {}",
+        made.copies,
+        made.one_mm.0,
+        made.one_mm.1,
+        made.all_mm.0,
+        made.all_mm.1,
+        format.name()
+    );
+    if settings
+        .machine
+        .bed_mm
+        .is_some_and(|(w, h)| made.all_mm.0 > w || made.all_mm.1 > h)
+    {
+        say_note("the grid is larger than the bed of the settings");
+    }
+    if gap.0 == 0.0 || gap.1 == 0.0 {
+        say_note("with no gap the edges of copies that touch are burnt twice");
     }
     for note in &drawing.warnings {
         say_note(note);
@@ -2712,6 +2779,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "objects" => objects_job(args),
         "convert" => convert_job(args),
         "outline" => outline_job(args),
+        "repeat" => repeat_job(args),
+        "journal" => testcli::journal_job(args),
         "split" => split_job(args),
         "settings" => {
             let json = switch(&mut args, "--json");

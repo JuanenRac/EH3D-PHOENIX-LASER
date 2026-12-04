@@ -95,6 +95,137 @@ pub fn parse(text: &str) -> Result<Dump, String> {
     Ok(dump)
 }
 
+/// Why a setting that changed matters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weight {
+    /// It decides the beam: the laser mode and the values of full and least power.
+    Beam,
+    /// It decides where the head goes and how: limits, homing, steps, speeds, acceleration, travel and units.
+    Motion,
+    /// Anything else.
+    Other,
+}
+
+/// The weight of a setting by its number.
+pub fn weight(number: u32) -> Weight {
+    match number {
+        30..=32 => Weight::Beam,
+        3 | 13 | 20..=27 | 100..=102 | 110..=112 | 120..=122 | 130..=132 => Weight::Motion,
+        _ => Weight::Other,
+    }
+}
+
+/// A setting that two listings do not give alike; `None` is a setting the listing does not give.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Change {
+    pub number: u32,
+    pub before: Option<f64>,
+    pub after: Option<f64>,
+}
+
+/// What differs between an older listing and a newer one: the settings of the beam first, then the ones of motion, then the rest, each group by number.
+pub fn changes(before: &Dump, after: &Dump) -> Vec<Change> {
+    let mut numbers: Vec<u32> = before
+        .values
+        .keys()
+        .chain(after.values.keys())
+        .copied()
+        .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let mut out: Vec<Change> = numbers
+        .into_iter()
+        .map(|n| Change {
+            number: n,
+            before: before.get(n),
+            after: after.get(n),
+        })
+        .filter(|c| c.before != c.after)
+        .collect();
+    out.sort_by_key(|c| (weight(c.number) as u8, c.number));
+    out
+}
+
+/// The sentences of a comparison, in the order of [`Lang::ALL`]: nothing changed, the heading, not listed, the beam, the motion.
+const CHANGE_WORDS: [[&str; 8]; 5] = [
+    [
+        "no setting changed between the two listings",
+        "ningún ajuste cambió entre los dos listados",
+        "zwischen den beiden Listen hat sich keine Einstellung geändert",
+        "aucun réglage n'a changé entre les deux listes",
+        "nessuna impostazione è cambiata tra i due elenchi",
+        "二つの一覧の間で変わった設定はありません",
+        "两份列表之间没有设置发生变化",
+        "nenhuma definição mudou entre as duas listagens",
+    ],
+    [
+        "changed since the older listing",
+        "cambios respecto al listado anterior",
+        "Änderungen gegenüber der älteren Liste",
+        "changements par rapport à l'ancienne liste",
+        "modifiche rispetto all'elenco precedente",
+        "以前の一覧からの変更",
+        "与旧列表相比的变化",
+        "alterações em relação à listagem anterior",
+    ],
+    [
+        "not listed",
+        "no listado",
+        "nicht aufgeführt",
+        "non listé",
+        "non elencato",
+        "記載なし",
+        "未列出",
+        "não listado",
+    ],
+    [
+        "decides the beam",
+        "decide el haz",
+        "bestimmt den Strahl",
+        "décide du faisceau",
+        "decide il fascio",
+        "ビームに関わります",
+        "影响光束",
+        "decide o feixe",
+    ],
+    [
+        "decides the motion",
+        "decide el movimiento",
+        "bestimmt die Bewegung",
+        "décide du mouvement",
+        "decide il movimento",
+        "動きに関わります",
+        "影响运动",
+        "decide o movimento",
+    ],
+];
+
+/// The comparison as lines to read: a heading and one line for each change (`!!` for the beam, `!` for motion), or one line saying that nothing changed.
+pub fn changes_text(list: &[Change], lang: Lang) -> Vec<String> {
+    let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
+    let word = |row: usize| CHANGE_WORDS[row][at];
+    if list.is_empty() {
+        return vec![word(0).to_string()];
+    }
+    let mut out = vec![format!("{}:", word(1))];
+    for c in list {
+        let value = |v: Option<f64>| v.map_or_else(|| word(2).to_string(), |v| v.to_string());
+        let (mark, why) = match weight(c.number) {
+            Weight::Beam => ("!!", Some(word(3))),
+            Weight::Motion => ("! ", Some(word(4))),
+            Weight::Other => ("--", None),
+        };
+        let why = why.map_or_else(String::new, |w| format!(" ({w})"));
+        out.push(format!(
+            "{mark} ${}: {} -> {}{why}",
+            c.number,
+            value(c.before),
+            value(c.after)
+        ));
+    }
+    out
+}
+
 /// What a program assumes of the controller.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Expect {

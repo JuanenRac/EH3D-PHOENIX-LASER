@@ -26,6 +26,7 @@ pub mod guard;
 #[cfg(feature = "gui")]
 pub mod gui;
 pub mod job;
+pub mod journal;
 pub mod lang;
 pub mod lasermode;
 pub mod lbrn2;
@@ -45,6 +46,7 @@ pub mod preview;
 pub mod qr;
 pub mod raster;
 pub mod register;
+pub mod repeat;
 pub mod report;
 pub mod safety;
 pub mod server;
