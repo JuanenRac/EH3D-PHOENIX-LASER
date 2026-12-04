@@ -886,6 +886,27 @@ impl SendSettings {
     }
 }
 
+/// The journal that is noted on its own when a program is written or sent (`[journal]`). Off unless the file says otherwise.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct JournalSettings {
+    /// A line is added to `file` after a program is written or sent.
+    pub auto: bool,
+    /// The journal (empty: none).
+    pub file: String,
+}
+
+impl JournalSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.auto && self.file.is_empty() {
+            return Err("[journal] auto is on and file names no journal".to_string());
+        }
+        if self.file.chars().any(char::is_control) {
+            return Err("[journal] file must not hold a control character".to_string());
+        }
+        Ok(())
+    }
+}
+
 /// Where the rows of a text of several lines start (`phoenix-laser text --align`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextAlign {
@@ -1189,6 +1210,8 @@ pub struct Settings {
     pub server: ServerSettings,
     /// What is held back before something is sent to the server (`[send]`).
     pub send: SendSettings,
+    /// The journal noted on its own after a program is written or sent (`[journal]`).
+    pub journal: JournalSettings,
     /// The rectangles of the bed a program must keep out of (`[zone NAME]`).
     pub zones: Vec<Zone>,
     /// The emergency stop, the enclosure and the air assist as the file says them (`[interlocks]`).
@@ -1242,6 +1265,7 @@ impl Default for Settings {
             marks: MarksSettings::default(),
             server: ServerSettings::default(),
             send: SendSettings::default(),
+            journal: JournalSettings::default(),
             zones: Vec::new(),
             interlocks: Interlocks::default(),
             sublayers: Vec::new(),
@@ -1355,6 +1379,7 @@ impl Settings {
         self.marks.validate()?;
         self.server.validate()?;
         self.send.validate()?;
+        self.journal.validate()?;
         self.job.validate()?;
         self.live.validate()?;
         if self.zones.len() > MAX_ZONES {
@@ -1550,6 +1575,11 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("tone", "invert") => s.tone.invert = switch(value)?,
         ("tone", "auto_level") => s.tone.auto_level = switch(value)?,
         ("send", "max_power_percent") => s.send.max_power_percent = number(value)?,
+        ("journal", "auto") => s.journal.auto = switch(value)?,
+        ("journal", "file") => {
+            let v = value.trim();
+            s.journal.file = if v == "none" { String::new() } else { v.to_string() };
+        }
         ("interlocks", "estop") => {
             s.interlocks.estop = Interlocks::estop_from_word(value)
                 .ok_or_else(|| format!("'{}' is not released or pressed", value.trim()))?
@@ -1821,7 +1851,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -1838,7 +1868,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }

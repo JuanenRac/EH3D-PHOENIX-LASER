@@ -17,7 +17,7 @@ key = value
 key = value
 ```
 
-Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[interlocks]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
+Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[interlocks]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
 does not name, and also what every `[layer NAME]` starts from (wherever in the file `[defaults]` is written). The switches are `on` and `off`.
 
 The window keeps the arrangement of its panels in the same file, as lines that start with `dock.` (for example `dock.version=1`). The reader of the settings leaves those lines alone wherever they are, the window writes them back without touching any other line, and a line that is not a setting and does not start with `dock.` is still an error.
@@ -294,6 +294,15 @@ The laser plugin of the EH3D server is a simulator that refuses more than 40 % o
 | Key | Default | Meaning |
 |---|---|---|
 | `max_power_percent` | 40 | the most power (a percent of full power) that is sent, from 0.1 to 100 |
+
+### `[journal]`: a journal noted on its own
+
+Off by default. With `auto = on`, after a program is written or sent (the commands that write a program, `server send`, and the export and the send of the window) one line is added to the journal named by `file`, the same one `phoenix-laser journal` reads: the time, the SHA-256, the file name and the note `auto: written`, `auto: sent` or, from the window, `auto: send asked` (the answer of the server is not waited for). A vector job sends a drawing and not a program, so it is not noted. A relative path is taken from the folder the program was started in. A file that is not a journal, has a damaged line or is too large is never written over: the program stays written or sent and the reason is said. A line is not a proof that anything was burnt. The settings of a project never change these two keys.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `auto` | off | note a line on its own after a program is written or sent |
+| `file` | none | the journal; needed when `auto` is on |
 
 ### `[zone NAME]`: a forbidden zone of the bed
 

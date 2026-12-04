@@ -512,6 +512,20 @@ pub static ENTRIES: &[Entry] = &[
         safety: false,
     },
     Entry {
+        section: "journal",
+        key: "auto",
+        kind: Kind::Switch,
+        default: "off",
+        safety: false,
+    },
+    Entry {
+        section: "journal",
+        key: "file",
+        kind: Kind::Text,
+        default: "none",
+        safety: false,
+    },
+    Entry {
         section: "send",
         key: "max_power_percent",
         kind: Kind::Number,

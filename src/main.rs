@@ -211,6 +211,8 @@ struct MachineLimits {
     /// Dynamic or constant power, and the run-up of the machine that constant power needs.
     laser_mode: LaserMode,
     run_up_mm: f64,
+    /// The journal noted on its own.
+    journal: vconfig::JournalSettings,
 }
 
 /// The limits and the spindle value that `--config`, `--profile`, `--max-power` and `--max-speed` give to `engrave` and `calibrate`: the file is read as a whole (so it is checked), and
@@ -251,6 +253,7 @@ fn machine_limits(args: &mut Vec<String>) -> Result<MachineLimits, String> {
         overscan_mm,
         laser_mode,
         run_up_mm,
+        journal: s.journal.clone(),
     })
 }
 
@@ -306,9 +309,20 @@ fn write_program(
     text: &str,
     limits: &verify::Limits,
     zones: &[Zone],
+    journal: &vconfig::JournalSettings,
 ) -> Result<(), String> {
     gate::before_write(text, limits, zones)?;
-    write_atomic(out, text)
+    write_atomic(out, text)?;
+    note_in_journal(journal, &out.to_string_lossy(), text, "auto: written");
+    Ok(())
+}
+
+/// The journal of `[journal] auto`: what could not be noted is said and does not undo the program that is already written or sent.
+fn note_in_journal(journal: &vconfig::JournalSettings, program: &str, text: &str, what: &str) {
+    if let Err(e) = eh3d_phoenix_laser::journal::auto_note(journal, program, text.as_bytes(), what)
+    {
+        eprintln!("note: the journal was not noted: {e}");
+    }
 }
 
 /// What the program of a command is held to: the machine of the command and the overscan of `[verify]`.
@@ -607,6 +621,7 @@ fn emit_plan(
                 &format!("{head}{}", planned.gcode),
                 &held_to(&settings.machine, settings.verify.overscan_mm),
                 &settings.zones,
+                &settings.journal,
             )?;
         }
     }
@@ -1171,7 +1186,7 @@ fn split_job(mut args: Vec<String>) -> Result<(), String> {
     }
     if !dry_run {
         for (path, text) in &pieces {
-            write_program(path, text, &limits, &settings.zones)?;
+            write_program(path, text, &limits, &settings.zones, &settings.journal)?;
         }
     }
     for note in &planned.warnings {
@@ -1301,7 +1316,11 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
             },
             &read_options,
             (&machine, &t, &m),
-            (&settings.zones, settings.verify.overscan_mm),
+            (
+                &settings.zones,
+                settings.verify.overscan_mm,
+                &settings.journal,
+            ),
         );
     }
     let out = args.first().ok_or("text needs an output file")?;
@@ -1326,6 +1345,7 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         &format!("{head}{gcode}"),
         &held_to(&machine, settings.verify.overscan_mm),
         &settings.zones,
+        &settings.journal,
     )?;
     println!(
         "{} characters, {:.1} x {:.1} mm, {} strokes, at {} % and {} mm/min, written to {out}",
@@ -1384,10 +1404,10 @@ fn text_series(
         &vconfig::TextSettings,
         &laser_text::Machine,
     ),
-    held: (&[Zone], f64),
+    held: (&[Zone], f64, &vconfig::JournalSettings),
 ) -> Result<(), String> {
     let (machine, t, m) = parts;
-    let (zones, overscan_mm) = held;
+    let (zones, overscan_mm, journal) = held;
     let lim = read.limits;
     let (csv, csv_bytes) = match input.csv {
         Some(path) => {
@@ -1490,6 +1510,7 @@ fn text_series(
     }
     for (file, text) in &checked {
         write_atomic(file, text)?;
+        note_in_journal(journal, &file.to_string_lossy(), text, "auto: written");
     }
     println!(
         "{} programs written next to {out}, from {} to {}, at {} % and {} mm/min",
@@ -1614,6 +1635,7 @@ fn marks_job(mut args: Vec<String>) -> Result<(), String> {
         &format!("{head}{gcode}"),
         &held_to(&machine, settings.verify.overscan_mm),
         &settings.zones,
+        &settings.journal,
     )?;
     println!(
         "marks round {:.1} x {:.1} mm, arms of {} mm{}, at {} % and {} mm/min, written to {out}",
@@ -1715,6 +1737,7 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
         &format!("{head}{gcode}"),
         &held_to(&machine, settings.verify.overscan_mm),
         &settings.zones,
+        &settings.journal,
     )?;
     println!(
         "{} characters, set {}, {:.1} x {:.1} mm, at {} % and {} mm/min, written to {out}",
@@ -1916,6 +1939,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             let job_name: String = name.unwrap_or(file_name).chars().take(80).collect();
             let job = conn.send(&job_name, &gcode).map_err(told)?;
+            note_in_journal(&settings.journal, path, &gcode, "auto: sent");
             println!(
                 "job {} on {}: {}, {} of {} lines",
                 job.id, s.server_machine, job.state, job.done, job.total
@@ -2251,6 +2275,7 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
         &format!("{head}{gcode}"),
         &held_to(&machine, settings.verify.overscan_mm),
         &settings.zones,
+        &settings.journal,
     )?;
     println!(
         "{} bytes, version {} ({} x {} modules, level {}), {:.1} x {:.1} mm, at {} % and {} mm/min, written to {out}",
@@ -2529,6 +2554,7 @@ fn calibrate_job(mut args: Vec<String>) -> Result<(), String> {
             limits.overscan_mm,
         ),
         &limits.zones,
+        &limits.journal,
     )?;
     println!("{} squares written to {out}", powers.len() * feeds.len());
     if let Some((m, _)) = &material {
@@ -2758,6 +2784,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                         limits.overscan_mm,
                     ),
                     &limits.zones,
+                    &limits.journal,
                 )?;
             }
             println!("{} x {} dots ({:.1} x {:.1} mm), {} lines, {} runs, {:.0} mm burned, about {:.0} s", dots.w, dots.h, dots.w as f64 * p.pixel_mm, dots.h as f64 * p.pixel_mm, e.rows, e.runs, e.burn_mm, e.seconds);
@@ -2883,6 +2910,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 &format!("{head}{text}"),
                 &held_to(&machine, settings.verify.overscan_mm),
                 &settings.zones,
+                &settings.journal,
             )?;
             eprintln!("note: this program moves Z: check which way is down before running it");
             let z_end = f.z_start_mm + f.z_step_mm * f64::from(f.steps - 1);
@@ -3048,6 +3076,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 &format!("{head}{text}"),
                 &held_to(&machine, settings.verify.overscan_mm),
                 &settings.zones,
+                &settings.journal,
             )?;
             println!(
                 "frame of {:.1} x {:.1} mm at {:.1},{:.1}, {} lap(s), {}",
