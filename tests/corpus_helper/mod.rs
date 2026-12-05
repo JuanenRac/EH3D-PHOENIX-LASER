@@ -398,6 +398,8 @@ pub fn judge(kind: Kind, variant: Variant, base: &Outcome, got: &Outcome) -> Opt
     if matches!(variant, Variant::BomUtf8 | Variant::Crlf) {
         return match (base, got) {
             (Outcome::Read(a), Outcome::Read(b)) if a == b => None,
+            // the sample itself is refused as text: its copy keeps that refusal
+            (Outcome::Refused(before), Outcome::Refused(code)) if before == code => None,
             (Outcome::Read(_), _) => Some(format!("reads as the sample, got {}", got.shown())),
             (_, Outcome::Refused(code)) if is_text_code(code) => {
                 Some(format!("refused as text: {code}"))
