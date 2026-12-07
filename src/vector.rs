@@ -342,6 +342,8 @@ pub struct Collector {
     /// Whether the reader says where each object begins (`begin_object`).
     explicit: bool,
     used_ids: std::collections::HashSet<String>,
+    /// For an identity that was repeated, the next number to try after it (`~n`).
+    next_suffix: std::collections::HashMap<String, usize>,
 }
 
 impl Collector {
@@ -359,6 +361,7 @@ impl Collector {
             objects: 0,
             explicit: false,
             used_ids: std::collections::HashSet::new(),
+            next_suffix: std::collections::HashMap::new(),
         }
     }
 
@@ -376,10 +379,15 @@ impl Collector {
             .and_then(clean_id)
             .unwrap_or_else(|| format!("{prefix}{}", self.objects));
         let mut id = base.clone();
-        let mut n = 2usize;
+        // the search for a free suffix goes on from where the last one for this identity stopped, so a file with many objects of the same identity
+        // takes a time that grows with their number, not with its square
+        let mut n = self.next_suffix.get(&base).copied().unwrap_or(2);
         while !self.used_ids.insert(id.clone()) {
             id = format!("{base}~{n}");
             n += 1;
+        }
+        if n > 2 {
+            self.next_suffix.insert(base, n);
         }
         self.current = (id, name.and_then(clean_name), 0);
     }

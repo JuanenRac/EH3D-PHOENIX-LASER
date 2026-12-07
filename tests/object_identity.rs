@@ -76,6 +76,29 @@ fn two_elements_with_the_same_id_get_two_identities_in_the_order_they_are_read()
 }
 
 #[test]
+fn many_elements_with_the_same_id_are_named_in_a_time_that_grows_with_their_number() {
+    let a = "<path id=\"a\" d=\"M 0 0 L 1 0\" fill=\"none\" stroke=\"#ff0000\"/>";
+    // a `~` of the file is cleaned to `_`, so a suffix that is given can never be one the file already has
+    let body = format!(
+        "<path id=\"a~3\" d=\"M 0 0 L 1 0\" fill=\"none\" stroke=\"#ff0000\"/>{}",
+        a.repeat(20_000)
+    );
+    let started = std::time::Instant::now();
+    let d = svg(&body);
+    // each repeated identity used to try every number from 2 again, a time that grew with the square of their number
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+    let found: Vec<&str> = d.shapes.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(found.len(), 20_001);
+    assert_eq!(&found[..5], ["a_3", "a", "a~2", "a~3", "a~4"]);
+    let unique: std::collections::HashSet<&str> = found.iter().copied().collect();
+    assert_eq!(unique.len(), found.len());
+}
+
+#[test]
 fn an_id_with_characters_that_cannot_be_typed_is_cleaned_and_a_long_one_is_cut() {
     let odd = "<rect id=\"a b/c;d\" x=\"0\" y=\"0\" width=\"5\" height=\"5\" fill=\"none\" stroke=\"#ff0000\"/>";
     let d = svg(odd);

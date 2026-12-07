@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The tests with the private collection of sample files say how many samples they read and fail on an empty or unreadable one:** with `EH3D_CORPUS` unset they say `SKIPPED` and why; with `EH3D_CORPUS_REQUIRED=1` (the private run) a missing variable, a folder without samples or a sample that cannot be read fails the run instead of passing with nothing checked. Each test prints one `CORPUS-COUNT` line, and the messages of the tests no longer quote the content of a sample.
+
+- **Many elements with the same id are named in a time that grows with their number:** each repeated id kept counting its suffixes from `~2`, so a drawing with thousands of elements sharing one id took a time that grew with the square of their number. 1 new test.
+
 - **The journal of jobs can be noted on its own, off by default (`[journal]` with `auto` and `file`):** with `auto = on` a line is added after a program is written (the commands that write a program and the export of the window) or sent to the server (`server send` and the send of the window, noted there as asked without waiting for the answer), with the note `auto: written`, `auto: sent` or `auto: send asked`. A vector job sends a drawing and is not noted. A file that is not a journal, has a damaged line or is too large is never written over: the program stays written or sent and the reason is said. The settings of a project never change these keys. 2 new tests; host-tested only, nothing was sent to a machine.
 
 - **Step and repeat:** `phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]]` copies a drawing in a grid, the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other; layers and colours are kept, each copy has identities of its own, nothing is arranged or turned, a grid larger than the bed of the settings and a gap of 0 are said, and the drawing that is read is never written over. Tried on drawings written for the tests; nothing was cut.

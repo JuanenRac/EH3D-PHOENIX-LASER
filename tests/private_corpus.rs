@@ -1,5 +1,6 @@
 //! The same ten damaged copies, made from files of a private folder of samples, and the damaged files that were made from them beforehand. The folder is named by the environment variable
-//! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SALTADO` and passes. Nothing in the folder is copied into the repository, and a failure says only the
+//! `EH3D_CORPUS`; without it every test here is ignored and, if it is run anyway, says `SKIPPED` and passes
+//! (or fails when `EH3D_CORPUS_REQUIRED` is set). With the folder named, a test that reads no sample, or meets a file it cannot read, fails. Nothing in the folder is copied into the repository, and a failure says only the
 //! variant, a stable code and a short hash of the sample, never the name of a file.
 //!
 //! Run them with `EH3D_CORPUS=<folder> cargo test --test private_corpus -- --ignored`. The folder holds a `laser` folder with the projects, drawings and programs, and a `rechazo_generados`
@@ -7,11 +8,9 @@
 
 mod corpus_helper;
 
-use std::path::PathBuf;
-
 use corpus_helper::{
-    corpus_root, files_in, judge, judge_cli, label, mutate, outcome, reader_of, run_cli_on, Cli,
-    Outcome, Variant, ALL,
+    files_in, judge, judge_cli, label, mutate, outcome, reader_of, require_samples, root_or_skip,
+    run_cli_on, Cli, Outcome, Variant, ALL,
 };
 
 /// The extensions of the files of the folder `laser` that the readers take.
@@ -26,29 +25,22 @@ const CLI_FILES_PER_EXTENSION: usize = 12;
 /// The largest sample that goes through the command line, in bytes.
 const CLI_MAX_BYTES: usize = 512 * 1024;
 
-/// The folder, or `None` after saying that the test is skipped.
-fn root_or_skip(test: &str) -> Option<PathBuf> {
-    let root = corpus_root();
-    if root.is_none() {
-        eprintln!("SALTADO: {test}: EH3D_CORPUS does not name a folder");
-    }
-    root
-}
-
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_samples_of_the_laser_folder_get_the_ten_copies() {
     let Some(root) = root_or_skip("the_samples_of_the_laser_folder_get_the_ten_copies") else {
         return;
     };
     let mut failed = Vec::new();
     let mut samples = 0usize;
+    let mut unreadable = 0usize;
     for ext in LASER_EXTENSIONS {
         let Some((reader, kind)) = reader_of(ext) else {
             continue;
         };
         for path in files_in(&root, "laser", ext) {
             let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
                 continue;
             };
             samples += 1;
@@ -74,10 +66,15 @@ fn the_samples_of_the_laser_folder_get_the_ten_copies() {
         failed.len()
     );
     assert!(failed.is_empty(), "{failed:#?}");
+    require_samples(
+        "the_samples_of_the_laser_folder_get_the_ten_copies",
+        samples,
+        unreadable,
+    );
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line() {
     let Some(root) = root_or_skip(
         "a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line",
@@ -86,6 +83,7 @@ fn a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line
     };
     let mut failed = Vec::new();
     let mut samples = 0usize;
+    let mut unreadable = 0usize;
     for ext in LASER_EXTENSIONS {
         let Some((_, kind)) = reader_of(ext) else {
             continue;
@@ -96,6 +94,7 @@ fn a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line
                 break;
             }
             let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
                 continue;
             };
             if bytes.len() > CLI_MAX_BYTES {
@@ -120,6 +119,11 @@ fn a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line
         failed.len()
     );
     assert!(failed.is_empty(), "{failed:#?}");
+    require_samples(
+        "a_few_samples_of_the_laser_folder_get_the_ten_copies_through_the_command_line",
+        samples,
+        unreadable,
+    );
 }
 
 /// The variant that the name of a damaged file made beforehand says: the word after the last `__` of its stem.
@@ -130,7 +134,7 @@ fn variant_of(path: &std::path::Path) -> Option<Variant> {
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
     let Some(root) =
         root_or_skip("the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics")
@@ -139,6 +143,7 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
     };
     let mut failed = Vec::new();
     let mut files = 0usize;
+    let mut unreadable = 0usize;
     for ext in GENERATED_EXTENSIONS {
         let Some((reader, kind)) = reader_of(ext) else {
             continue;
@@ -148,6 +153,7 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
                 continue;
             };
             let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
                 continue;
             };
             files += 1;
@@ -164,10 +170,15 @@ fn the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics() {
         failed.len()
     );
     assert!(failed.is_empty(), "{failed:#?}");
+    require_samples(
+        "the_damaged_files_made_beforehand_are_refused_or_read_and_nothing_panics",
+        files,
+        unreadable,
+    );
 }
 
 #[test]
-#[ignore = "necesita EH3D_CORPUS"]
+#[ignore = "needs EH3D_CORPUS"]
 fn a_few_damaged_files_made_beforehand_go_through_the_command_line() {
     let Some(root) =
         root_or_skip("a_few_damaged_files_made_beforehand_go_through_the_command_line")
@@ -176,6 +187,7 @@ fn a_few_damaged_files_made_beforehand_go_through_the_command_line() {
     };
     let mut failed = Vec::new();
     let mut files = 0usize;
+    let mut unreadable = 0usize;
     for ext in GENERATED_EXTENSIONS {
         let Some((_, kind)) = reader_of(ext) else {
             continue;
@@ -189,6 +201,7 @@ fn a_few_damaged_files_made_beforehand_go_through_the_command_line() {
                 continue;
             };
             let Ok(bytes) = std::fs::read(&path) else {
+                unreadable += 1;
                 continue;
             };
             if bytes.len() > CLI_MAX_BYTES {
@@ -214,4 +227,9 @@ fn a_few_damaged_files_made_beforehand_go_through_the_command_line() {
         failed.len()
     );
     assert!(failed.is_empty(), "{failed:#?}");
+    require_samples(
+        "a_few_damaged_files_made_beforehand_go_through_the_command_line",
+        files,
+        unreadable,
+    );
 }
