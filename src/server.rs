@@ -98,6 +98,12 @@ impl Client {
             .ok()?;
         link.set("server_mdns", if s.server_mdns { "on" } else { "off" })
             .ok()?;
+        // the key of the station and the keys of the secure link: a value the link refuses keeps its default, as in the panel of the window
+        let on = |b: bool| if b { "on" } else { "off" };
+        let _ = link.set("server_station_key", s.server_station_key.trim());
+        let _ = link.set("server_plain_any_host", on(s.server_plain_any_host));
+        let _ = link.set("server_tls_pin", s.server_tls_pin.trim());
+        let _ = link.set("server_tls_pinning", on(s.server_tls_pinning));
         Some(Client {
             link,
             machine: machine.to_string(),

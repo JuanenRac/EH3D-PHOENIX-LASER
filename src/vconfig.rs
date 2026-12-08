@@ -789,6 +789,13 @@ pub struct ServerSettings {
     pub server_retries: u32,
     /// Look for the server on the local network. Off by default: the program asks nothing of the network unless the person turns it on, and it has no resolver of its own yet.
     pub server_mdns: bool,
+    /// The key of this station on the server (`eh3dst_...`, write-only: the login sends it, so the server counts it as made at the workshop); empty: none.
+    pub server_station_key: String,
+    /// Plain HTTP also to an address outside the local network (off: only this computer and private addresses).
+    pub server_plain_any_host: bool,
+    /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server (comma-separated), and whether only those are taken (on).
+    pub server_tls_pin: String,
+    pub server_tls_pinning: bool,
 }
 
 impl Default for ServerSettings {
@@ -800,6 +807,10 @@ impl Default for ServerSettings {
             server_timeout_s: 15,
             server_retries: 2,
             server_mdns: false,
+            server_station_key: String::new(),
+            server_plain_any_host: false,
+            server_tls_pin: String::new(),
+            server_tls_pinning: true,
         }
     }
 }
@@ -820,6 +831,17 @@ impl std::fmt::Debug for ServerSettings {
             .field("server_timeout_s", &self.server_timeout_s)
             .field("server_retries", &self.server_retries)
             .field("server_mdns", &self.server_mdns)
+            .field(
+                "server_station_key",
+                &if self.server_station_key.is_empty() {
+                    ""
+                } else {
+                    "***"
+                },
+            )
+            .field("server_plain_any_host", &self.server_plain_any_host)
+            .field("server_tls_pin", &self.server_tls_pin)
+            .field("server_tls_pinning", &self.server_tls_pinning)
             .finish()
     }
 }
@@ -1692,6 +1714,20 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
                 .map_err(|_| "server_retries is too large".to_string())?
         }
         ("server", "server_mdns") => s.server.server_mdns = switch(value)?,
+        ("server", "server_station_key") => {
+            let key = value.trim();
+            if !key.is_empty() && (!key.starts_with("eh3dst_") || key.chars().any(char::is_whitespace)) {
+                return Err("server_station_key must be the key of a station (eh3dst_...) with no space".to_string());
+            }
+            s.server.server_station_key = key.to_string()
+        }
+        ("server", "server_plain_any_host") => s.server.server_plain_any_host = switch(value)?,
+        ("server", "server_tls_pin") => {
+            let mut link = eh3d_serverclient::Settings::default();
+            link.set("server_tls_pin", value).map_err(|e| e.to_string())?;
+            s.server.server_tls_pin = link.server_tls_pin.join(",")
+        }
+        ("server", "server_tls_pinning") => s.server.server_tls_pinning = switch(value)?,
         ("text", "max_minutes") => s.text.max_minutes = number(value)?,
         ("text", "mirror") => s.text.mirror = switch(value)?,
         ("text", "align") => {
@@ -2841,9 +2877,27 @@ mod tests {
                 server_timeout_s: 30,
                 server_retries: 4,
                 server_mdns: true,
+                ..ServerSettings::default()
             }
         );
         assert!(s.server.is_configured());
+        // the key of the station and the keys of the secure link
+        let pin = "AB:".repeat(31) + "AB";
+        let keyed = parse(&format!(
+            "[server]\nserver_station_key = eh3dst_bench\nserver_plain_any_host = on\nserver_tls_pin = {pin}\nserver_tls_pinning = off\n"
+        ))
+        .unwrap();
+        assert_eq!(keyed.server.server_station_key, "eh3dst_bench");
+        assert!(keyed.server.server_plain_any_host && !keyed.server.server_tls_pinning);
+        assert_eq!(keyed.server.server_tls_pin, "ab".repeat(32));
+        assert!(!format!("{:?}", keyed.server).contains("eh3dst_bench"));
+        for bad in [
+            "server_station_key = no-station",
+            "server_tls_pin = 1234",
+            "server_tls_pinning = maybe",
+        ] {
+            assert!(parse(&format!("[server]\n{bad}\n")).is_err(), "{bad}");
+        }
         for shown in [format!("{:?}", s.server), format!("{s:?}")] {
             assert!(!shown.contains("abc123"), "{shown}");
             assert!(shown.contains("***"), "{shown}");
