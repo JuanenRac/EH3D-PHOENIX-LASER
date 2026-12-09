@@ -1774,6 +1774,17 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             None => Settings::default(),
         };
         take_profile(&mut args, &mut settings, config.is_some())?;
+        // the token of the server comes from the keychain of the system (one still in the file is moved there), by server_token_keychain
+        if let Some(path) = &config {
+            let vault = eh3d_serverclient::program_vault();
+            if let Some(w) = eh3d_phoenix_laser::server::resolve_token(
+                &mut settings.server,
+                Path::new(path),
+                vault.as_deref(),
+            ) {
+                eprintln!("warning: {w}");
+            }
+        }
         settings
     };
     if let Some(v) = flag(&mut args, "--address")? {
@@ -3405,6 +3416,8 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    // the token of the server may live in the keychain of the system: only the program opens it, never a test that calls its code
+    eh3d_serverclient::enable_system_keychain();
     #[cfg(feature = "gui")]
     if let Some(picture) = window_request(&args) {
         return open_window(picture);

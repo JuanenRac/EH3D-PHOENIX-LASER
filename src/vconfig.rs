@@ -801,6 +801,9 @@ pub struct ServerSettings {
     /// With an `https://` address: the SHA-256 fingerprints of the certificate of the server (comma-separated), and whether only those are taken (on).
     pub server_tls_pin: String,
     pub server_tls_pinning: bool,
+    /// The token is kept in the keychain of the system and not in the settings file: the switch `server_token_keychain` of the client of the suite
+    /// (on by default). See [`crate::server::resolve_token`].
+    pub server_token_keychain: bool,
 }
 
 impl Default for ServerSettings {
@@ -816,6 +819,7 @@ impl Default for ServerSettings {
             server_plain_any_host: false,
             server_tls_pin: String::new(),
             server_tls_pinning: true,
+            server_token_keychain: true,
         }
     }
 }
@@ -847,6 +851,7 @@ impl std::fmt::Debug for ServerSettings {
             .field("server_plain_any_host", &self.server_plain_any_host)
             .field("server_tls_pin", &self.server_tls_pin)
             .field("server_tls_pinning", &self.server_tls_pinning)
+            .field("server_token_keychain", &self.server_token_keychain)
             .finish()
     }
 }
@@ -1733,6 +1738,13 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
             s.server.server_tls_pin = link.server_tls_pin.join(",")
         }
         ("server", "server_tls_pinning") => s.server.server_tls_pinning = switch(value)?,
+        // the one switch of the keychain of the client of the suite, read with its rules
+        ("server", "server_token_keychain") => {
+            let mut link = eh3d_serverclient::Settings::default();
+            link.set(eh3d_serverclient::KEYCHAIN_KEY, value)
+                .map_err(|e| e.to_string())?;
+            s.server.server_token_keychain = link.server_token_keychain
+        }
         ("text", "max_minutes") => s.text.max_minutes = number(value)?,
         ("text", "mirror") => s.text.mirror = switch(value)?,
         ("text", "align") => {

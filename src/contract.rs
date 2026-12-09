@@ -993,6 +993,13 @@ pub static ENTRIES: &[Entry] = &[
         safety: true,
     },
     Entry {
+        section: "server",
+        key: "server_token_keychain",
+        kind: Kind::Switch,
+        default: "on",
+        safety: true,
+    },
+    Entry {
         section: "text",
         key: "max_minutes",
         kind: Kind::Number,

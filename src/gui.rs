@@ -624,6 +624,20 @@ impl App {
         }
     }
 
+    /// The token of the server of the settings just read comes from the keychain of the system (one still in the file is moved there), by the switch
+    /// `server_token_keychain`.
+    fn token_from_keychain(&mut self) {
+        let Some(path) = self.win.config_path.clone() else {
+            return;
+        };
+        let vault = eh3d_serverclient::program_vault();
+        if let Some(w) =
+            crate::server::resolve_token(&mut self.win.settings.server, &path, vault.as_deref())
+        {
+            eprintln!("warning: {w}");
+        }
+    }
+
     /// Opens a file by what it is (a file of settings, a picture, a drawing, a program) and works the result out.
     fn open_path(&mut self, path: &Path) {
         let is_settings = path
@@ -631,6 +645,9 @@ impl App {
             .is_some_and(|e| e.eq_ignore_ascii_case("cfg"));
         let ok = if is_settings {
             let ok = self.win.run_job(Job::OpenConfig, path);
+            if ok {
+                self.token_from_keychain();
+            }
             if ok && self.win.vector.is_some() {
                 self.win.compute();
             }
@@ -2371,6 +2388,7 @@ impl App {
                             self.fit_pending = true;
                         }
                         Job::OpenConfig => {
+                            self.token_from_keychain();
                             if self.win.vector.is_some() {
                                 self.win.compute();
                             }

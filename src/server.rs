@@ -71,6 +71,20 @@ pub fn safe_segment(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// The token of the server by the switch `server_token_keychain` of the settings read from the file at `path` (the keychain of the client of the
+/// suite): a token still written in the file is moved into the keychain `vault` and the line `server_token` of the file is left empty; with no
+/// token in the file it is read from the keychain; with no keychain, or the switch off, it stays in the file, which only its owner can read. Gives
+/// the warning to show, if any. The program passes `eh3d_serverclient::program_vault()`; a test passes a keychain in memory.
+pub fn resolve_token(
+    s: &mut ServerSettings,
+    path: &std::path::Path,
+    vault: Option<&dyn sc::Vault>,
+) -> Option<String> {
+    let loaded = sc::resolve_file_token(vault, APP, path, &s.server_token, s.server_token_keychain);
+    s.server_token = loaded.token.expose().to_string();
+    loaded.warning
+}
+
 impl Client {
     /// The client for these settings; `None` while the address or the machine is missing, or a value cannot be sent. An empty token is filled from [`TOKEN_ENV`] when it is set.
     pub fn from_settings(s: &ServerSettings, lang: Lang) -> Option<Client> {
@@ -1337,6 +1351,50 @@ mod tests {
             );
         }
         assert!(safe_segment("laser_1-b") && !safe_segment("") && !safe_segment("a.b"));
+    }
+
+    #[test]
+    fn the_token_moves_from_the_settings_file_to_the_keychain_by_the_one_switch_of_the_client() {
+        let dir =
+            std::env::temp_dir().join(format!("phoenix-laser-keychain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("laser.cfg");
+        let text = "[text]\nmax_minutes = 120\n[server]\nserver_address = 10.20.30.40:18200\nserver_token = tok-in-file\nserver_machine = laser-1\n";
+        std::fs::write(&file, text).unwrap();
+        let vault = sc::MemoryVault::default();
+        let mut s = crate::vconfig::load(&file).unwrap().server;
+        assert!(s.server_token_keychain, "on by default");
+        assert!(resolve_token(&mut s, &file, Some(&vault)).is_none());
+        assert_eq!(s.server_token, "tok-in-file");
+        let written = std::fs::read_to_string(&file).unwrap();
+        assert!(!written.contains("tok-in-file"), "{written}");
+        assert!(written.contains("max_minutes = 120"), "{written}");
+        // read again: the file has no token, the keychain has it
+        let mut again = crate::vconfig::load(&file).unwrap().server;
+        assert!(again.server_token.is_empty());
+        resolve_token(&mut again, &file, Some(&vault));
+        assert_eq!(again.server_token, "tok-in-file");
+        // the switch off: the token stays in the file and the keychain is not asked
+        std::fs::write(
+            &file,
+            "[server]\nserver_token = tok-off\nserver_token_keychain = off\n",
+        )
+        .unwrap();
+        let other = sc::MemoryVault::default();
+        let mut off = crate::vconfig::load(&file).unwrap().server;
+        assert!(!off.server_token_keychain);
+        resolve_token(&mut off, &file, Some(&other));
+        assert_eq!(off.server_token, "tok-off");
+        assert!(std::fs::read_to_string(&file).unwrap().contains("tok-off"));
+        // no keychain: it stays in the file, with a warning
+        std::fs::write(&file, "[server]\nserver_token = tok-plain\n").unwrap();
+        let mut plain = crate::vconfig::load(&file).unwrap().server;
+        assert!(resolve_token(&mut plain, &file, None).is_some());
+        assert_eq!(plain.server_token, "tok-plain");
+        // a value that is not a switch is refused by the reader
+        std::fs::write(&file, "[server]\nserver_token_keychain = maybe\n").unwrap();
+        assert!(crate::vconfig::load(&file).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

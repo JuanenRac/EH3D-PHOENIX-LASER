@@ -156,6 +156,8 @@ impl Work {
 
     fn run_with(&self, args: &[&str], token_env: Option<&str>) -> Output {
         let mut c = Command::new(BIN);
+        // the program never reaches the keychain of the computer that runs the tests
+        c.env("EH3D_KEYCHAIN", "off");
         c.arg("server");
         c.args(args);
         c.args(["--config", self.path("laser.cfg").to_str().unwrap()]);
@@ -390,11 +392,13 @@ fn what_is_missing_or_wrong_is_an_error_that_names_it() {
         std::env::temp_dir().join(format!("eh3d-laser-server-bare-{}.cfg", std::process::id()));
     fs::write(&bare, "[server]\nserver_machine = laser-1\n").unwrap();
     let o = Command::new(BIN)
+        .env("EH3D_KEYCHAIN", "off")
         .args(["server", "status", "--config", bare.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(err(&o).contains("server_address is empty"), "{}", err(&o));
     let o = Command::new(BIN)
+        .env("EH3D_KEYCHAIN", "off")
         .args([
             "server",
             "status",
@@ -413,6 +417,7 @@ fn what_is_missing_or_wrong_is_an_error_that_names_it() {
         err(&o)
     );
     let o = Command::new(BIN)
+        .env("EH3D_KEYCHAIN", "off")
         .args([
             "server",
             "stop",
@@ -454,7 +459,11 @@ fn the_settings_of_the_server_are_in_the_example_and_in_the_help() {
     ] {
         assert!(example.contains(key), "{key}");
     }
-    let help = Command::new(BIN).arg("help").output().unwrap();
+    let help = Command::new(BIN)
+        .env("EH3D_KEYCHAIN", "off")
+        .arg("help")
+        .output()
+        .unwrap();
     let text = out(&help);
     assert!(
         text.contains("phoenix-laser server status|release"),
@@ -657,7 +666,11 @@ fn a_test_fire_needs_the_confirmation_and_the_limits_and_the_server_refuses_what
 
 #[test]
 fn the_help_tells_the_vector_and_test_fire_commands() {
-    let help = Command::new(BIN).arg("help").output().unwrap();
+    let help = Command::new(BIN)
+        .env("EH3D_KEYCHAIN", "off")
+        .arg("help")
+        .output()
+        .unwrap();
     let text = out(&help);
     assert!(
         text.contains("phoenix-laser server vector DRAWING.svg|dxf"),
