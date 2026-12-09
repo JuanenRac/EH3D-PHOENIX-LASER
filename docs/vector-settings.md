@@ -450,7 +450,7 @@ The way to the EH3D server (`phoenix-laser server`): a G-code program goes to th
 
 | Key | Default | Meaning |
 |---|---|---|
-| `server_address` | empty | `host:port` of the server (for example `192.168.0.180:18200`); empty means there is no server; no space or control character |
+| `server_address` | empty | `host:port` of the server (for example `192.0.2.10:18200`); empty means there is no server; no space or control character |
 | `server_token` | empty | the token of this program; it is never printed, and the variable `PHOENIX_LASER_SERVER_TOKEN` is used when the file does not give one; no space or control character |
 | `server_machine` | empty | the id of the laser machine on the server: letters, digits, `_` and `-`, up to 64 |
 | `server_timeout_s` | 15 | the seconds one try may take, from 1 to 120 |

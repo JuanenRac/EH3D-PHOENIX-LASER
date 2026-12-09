@@ -1340,7 +1340,7 @@ mod tests {
             server_timeout_s: 30,
             server_retries: 4,
             server_mdns: true,
-            ..settings("192.168.0.180:18200", "laser-1")
+            ..settings("10.20.30.40:18200", "laser-1")
         };
         let c = Client::from_settings(&s, Lang::Pt).unwrap();
         let l = c.link_settings();
@@ -1348,7 +1348,7 @@ mod tests {
             (l.server_timeout_s, l.server_retries, l.server_mdns),
             (30, 4, true)
         );
-        assert_eq!(l.server_address, "192.168.0.180:18200");
+        assert_eq!(l.server_address, "10.20.30.40:18200");
         assert!(c.has_token());
         assert!(
             !c.token_in_clear(),

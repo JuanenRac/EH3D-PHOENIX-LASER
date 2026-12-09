@@ -2865,13 +2865,13 @@ mod tests {
         assert_eq!(Settings::default().server, ServerSettings::default());
         assert!(!ServerSettings::default().is_configured());
         let s = parse(
-            "[server]\nserver_address = 192.168.0.180:18200\nserver_token = abc123\nserver_machine = laser-1\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\n",
+            "[server]\nserver_address = 10.20.30.40:18200\nserver_token = abc123\nserver_machine = laser-1\nserver_timeout_s = 30\nserver_retries = 4\nserver_mdns = on\n",
         )
         .unwrap();
         assert_eq!(
             s.server,
             ServerSettings {
-                server_address: "192.168.0.180:18200".to_string(),
+                server_address: "10.20.30.40:18200".to_string(),
                 server_token: "abc123".to_string(),
                 server_machine: "laser-1".to_string(),
                 server_timeout_s: 30,
