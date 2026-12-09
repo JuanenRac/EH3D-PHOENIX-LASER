@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/window.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The state of the window without a screen: the picture that is open, the settings, the engraving (or the calibration grid) that is worked out, the passes of the laser to draw, the
 //! file to write and the status line. The window (`gui`) only draws this and passes on what the person does, so everything that can be decided is decided here, in code that is tested.
 //! The engraving is made with the same functions as the command line (`dither`, `engrave`, `grid`) and written with the same header.

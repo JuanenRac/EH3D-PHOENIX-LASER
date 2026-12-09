@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/laser_tools.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The tools around the engraving, through the command line: the tone curve, the ordered dithering, the library of materials, the limit of power, the frame, the preview and the focus test.
 
 use std::process::Command;

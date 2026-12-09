@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/repeat.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - step and repeat: a drawing copied in a grid.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! Several copies of a drawing side by side, to burn a series of the same part on one piece of material. The copies stand in columns to the right of the first one and in rows above it

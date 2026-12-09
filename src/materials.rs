@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/materials.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - the library of materials.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! What suits a material is found once with the test grid and then used again and again: a library is a plain text file with one `[material NAME]` section for each material and way of

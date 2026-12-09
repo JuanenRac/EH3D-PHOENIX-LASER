@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - examples/lbrn2_survey.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Reads every `.lbrn2` file under a folder with the reader of the program and says which are read, which are not and why, and what the files hold that the reader leaves out. It only
 //! reads the files and writes nothing but its report, so the files can stay where they are (they are never copied).
 //!

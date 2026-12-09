@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/rapid_power.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! No rapid move (G0) travels with a power still set: the power is put to zero first, in the image and in the grid.
 
 use eh3d_phoenix_laser::calibrate::{grid, Grid};

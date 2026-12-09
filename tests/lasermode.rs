@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/lasermode.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Dynamic power (M4) and constant power (M3): every program the crate writes, in both modes, what the check says about them, the comments that are taken and the program that is sent to
 //! a machine. The programs are only read as text.
 

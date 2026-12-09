@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/generated_gcode.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The G-code that the program writes is read back with the reader of the suite and walked the way the G-code debugger walks it in its strict mode: nothing in it may be a warning of
 //! the reader, a cut with the laser off or a cutting move without a feed, and the program must end.
 

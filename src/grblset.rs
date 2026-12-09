@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/grblset.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - the settings of the controller, read from a saved listing.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A GRBL controller lists its settings (`$$`) as lines such as `$32=1`. A person saves that listing to a file and this module compares it with what a program assumes: whether the laser mode

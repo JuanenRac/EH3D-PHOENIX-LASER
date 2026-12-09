@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/dxf_hatch.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The hatches and the solids of a DXF drawing, written here as text (nothing is a copy of a drawing made by somebody else): the outline of a hatch with a polyline path or with a path of
 //! edges, the order of the corners of a solid, a hatch in a block, damaged hatches and a fuzz with a fixed seed.
 

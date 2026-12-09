@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/joborigin.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Where the work goes (the nine anchor points, or the place it was drawn), the frame that shows it with the laser off, and how long it takes as a range with its braking and its passes. The
 //! drawings are written here; nothing is sent to a machine.
 

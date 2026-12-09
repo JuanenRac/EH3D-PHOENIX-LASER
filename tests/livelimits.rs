@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/livelimits.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The live adjustment of the power and of the speed: only a calculation, held by the range of `[live]`, the limits of the machine, the limit sent to the server and the limit of the pilot,
 //! with a warning in the eight languages whenever a value was held. Nothing is sent to a machine. The random cases use a fixed seed.
 

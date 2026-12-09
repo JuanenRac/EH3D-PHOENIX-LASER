@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/laser.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 use eh3d_phoenix_laser::calibrate::{grid, Grid};
 use eh3d_phoenix_laser::dither::{dither, Dots, Method};
 use eh3d_phoenix_laser::image::{from_bytes, from_pgm, from_png, Gray, MAX_PIXELS};

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/samples.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The readers on a folder of real files, when there is one: the variable `PHOENIX_LASER_SAMPLES` names a folder, and every `.svg`, `.dxf`, `.lbrn` and `.lbrn2` file under it must be read
 //! (a drawing with shapes, every point a number) within the default limits. Without the variable the test passes at once, so that nothing in the repository depends on files of other makers.
 

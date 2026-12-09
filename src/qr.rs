@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/qr.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A QR code of the program's own: versions 1 to 4 (21 to 33 modules a side) in byte mode, with the four levels of error correction (Reed-Solomon over GF(256)) and the mask with the lowest
 //! penalty, so that a serial number, a web address or a short note can be burnt with no picture. It is burnt by filling the dark modules with lines. Data that does not fit in the version
 //! the settings allow, a symbol bigger than the size the settings allow, a power or a speed over the limit or work outside of the bed is refused, never cut down.

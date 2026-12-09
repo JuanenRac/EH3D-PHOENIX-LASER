@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/svg_css.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The rules of the `style` element of an SVG (the way a drawing program writes its colours as classes): a tag, a class or an id, alone or joined, in a list with commas; the order in which
 //! a rule, a presentation attribute and the `style` attribute win; what is skipped with a note; and a random check with a fixed seed. Every drawing is written here as text.
 

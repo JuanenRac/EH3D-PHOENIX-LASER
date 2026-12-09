@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/presets.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - presets of a material and a thickness, given to a layer by copy or by link.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A preset is a power, a speed and a number of passes for a material (and a thickness, when it is cut). It is given to a layer, or to one of its sub-layers, in one of two ways. To **assign**

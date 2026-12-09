@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/dxf.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reader of DXF drawings (the text form): `LINE`, `LWPOLYLINE` and the old `POLYLINE` with its `VERTEX` list (both with arcs given as bulges), `ARC`, `CIRCLE`, `ELLIPSE` (whole or an arc
 //! of it) and `SPLINE` (evaluated from its control points and knots, or taken through its fit points), and `INSERT`, which draws a block of the `BLOCKS` section at its place, scale and
 //! rotation (also as an array of columns and rows, and a block inside a block), `HATCH` (the outline of its boundary paths, never its fill pattern), `SOLID` and `TRACE` (their outline) and `TEXT` and `MTEXT` (their letters, drawn with the font of strokes of the program). The unit of the file (`$INSUNITS`) turns everything into millimetres; the layer and the colour of each

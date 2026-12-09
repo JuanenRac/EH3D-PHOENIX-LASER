@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/testcuts.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The test of the spacing of the lines, the test of the width of the beam, the four further ways of dithering on the command line and the warning of a line that would be cut twice. The
 //! programs are only read as text.
 

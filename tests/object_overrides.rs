@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/object_overrides.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The settings of a single object: an override of the power, the speed, the passes, the mode or the layer of an object of a drawing, named by its identity, is one more operation of the
 //! program, and it can only make the object safer than its layer: a power over the layer's, a speed under the layer's, passes over the limit of the machine, an object the drawing does
 //! not have and a file that is not written as it should be are refused with a stable code (or brought back to the limit, with a note that has the code, when the job says so). Every

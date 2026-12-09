@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/more2.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The limits of the engraving: every value of the parameters at its edge, the numbers the engraving reports (rows, runs, length, time) and the shape of the lines at the ends.
 
 use eh3d_phoenix_laser::dither::Dots;

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/suitewin.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the entries of the menu File for a project file of the suite (`.eh3d`) do in the window: open it, save it and save it under
 //! another name without losing a branch, import a drawing keeping the original, take a file of another branch and extract a branch.
 //!

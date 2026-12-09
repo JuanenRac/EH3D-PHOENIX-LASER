@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/faults.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the check of a program refuses because it is dangerous or cannot be judged, tried on small programs written here. Nothing is run: the programs are only read as text.
 
 use eh3d_phoenix_laser::preview::{read, MAX_LINES};

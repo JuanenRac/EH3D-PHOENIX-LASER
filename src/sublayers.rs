@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/sublayers.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - several passes over one layer, each with its own settings.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A layer may be worked more than once with different settings: a fill and then an outline, a light mark and then a deep cut. Each extra pass is a sub-layer (`[sublayer LAYER/LABEL]` in

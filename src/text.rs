@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/text.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A line of text burnt with a font of strokes of the program's own: the capitals, the figures and a few signs, each drawn as a few lines on a lattice 4 wide and 6 high, so that a name, a
 //! serial number or a mark can be burnt with no picture and no font file. A letter that the font has not is refused, never skipped, and the height, the number of characters, the power and
 //! the speed are held between limits that the settings can narrow.

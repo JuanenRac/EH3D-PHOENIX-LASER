@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/presetbook.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The book of presets kept as text: a book is written and read back as it was (with the links of its layers), the same book gives the same text, a damaged text names its line and keeps
 //! nothing, and the command that lists a book speaks the language it is asked. A series of random books with a fixed seed is written, read back and damaged.
 

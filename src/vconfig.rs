@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/vconfig.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The settings of the work with vector drawings, kept in a plain text file so that nothing that was tuned lives in the code: the limits of the readers, how a file is read, how the
 //! cuts are ordered, the machine (full power, overscan, travel speed, the bed) and the settings of each layer or colour (cut or engrave, power, speed, passes, the step of the focus,
 //! the width of the beam, the tabs and the hatch).

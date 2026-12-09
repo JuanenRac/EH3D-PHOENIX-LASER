@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/journal.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The journal of the jobs and the comparison of two saved listings of a controller, on files written here by hand.
 
 use eh3d_phoenix_laser::grblset::{self, Weight};

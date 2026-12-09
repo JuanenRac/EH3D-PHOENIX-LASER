@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/sublayers.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Several passes over one layer (`[sublayer LAYER/LABEL]`): each pass has its own power, speed and passes, the work goes in the order engraving first and cutting last, every pass is held by the
 //! limits of the machine and named when it is not, and what is wrong in the file is refused with its line. The drawings are written here and the damaged files are made with a fixed seed.
 

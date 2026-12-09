@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/server_cli.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The `server` command works against a server that is a real socket: a stand-in for the laser plugin of the server (the one of the library, in memory) answers plain HTTP on the loopback of this
 //! computer, and the program is run as a child process with a settings file. Nothing here reaches a real server or a real laser.
 

@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/cut.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! From a drawing to the G-code of the laser: the shapes are placed (in millimetres, the y axis up, the lower left corner at the origin), grouped by layer or colour, and each group is
 //! cut (the contours, inside ones first, with the width of the beam taken into account, tabs left uncut and several passes with the focus moving on) or engraved (closed shapes
 //! filled with lines at an angle, open ones followed). The G-code has the same shape as the one of a picture (`M4`, `S0` while the head travels, `M5` at the end) and is checked by

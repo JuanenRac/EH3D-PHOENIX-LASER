@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/gate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! No program is written that the check of the program would fail: the commands and the window are tried with a bed, a forbidden zone and broken programs. Nothing is run on a machine.
 
 use eh3d_phoenix_laser::gate;

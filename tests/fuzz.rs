@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/fuzz.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Damaged drawings and pictures with a fixed seed: every cut of the example drawings and many copies of them with bytes changed, inserted or cut are read without a panic, and a drawing
 //! that is read holds no shape with a number that is not finite. The data of the text, the QR code and the barcode, the numbers of their settings, the positioning marks, the focus grid, the settings file and the
 //! G-code that is read back are fuzzed the same way. The seed is fixed, so a failure is the same failure every time.

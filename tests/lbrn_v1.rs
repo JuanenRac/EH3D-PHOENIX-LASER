@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/lbrn_v1.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Projects of the older format (`.lbrn`), whose paths are written as one element for each vertex and one for each piece, on projects written here (nothing is a copy of a project made by
 //! somebody else): the paths, the curves, the file with the extension `.lbrn` in the command line, damaged paths and a fuzz with a fixed seed.
 

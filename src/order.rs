@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/order.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The order in which the contours of a layer are cut: open paths whose ends meet are joined, the contours that lie inside another one are cut before it (so that a piece does not
 //! move or fall before its holes are cut), and among the orders that respect that the head travels little with the laser off (the nearest next contour, then a limited 2-opt
 //! improvement that never breaks the inside-first rule).

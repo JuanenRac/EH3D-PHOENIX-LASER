@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/dockwindow.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the window of panels needs from the model, without a screen: a project opened fills the table of layers, the report of the program, the line of the interlocks, the arrangement of
 //! the panels kept in the settings file next to the settings, and the starting points of the common database of materials.
 

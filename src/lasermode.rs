@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/lasermode.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - dynamic (M4) or constant (M3) power in the programs that are written.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! `laser_mode` in `[machine]` says how the programs turn the laser on. With `m4` (the default) the controller makes the power follow the speed of the head and puts the beam out when the

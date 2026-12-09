@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/vector.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Cutting and engraving from a drawing: the commands `cut`, `vector` and `layers` on SVG and DXF files written here by hand, with the program checked line by line, the protections of
 //! the export, hostile files and the safety check of the G-code.
 

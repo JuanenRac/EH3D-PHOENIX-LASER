@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/drawn_text.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The text of an SVG (`text`) and of a DXF (`TEXT` and `MTEXT`): the letters are drawn with the font of strokes of the program at the place, the height, the rotation and the alignment
 //! that the file gives, the formatting codes of a DXF are taken out, and what cannot be drawn is left blank or skipped with a note. Every drawing here is written as text for the tests.
 

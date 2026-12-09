@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/vartext.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The variable text: a counter and the columns of a CSV file become one text for each row, and `phoenix-laser text` writes one program for each. CSV files are written here; nothing in
 //! them is ever run, a row that cannot be burnt stops the whole series before a file is written, and the reader is fuzzed with a fixed seed.
 

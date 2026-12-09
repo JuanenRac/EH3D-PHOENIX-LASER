@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/object_identity.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The identity of the objects of a drawing: what the readers of SVG, DXF and LBRN2 give each shape (the `id` of an element, the handle of an entity, the place of a shape of a project),
 //! that it is the same every time the same file is read, that two objects never share one, and the `objects` command that lists them. Every file here is written by hand.
 

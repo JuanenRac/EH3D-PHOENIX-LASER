@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/lbrn2.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reader of LBRN2 project files on synthetic projects written here by hand with the structure real projects have (an XML root with layers and shapes, transforms of six numbers,
 //! lists of vertices with handles, lists of pieces that are shared, groups, text with an outline, pictures), plus hostile files and a fuzz with a fixed seed. Nothing here is a copy of a
 //! file made by somebody else.

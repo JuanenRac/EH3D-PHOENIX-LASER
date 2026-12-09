@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/repeat.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Step and repeat: copies of a drawing in a grid, on drawings written here by hand.
 
 use eh3d_phoenix_laser::repeat::{self, MAX_COPIES};

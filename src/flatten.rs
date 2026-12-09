@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/flatten.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Curves turned into straight segments that stay within a tolerance of the true curve: Bezier curves (by the number of pieces that keeps the error under the tolerance), the arcs of an
 //! SVG path (first as Bezier curves, which a transform can then move) and the arcs and circles of a DXF file.
 

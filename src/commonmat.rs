@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/commonmat.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The starting points for a laser that the common database of materials of the suite gives (`eh3d-materials`, the family of workpieces that a laser or a router works).
 //!
 //! The values are used exactly as the database gives them and nothing here adds a figure of its own: a power in percent of the nominal power of the laser, a speed in mm/min and a number of

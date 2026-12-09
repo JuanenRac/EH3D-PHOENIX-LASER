@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/winobjects.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The objects of a drawing in the window, without a screen: the list, the settings of one object with the rules of the command line, the preview of what is refused with its code,
 //! the file of objects and the project. Drawings written for the tests; nothing is burnt.
 

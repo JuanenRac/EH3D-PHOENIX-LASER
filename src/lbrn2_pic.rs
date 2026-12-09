@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/lbrn2_pic.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 // EH3D-PHOENIX-LASER - the pictures inside an LBRN2 project.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The pictures of an LBRN2 project (`Shape` of type `Bitmap`): the `Data` attribute holds the picture as base64 text, and in every real project that has one it is a PNG. The text is

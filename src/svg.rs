@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/svg.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reader of SVG drawings: a safe subset that is enough to cut and engrave. It understands `path` (`M L H V C S Q T A Z`, absolute and relative), `rect`, `circle`, `ellipse`,
 //! `line`, `polyline` and `polygon`, the `transform` attribute (`translate`, `scale`, `rotate`, `skewX`, `skewY` and `matrix`), groups (the layers of Inkscape give the name of a
 //! layer), the stroke and fill colours, and the units `mm`, `cm`, `in`, `pt`, `pc` and `px` (with a `dpi` that is a setting).

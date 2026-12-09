@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/objwords.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The codes of the settings of single objects keep their English name and are explained in the eight languages. Texts written for the tests.
 
 use eh3d_phoenix_laser::lang::{localize_note, Lang};

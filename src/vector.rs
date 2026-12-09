@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/vector.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What a drawing is once it is read, whatever file it came from: shapes (lists of points in millimetres) with the layer and the colour they were drawn with, the limits that keep a
 //! hostile file from asking for gigabytes, and the small geometry the other parts share (distance, area, point in a polygon, where two segments cross).
 

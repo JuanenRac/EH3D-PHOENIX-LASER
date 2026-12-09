@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/suitewindow.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! What the menu File of the window does with a project file of the suite (`.eh3d`), without a screen: open, save, save under another
 //! name, import, take from another branch and extract, what is asked before a write and what is told afterwards. Every project here is
 //! made up.

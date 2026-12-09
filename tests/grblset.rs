@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/grblset.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The saved listing of the settings of a controller compared with a program, and the meaning of its alarms and errors. No machine and no port: the listings are written here.
 
 use eh3d_phoenix_laser::grblcodes::{explain, read_answer, Answer, ALARMS, ERRORS};

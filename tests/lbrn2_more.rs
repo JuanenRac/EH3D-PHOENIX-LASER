@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/lbrn2_more.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The pictures, the direction of the y axis, the ellipse and the polygon, the tabs and the counter of the variable text of an LBRN2 project, on projects and pictures written here (a PNG
 //! made with the encoder of the tests, put in base64 by a small function below), with hostile pictures and a fuzz with a fixed seed. Nothing here is a copy of a file made by somebody
 //! else, and the real projects the reader was measured on are not used.

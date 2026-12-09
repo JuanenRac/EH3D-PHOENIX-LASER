@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/window_paths.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The folders of `[paths] allowed` in the window: a settings file that the window loads keeps every file it reads or writes from then on to them, a later file can only narrow them and a
 //! bad list leaves the window as it was. No screen and no machine. Everything is one test because the list is held by the process.
 

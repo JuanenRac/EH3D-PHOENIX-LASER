@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/lbrn2.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The reader of LBRN2 project files (`.lbrn2`, the project format of a laser program of another maker; its names are trademarks of their owners): the shapes of a project become a drawing in millimetres, and the settings of its
 //! layers (`CutSetting`) are kept as hints for the table of layers.
 //!

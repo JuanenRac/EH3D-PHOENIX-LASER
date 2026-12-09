@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/offset.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Moving a closed contour sideways by a distance (the width of the beam, the kerf): outwards or inwards, with round corners where the offset line has to go around a corner and a
 //! point where two offset lines cross. The raw offset line is cleaned of the loops it makes when a feature is narrower than the offset, and then every edge of the result is
 //! checked to be as far from the original as it should be: a contour that cannot be offset correctly (a neck narrower than the beam) gives nothing instead of a wrong line.

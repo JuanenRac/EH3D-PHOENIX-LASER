@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/matrix.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The series of the test grid (`10:50:10`) and the power-against-speed matrix that is made from them, with a random series of a fixed seed.
 
 use eh3d_phoenix_laser::calibrate::{grid, series, Grid, MAX_CELLS, MAX_SERIES};

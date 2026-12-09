@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/shopfloor.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The perforation and the lines cut once, the results and libraries put into a library of materials, the controller in the report and in the window, the extra passes of the window and the
 //! ceiling of a material over them. Everything runs on a computer: no port is opened and nothing is burnt.
 

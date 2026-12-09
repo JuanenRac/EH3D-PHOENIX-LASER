@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/presets.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! Presets of a material and a thickness, given to a layer by copy (assign) or by link: a change of a preset reaches the layers linked to it and says which, a change that any of them cannot take
 //! is refused as a whole, a value over a limit of the machine is never lowered in silence, and a starting point that nobody tried on a machine carries its warning in the eight languages. The
 //! values of the common database of materials are used exactly as the database gives them (with the feature `common-machining`). The random series use a fixed seed.

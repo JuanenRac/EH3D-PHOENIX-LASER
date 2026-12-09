@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/raster.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The G-code of a laser that burns line by line: `M4` (dynamic power: the power follows the speed in the corners), `S0` while it travels and `S<power>` where it burns, one line
 //! left to right, the next right to left. Before and after every line the head runs past the work (the overscan) so that it is at full speed when the laser turns on.
 

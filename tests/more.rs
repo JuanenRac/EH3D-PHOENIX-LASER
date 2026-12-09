@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/more.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! More checks of the engraving: the G-code can be read back into the dots it was made from, the numbers are written the same way every time, the grid of the calibration keeps
 //! its geometry, and the command line says no to what makes no sense.
 

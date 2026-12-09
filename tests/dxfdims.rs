@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/dxfdims.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The measurements of a DXF (`DIMENSION`) are never cut or engraved: they are skipped, and the reading says how many it left out. Drawings written for the tests; nothing is burnt.
 
 use eh3d_phoenix_laser::dxf::{ignored_dimensions, read_dxf};

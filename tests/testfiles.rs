@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/testfiles.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! The two test projects the program writes (the power-against-speed matrix and the y axis test): they are read back by the reader of the program, with the values of every layer, and the
 //! commands that write them refuse what is wrong. A series of random matrices with a fixed seed is written and read back.
 

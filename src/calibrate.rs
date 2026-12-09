@@ -1,3 +1,8 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/calibrate.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
 //! A test grid to find the power and the feed that suit a material: a square for every pair of power and feed, burned line by line. The powers and the feeds can be spread around what a
 //! material of the library says ([`ladder`]), and the grid can burn the number of each column (the power) and of each row (the feed) next to it with a font of strokes ([`Labels`]), so
 //! that the squares can be read on the material when the program is long gone.
