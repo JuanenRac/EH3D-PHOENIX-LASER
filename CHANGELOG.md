@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The test of the documented settings counts the new keys of the server (fix, tests only):** the settings file reads five more keys (the key of the station, plain HTTP to any host, the pin of the certificate, its switch and the keychain), all documented, and the test still asked for the old number.
 - **The BOM and CRLF copies of a private sample keep its bytes (fix, tests only):** they were made from the sample read as text, which changed a file that is not UTF-8; they are now made byte by byte.
 - **A copy of a sample that is refused as text may keep that refusal (fix, tests only):** when the sample itself is refused with a code, its BOM or CRLF copy refused with the same code is no longer counted as a fault.
 
