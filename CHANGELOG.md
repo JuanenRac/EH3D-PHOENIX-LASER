@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The BOM and CRLF copies of a private sample keep its bytes (fix, tests only):** they were made from the sample read as text, which changed a file that is not UTF-8; they are now made byte by byte.
+- **A copy of a sample that is refused as text may keep that refusal (fix, tests only):** when the sample itself is refused with a code, its BOM or CRLF copy refused with the same code is no longer counted as a fault.
+
 - **The token of the server in the keychain of the system (security):** with `server_token_keychain` on in `[server]` (the default, the one switch of the client of the suite), a token written in the settings file is moved to the Windows Credential Manager, the macOS keychain or the Secret Service when the window or `phoenix-laser server` reads the file, and its line is left empty; later runs read it from there. Off, or with no keychain, it stays in the file, which only its owner can read, with a warning. Only the program opens the keychain, never a test. 1 new test.
 
 - **Every code file carries the header of authorship with the mail of the author:** the name of the repository and the path of the file, the author with his mail and the licence; `tools/headers.py` writes it (`--write`) and `tools/ci_validate.py` fails on a code file without it.
