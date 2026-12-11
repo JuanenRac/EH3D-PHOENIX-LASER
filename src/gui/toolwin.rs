@@ -53,14 +53,14 @@ impl App {
         let vl = view_lang(self.win.lang);
         let mut open = self.tools.presets;
         egui::Window::new(T_PRESETS.get(vl))
-            .id(egui::Id::new("tool-presets"))
+            .id(egui::Id::unique("tool-presets"))
             .open(&mut open)
             .default_width(560.0)
             .show(ctx, |ui| self.presets_body(ui));
         self.tools.presets = open;
         let mut open = self.tools.live;
         egui::Window::new(T_LIVE.get(vl))
-            .id(egui::Id::new("tool-live"))
+            .id(egui::Id::unique("tool-live"))
             .open(&mut open)
             .default_width(460.0)
             .show(ctx, |ui| self.live_body(ui));
@@ -70,7 +70,7 @@ impl App {
             self.win.journal_default_file();
         }
         egui::Window::new(T_JOURNAL.get(vl))
-            .id(egui::Id::new("tool-journal"))
+            .id(egui::Id::unique("tool-journal"))
             .open(&mut open)
             .default_width(620.0)
             .show(ctx, |ui| self.journal_body(ui));

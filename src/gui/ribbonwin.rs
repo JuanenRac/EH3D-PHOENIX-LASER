@@ -138,7 +138,7 @@ impl App {
         };
         let enabled = self.win.server_active();
         let words = self.stop_words();
-        let clicked = egui::Area::new(egui::Id::new("emergency-stop"))
+        let clicked = egui::Area::new(egui::Id::unique("emergency-stop"))
             .order(egui::Order::Tooltip)
             .fixed_pos(slot.min)
             .constrain(false)
@@ -173,7 +173,7 @@ impl App {
         let vl = view_lang(self.win.lang);
         let mut close = false;
         egui::Window::new(ribbon::W_NOT_YET_TITLE.get(vl))
-            .id(egui::Id::new("not-yet"))
+            .id(egui::Id::unique("not-yet"))
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_max_width(520.0);
