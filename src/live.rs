@@ -36,6 +36,11 @@ impl Default for LiveSettings {
 }
 
 impl LiveSettings {
+    /// Whether the range lets the adjustment raise a value over what the program has: with the default range (it ends at 100 %) it does not.
+    pub fn may_raise(&self) -> bool {
+        self.power_max_percent > 100.0 || self.speed_max_percent > 100.0
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         for (name, lo, hi) in [
             ("power", self.power_min_percent, self.power_max_percent),
@@ -113,6 +118,11 @@ pub struct Adjusted {
 }
 
 impl Adjusted {
+    /// Whether the value to use is more than the value the program has (the adjustment raises it). A value that a limit brought back to what the program has is not a raise.
+    pub fn raises(&self) -> bool {
+        self.applied_percent > 100.0 + 1e-9
+    }
+
     /// What a person is told when the value was held, in a language; `None` when it was used as asked.
     pub fn warning(&self, lang: Lang) -> Option<String> {
         let by = self.held?;
@@ -234,6 +244,29 @@ mod tests {
         assert_eq!((up.value, up.held), (30.0, Some(Held::Range)));
         let low = speed(&s, 1000.0, 1.0).unwrap();
         assert_eq!((low.value, low.held), (100.0, Some(Held::Range)));
+    }
+
+    #[test]
+    fn only_a_range_over_a_hundred_percent_lets_a_value_be_raised() {
+        let s = Settings::default();
+        assert!(!s.live.may_raise());
+        let a = power(&s, Target::Program, 30.0, 150.0).unwrap();
+        assert!(!a.raises());
+        let mut wide = Settings::default();
+        wide.live.power_max_percent = 150.0;
+        wide.live.speed_max_percent = 100.0;
+        assert!(wide.live.may_raise());
+        let up = power(&wide, Target::Program, 20.0, 150.0).unwrap();
+        assert!(up.raises(), "{up:?}");
+        let same = power(&wide, Target::Program, 20.0, 100.0).unwrap();
+        assert!(!same.raises());
+        let low = power(&wide, Target::Program, 20.0, 50.0).unwrap();
+        assert!(!low.raises());
+        // a limit of the machine that holds the value at what the program has is no raise
+        wide.machine.max_power_percent = 20.0;
+        let held = power(&wide, Target::Program, 20.0, 150.0).unwrap();
+        assert!(!held.raises(), "{held:?}");
+        assert_eq!(held.held, Some(Held::Machine));
     }
 
     #[test]

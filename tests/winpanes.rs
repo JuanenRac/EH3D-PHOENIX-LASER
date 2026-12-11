@@ -1,0 +1,248 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - tests/winpanes.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+//! The presets linked to the layers, the live adjustment and the journal of the jobs in the window, without a screen: a preset is copied or linked into the table of layers with the limits of
+//! the boxes holding, a change of a preset reaches the layers linked to it or none, a value is raised by the live adjustment only when the settings allow it and the raise is confirmed, and
+//! the journal never writes over a file that is not a journal. Drawings written for the tests; nothing is burnt.
+
+use std::fs;
+use std::path::PathBuf;
+
+use eh3d_phoenix_laser::lang::Lang;
+use eh3d_phoenix_laser::winpresets::LinkState;
+use eh3d_phoenix_laser::window::{Key, LayerField, Window};
+
+const DRAWING: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><rect id=\"a\" x=\"1\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/><rect id=\"b\" x=\"20\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/></svg>";
+
+fn folder(tag: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("winpanes_{tag}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn open(tag: &str) -> (Window, PathBuf) {
+    let dir = folder(tag);
+    let drawing = dir.join("two.svg");
+    fs::write(&drawing, DRAWING).unwrap();
+    let mut w = Window::new(Lang::En);
+    assert!(w.open_vector(&drawing));
+    assert!(!w.rows.is_empty());
+    (w, dir)
+}
+
+fn row_power(w: &Window) -> String {
+    w.rows[0].fields[LayerField::Power as usize].clone()
+}
+
+fn set_box(w: &mut Window, key: Key, text: &str) {
+    let at = w.fields.iter().position(|f| f.key == key).unwrap();
+    w.set_field(at, text.to_string());
+}
+
+/// A window with a preset made from the first layer (power 30, speed 600, one pass).
+fn with_preset(tag: &str) -> (Window, PathBuf) {
+    let (mut w, dir) = open(tag);
+    w.set_layer_field(0, LayerField::Power, "30".to_string());
+    w.set_layer_field(0, LayerField::Speed, "600".to_string());
+    w.set_layer_field(0, LayerField::Passes, "1".to_string());
+    w.presets_pane.new_name = "birch".to_string();
+    w.presets_pane.new_material = "wood/birch-plywood".to_string();
+    assert!(w.preset_from_row(0), "{:?}", w.presets_pane.notes);
+    (w, dir)
+}
+
+#[test]
+fn a_preset_is_made_from_a_layer_and_a_name_is_taken_only_once() {
+    let (mut w, _) = with_preset("make");
+    assert_eq!(w.presets_pane.book.presets.len(), 1);
+    let p = &w.presets_pane.book.presets[0];
+    assert_eq!((p.power_percent, p.speed_mm_min, p.passes), (30.0, 600.0, 1));
+    // it was not tried on a machine, and says so
+    assert!(!p.verified && p.warning(Lang::En).is_some());
+    assert_eq!(w.presets_pane.values, ["30", "600", "1"]);
+    assert!(!w.preset_from_row(0));
+    assert!(w.presets_pane.refused);
+    assert_eq!(w.presets_pane.book.presets.len(), 1);
+    // no name, no preset
+    w.presets_pane.new_name = String::new();
+    assert!(!w.preset_from_row(0));
+}
+
+#[test]
+fn a_layer_is_given_a_preset_by_copy_or_by_link_and_shows_how_it_stands() {
+    let (mut w, _) = with_preset("give");
+    assert_eq!(w.link_state(0), LinkState::Free);
+    w.set_layer_field(0, LayerField::Power, "10".to_string());
+    assert!(w.preset_give(0, false), "{:?}", w.presets_pane.notes);
+    assert_eq!(row_power(&w), "30");
+    assert_eq!(w.link_state(0), LinkState::Copy);
+    w.set_layer_field(0, LayerField::Power, "10".to_string());
+    assert!(w.preset_give(0, true));
+    assert_eq!(w.link_state(0), LinkState::Linked);
+    assert_eq!(w.preset_of_row(0).as_deref(), Some("birch"));
+    // the warning of a preset nobody tried comes with the link
+    assert!(w
+        .presets_pane
+        .notes
+        .iter()
+        .any(|n| n.contains("birch")));
+    // a box changed by hand is told, and the links taken up again bring the values back
+    w.set_layer_field(0, LayerField::Power, "12".to_string());
+    assert_eq!(w.link_state(0), LinkState::Changed);
+    assert!(w.presets_apply_links(), "{:?}", w.presets_pane.notes);
+    assert_eq!(row_power(&w), "30");
+    assert_eq!(w.link_state(0), LinkState::Linked);
+    // a cut link keeps the values and follows no more
+    assert!(w.preset_unlink(0));
+    assert_eq!(w.link_state(0), LinkState::Copy);
+    assert!(!w.preset_unlink(0));
+}
+
+#[test]
+fn a_change_of_a_preset_reaches_the_linked_layer_or_nothing_changes() {
+    let (mut w, _) = with_preset("change");
+    set_box(&mut w, Key::MaxPower, "40");
+    assert!(w.preset_give(0, true), "{:?}", w.presets_pane.notes);
+    w.presets_pane.values = ["25".to_string(), "700".to_string(), "2".to_string()];
+    assert!(w.preset_change(), "{:?}", w.presets_pane.notes);
+    assert_eq!(row_power(&w), "25");
+    assert_eq!(w.rows[0].fields[LayerField::Passes as usize], "2");
+    assert_eq!(w.link_state(0), LinkState::Linked);
+    // a power over the limit of the machine is refused as a whole: the preset and the layer stay
+    w.presets_pane.values = ["60".to_string(), "700".to_string(), "2".to_string()];
+    assert!(!w.preset_change());
+    assert!(w.presets_pane.refused);
+    assert_eq!(row_power(&w), "25");
+    assert_eq!(w.presets_pane.book.presets[0].power_percent, 25.0);
+    // a box that is not a number changes nothing either
+    w.presets_pane.values = ["x".to_string(), "700".to_string(), "2".to_string()];
+    assert!(!w.preset_change());
+    assert_eq!(w.presets_pane.book.presets[0].power_percent, 25.0);
+}
+
+#[test]
+fn the_book_is_written_to_its_own_file_and_never_over_another_one() {
+    let (mut w, dir) = with_preset("file");
+    let book = dir.join("book.cfg");
+    assert!(w.book_save(&book), "{:?}", w.presets_pane.notes);
+    assert!(book.is_file());
+    // the file of the book may be written again, a file that is another one never
+    assert!(w.book_save(&book));
+    let other = dir.join("two.svg");
+    let before = fs::read(&other).unwrap();
+    assert!(!w.book_save(&other));
+    assert_eq!(fs::read(&other).unwrap(), before);
+    // read back in a window of its own
+    let (mut again, _) = open("file_again");
+    assert!(again.book_load(&book), "{:?}", again.presets_pane.notes);
+    assert_eq!(again.presets_pane.book, w.presets_pane.book);
+    assert_eq!(again.presets_pane.values, ["30", "600", "1"]);
+    // a text that is not a book is refused and the book in use stays
+    let junk = dir.join("junk.cfg");
+    fs::write(&junk, "[preset x]\npower = banana\n").unwrap();
+    assert!(!again.book_load(&junk));
+    assert_eq!(again.presets_pane.book, w.presets_pane.book);
+    assert!(!again.book_load(&dir.join("not_there.cfg")));
+}
+
+#[test]
+fn the_live_adjustment_only_lowers_unless_the_settings_let_it_raise() {
+    let (mut w, _) = open("live");
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    assert!(!w.live_may_raise());
+    w.live_pane.power_text = "50".to_string();
+    w.live_pane.speed_text = "80".to_string();
+    let view = w.live_view().unwrap();
+    assert!(view.is_ok() && !view.raises());
+    assert!(w.live_apply());
+    assert_eq!(row_power(&w), "10");
+    assert_eq!(w.rows[0].fields[LayerField::Speed as usize], "800");
+    // what was asked is the new hundred percent
+    assert_eq!(w.live_pane.power_text, "100");
+    // more than the program has is held at what the program has, and is no raise
+    w.live_pane.power_text = "150".to_string();
+    let view = w.live_view().unwrap();
+    assert!(!view.raises());
+    assert!(w.live_apply());
+    assert_eq!(row_power(&w), "10");
+    // nothing can be confirmed when the settings do not allow a raise
+    assert!(!w.live_confirm());
+    // a percent that is not a number writes nothing
+    w.live_pane.power_text = "abc".to_string();
+    assert!(!w.live_apply());
+    assert_eq!(row_power(&w), "10");
+}
+
+#[test]
+fn a_raise_needs_the_settings_the_confirmation_and_stays_under_the_limits() {
+    let (mut w, _) = open("raise");
+    w.settings.live.power_max_percent = 150.0;
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    assert!(w.live_may_raise());
+    w.live_pane.power_text = "120".to_string();
+    assert!(w.live_view().unwrap().raises());
+    // not written until it is confirmed
+    assert!(!w.live_apply());
+    assert_eq!(row_power(&w), "20");
+    assert!(w.live_confirm());
+    assert!(w.live_confirmed());
+    // a different percent loses the confirmation
+    w.live_pane.power_text = "130".to_string();
+    assert!(!w.live_confirmed());
+    assert!(!w.live_apply());
+    assert!(w.live_confirm());
+    assert!(w.live_apply(), "{:?}", w.live_pane.note);
+    assert_eq!(row_power(&w), "26");
+    // the limit of the boxes holds over the range: nothing goes over the power of the machine
+    set_box(&mut w, Key::MaxPower, "30");
+    w.live_pane.power_text = "150".to_string();
+    let view = w.live_view().unwrap();
+    let held = view.power.unwrap();
+    assert!(held.value <= 30.0 + 1e-9, "{held:?}");
+}
+
+#[test]
+fn the_journal_notes_the_program_that_was_worked_out_and_is_never_written_over_a_file_that_is_not_one() {
+    let (mut w, dir) = open("journal");
+    let log = dir.join("jobs.journal");
+    w.journal_pane.file_text = log.display().to_string();
+    // nothing worked out, nothing noted
+    assert!(!w.journal_add());
+    assert!(!log.exists());
+    assert!(w.compute(), "{:?}", w.status);
+    w.journal_pane.material = "birch".to_string();
+    w.journal_pane.who = "me".to_string();
+    assert!(w.journal_add(), "{:?}", w.journal_pane.message);
+    assert_eq!(w.journal_pane.entries.len(), 1);
+    assert!(w.journal_has_program());
+    assert!(w.journal_add());
+    assert_eq!(w.journal_pane.entries.len(), 2);
+    // read back by another window
+    let mut other = Window::new(Lang::En);
+    other.journal_pane.file_text = log.display().to_string();
+    assert!(other.journal_load());
+    assert_eq!(other.journal_pane.entries.len(), 2);
+    assert_eq!(other.journal_pane.entries[0].who, "me");
+    // a box with a line break is refused
+    w.journal_pane.note = "a\nb".to_string();
+    assert!(!w.journal_add());
+    assert_eq!(w.journal_pane.entries.len(), 2);
+    w.journal_pane.note = String::new();
+    // a change of a box makes the program old: it is not noted until it is worked out again
+    w.set_layer_field(0, LayerField::Power, "5".to_string());
+    assert!(!w.journal_add());
+    // a file that is not a journal is left as it is
+    let notes = dir.join("notes.txt");
+    fs::write(&notes, "shopping list\n").unwrap();
+    assert!(w.compute());
+    w.journal_pane.file_text = notes.display().to_string();
+    assert!(!w.journal_add());
+    assert_eq!(fs::read_to_string(&notes).unwrap(), "shopping list\n");
+    assert!(!w.journal_load());
+}

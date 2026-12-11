@@ -1,0 +1,198 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/winlive.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+// EH3D-PHOENIX-LASER - the live adjustment of the power and of the speed, in the window.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+//! The part of the state of the window for the live adjustment: the layer whose power and speed are adjusted, the two percents that are asked and what the limits of `live` make of them. The
+//! default only lowers a value (the range of `[live]` ends at 100 %); a settings file that lets the range go over 100 % lets the adjustment raise a value, and then every raise has to be
+//! confirmed once, for the percents that are asked, before it is written, and it never goes over the limits of the machine or of the server. The adjusted values are written into the table of
+//! layers (the program is then worked out and sent again): nothing here reaches a job that already runs, because the server has no route for it. All of it is tested without a screen.
+
+use crate::live::{self, Adjusted, Target};
+use crate::vconfig::Settings;
+use crate::window::{Key, LayerField, Window};
+
+/// What the window keeps for the live adjustment.
+#[derive(Debug, Clone)]
+pub struct LivePane {
+    /// The row of the table of layers that is adjusted (without a table, the engraving of the picture).
+    pub row: usize,
+    /// The percents asked, as they are typed.
+    pub power_text: String,
+    pub speed_text: String,
+    /// The percents for which a raise was confirmed (the confirmation is lost when a percent changes).
+    confirmed: Option<(String, String)>,
+    /// What the last action said.
+    pub note: Option<String>,
+}
+
+impl Default for LivePane {
+    fn default() -> Self {
+        LivePane {
+            row: 0,
+            power_text: "100".to_string(),
+            speed_text: "100".to_string(),
+            confirmed: None,
+            note: None,
+        }
+    }
+}
+
+/// What the limits make of the two percents that were asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveView {
+    pub power: Result<Adjusted, String>,
+    pub speed: Result<Adjusted, String>,
+}
+
+impl LiveView {
+    /// Whether the adjustment would raise the power or the speed over what the program has.
+    pub fn raises(&self) -> bool {
+        [&self.power, &self.speed]
+            .iter()
+            .any(|r| r.as_ref().is_ok_and(Adjusted::raises))
+    }
+
+    /// Whether both values are good to be written.
+    pub fn is_ok(&self) -> bool {
+        self.power.is_ok() && self.speed.is_ok()
+    }
+}
+
+/// A value to be typed in a box: cut down to three decimals (never rounded up, so a limit is never passed by the cut).
+pub fn typed(v: f64) -> String {
+    format!("{}", (v * 1000.0).floor() / 1000.0)
+}
+
+impl Window {
+    /// The names of what can be adjusted: the layers of the table, or the engraving of a picture.
+    pub fn live_targets(&self) -> Vec<String> {
+        if self.rows.is_empty() {
+            vec![String::new()]
+        } else {
+            self.rows.iter().map(|r| r.key.clone()).collect()
+        }
+    }
+
+    /// Whether the settings let the adjustment go over what the program has.
+    pub fn live_may_raise(&self) -> bool {
+        self.settings.live.may_raise()
+    }
+
+    /// The settings with the limits of the boxes of the window, which are the ones that hold when the program is worked out.
+    fn live_settings(&self) -> Result<Settings, String> {
+        let mut s = self.settings.clone();
+        let (power, speed) = self.limits().map_err(|e| e.text(self.lang))?;
+        s.machine.max_power_percent = power;
+        s.machine.max_speed_mm_min = speed;
+        Ok(s)
+    }
+
+    /// The power (a percent of full power) and the speed (mm/min) the program has for what is adjusted.
+    pub fn live_programmed(&self) -> Result<(f64, f64), String> {
+        if self.rows.is_empty() {
+            let number = |key: Key| {
+                self.fields
+                    .iter()
+                    .find(|f| f.key == key)
+                    .and_then(|f| f.text.trim().parse::<f64>().ok())
+                    .filter(|v| v.is_finite())
+            };
+            return match (number(Key::Power), number(Key::Feed)) {
+                (Some(p), Some(f)) => Ok((p, f)),
+                _ => Err("the power and the feed of the boxes are not numbers".to_string()),
+            };
+        }
+        let row = self
+            .rows
+            .get(self.live_pane.row)
+            .ok_or_else(|| "there is no such layer".to_string())?;
+        let p = self.layer_params(row).map_err(|e| e.text(self.lang))?;
+        Ok((p.power_percent, p.speed_mm_min))
+    }
+
+    fn live_percent(text: &str, what: &str) -> Result<f64, String> {
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| format!("the {what} percent '{}' is not a number", text.trim()))
+    }
+
+    /// What the limits make of the percents that are typed, for the layer that is chosen.
+    pub fn live_view(&self) -> Result<LiveView, String> {
+        let s = self.live_settings()?;
+        let (power, speed) = self.live_programmed()?;
+        let pane = &self.live_pane;
+        let power = Window::live_percent(&pane.power_text, "power")
+            .and_then(|asked| live::power(&s, Target::Program, power, asked));
+        let speed = Window::live_percent(&pane.speed_text, "speed")
+            .and_then(|asked| live::speed(&s, speed, asked));
+        Ok(LiveView { power, speed })
+    }
+
+    /// Whether the raise of the percents that are typed was confirmed.
+    pub fn live_confirmed(&self) -> bool {
+        let pane = &self.live_pane;
+        pane.confirmed
+            .as_ref()
+            .is_some_and(|(p, s)| *p == pane.power_text && *s == pane.speed_text)
+    }
+
+    /// Confirms the raise for the percents that are typed now. Only a raise that the settings allow can be confirmed.
+    pub fn live_confirm(&mut self) -> bool {
+        if !self.live_may_raise() {
+            self.live_pane.note = Some("the settings do not let the adjustment raise a value".to_string());
+            return false;
+        }
+        self.live_pane.confirmed = Some((
+            self.live_pane.power_text.clone(),
+            self.live_pane.speed_text.clone(),
+        ));
+        true
+    }
+
+    /// Writes the adjusted power and speed into the layer that is chosen (or into the boxes of the engraving). A raise needs the confirmation of the percents that are typed; a value that a
+    /// limit held is written as the limit left it. The program is then to be worked out again.
+    pub fn live_apply(&mut self) -> bool {
+        let view = match self.live_view() {
+            Ok(v) => v,
+            Err(e) => {
+                self.live_pane.note = Some(e);
+                return false;
+            }
+        };
+        let (Ok(power), Ok(speed)) = (&view.power, &view.speed) else {
+            let why = [&view.power, &view.speed]
+                .iter()
+                .find_map(|r| r.as_ref().err().cloned())
+                .unwrap_or_default();
+            self.live_pane.note = Some(why);
+            return false;
+        };
+        if view.raises() && !self.live_confirmed() {
+            self.live_pane.note = Some("a raise has to be confirmed first".to_string());
+            return false;
+        }
+        let (power_text, speed_text) = (typed(power.value), typed(speed.value));
+        if self.rows.is_empty() {
+            for (key, text) in [(Key::Power, power_text), (Key::Feed, speed_text)] {
+                if let Some(at) = self.fields.iter().position(|f| f.key == key) {
+                    self.set_field(at, text);
+                }
+            }
+        } else {
+            let row = self.live_pane.row;
+            self.set_layer_field(row, LayerField::Power, power_text);
+            self.set_layer_field(row, LayerField::Speed, speed_text);
+        }
+        self.live_pane.note = None;
+        // what was asked is the new 100 %: the program has these values now
+        self.live_pane.power_text = "100".to_string();
+        self.live_pane.speed_text = "100".to_string();
+        self.live_pane.confirmed = None;
+        true
+    }
+}
