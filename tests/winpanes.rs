@@ -104,7 +104,7 @@ fn a_layer_is_given_a_preset_by_copy_or_by_link_and_shows_how_it_stands() {
 #[test]
 fn a_change_of_a_preset_reaches_the_linked_layer_or_nothing_changes() {
     let (mut w, _) = with_preset("change");
-    set_box(&mut w, Key::MaxPower, "40");
+    set_box(&mut w, Key::MaxPower, "55");
     assert!(w.preset_give(0, true), "{:?}", w.presets_pane.notes);
     w.presets_pane.values = ["25".to_string(), "700".to_string(), "2".to_string()];
     assert!(w.preset_change(), "{:?}", w.presets_pane.notes);
