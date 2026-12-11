@@ -31,13 +31,18 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-// the colours of the theme Forge, the one the other programs of the suite start with: amber on charcoal
+// the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
+mod glyphs;
+mod ribbon;
+mod ribbonui;
+mod ribbonwin;
+mod toolwin;
+
+// the colours of the theme Forge (charcoal and warm greys, with the crimson of the program for what is chosen); amber stays only for what a person should be careful about
 const BACKGROUND: Color32 = Color32::from_rgb(0x0f, 0x0d, 0x0b);
 /// The strip at the top of the panel of the preview that the key of the colours takes: three rows for the powers, one in a low panel or for a cut.
 const KEY_TALL: f32 = 66.0;
 const KEY_LOW: f32 = 28.0;
-/// The room the word and the box of the language need at the right end of the top bar.
-const LANGUAGE_ROOM: f32 = 220.0;
 /// Under this height of the panel the key of the powers is drawn in one row.
 const KEY_ONE_ROW_BELOW: f32 = 260.0;
 
@@ -118,6 +123,10 @@ struct App {
     recent_added: Vec<String>,
     /// The panel of the attachments of the project of the suite.
     attachments: AttachPanel,
+    /// The ribbon: the view that is chosen, the room of the stop and the list of what is not there yet.
+    ribbon: ribbonwin::RibbonUi,
+    /// The windows of the presets, of the live adjustment and of the journal that are open.
+    tools: toolwin::Tools,
 }
 
 impl App {
@@ -157,6 +166,8 @@ impl App {
                 crate::eh3dfile::BRANCH,
                 env!("CARGO_PKG_VERSION"),
             )),
+            ribbon: ribbonwin::RibbonUi::default(),
+            tools: toolwin::Tools::default(),
         }
     }
 
@@ -191,75 +202,6 @@ impl App {
             job,
             export,
         });
-    }
-
-    fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let lang = self.win.lang;
-        egui::Panel::top("top").show(ui, |ui| {
-            // what does not fit goes to a further row, whole: nothing lies over anything else in a narrow window
-            ui.horizontal_wrapped(|ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                let own = program_text(ui.visuals());
-                ui.label(
-                    egui::RichText::new("EH3D-PHOENIX-LASER")
-                        .strong()
-                        .size(18.0)
-                        .color(own),
-                );
-                ui.separator();
-                if ui.button(Msg::OpenImage.tr(lang)).clicked() {
-                    self.ask(Job::OpenImage);
-                }
-                if ui.button(Msg::OpenSettings.tr(lang)).clicked() {
-                    self.ask(Job::OpenConfig);
-                }
-                if ui.button(Msg::OpenGcode.tr(lang)).clicked() {
-                    self.ask(Job::OpenGcode);
-                }
-                let can = self.win.can_compute();
-                if ui
-                    .add_enabled(can, egui::Button::new(Msg::Compute.tr(lang)))
-                    .clicked()
-                {
-                    self.do_compute();
-                }
-                if ui
-                    .add_enabled(
-                        self.win.can_export(),
-                        egui::Button::new(Msg::ExportGcode.tr(lang)),
-                    )
-                    .clicked()
-                {
-                    self.do_export();
-                }
-                if ui
-                    .add_enabled(self.win.has_work(), egui::Button::new(Msg::Fit.tr(lang)))
-                    .clicked()
-                {
-                    self.fit_pending = true;
-                }
-                // the language stands at the right end of the row while there is room for it there
-                if ui.available_size_before_wrap().x >= LANGUAGE_ROOM {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        self.language_box(ui);
-                        ui.label(egui::RichText::new(Msg::Language.tr(lang)).color(DIM));
-                    });
-                } else {
-                    ui.label(egui::RichText::new(Msg::Language.tr(lang)).color(DIM));
-                    self.language_box(ui);
-                }
-            });
-        });
-    }
-
-    fn language_box(&mut self, ui: &mut egui::Ui) {
-        egui::ComboBox::from_id_salt("language")
-            .selected_text(self.win.lang.name())
-            .show_ui(ui, |ui| {
-                for l in Lang::ALL {
-                    ui.selectable_value(&mut self.win.lang, l, l.name());
-                }
-            });
     }
 
     // ------------------------------------------------------------ the panels of the window: each draws what is left of its group
@@ -587,20 +529,10 @@ impl App {
         }
     }
 
-    /// The things that are always in sight, in every workspace and outside the panels: the stop of the job and the state of the interlocks.
+    /// The state of the interlocks, always in sight at the bottom, in every workspace and outside the panels. The stop of the job is the first button of the ribbon (`ribbonwin`).
     fn safety_bar(&mut self, ui: &mut egui::Ui) {
-        let lang = self.win.lang;
         egui::Panel::bottom("safety").show(ui, |ui| {
             ui.horizontal(|ui| {
-                let stop = egui::Button::new(
-                    egui::RichText::new(Msg::ServerStop.tr(lang))
-                        .strong()
-                        .color(Color32::WHITE),
-                )
-                .fill(DANGER);
-                if ui.add_enabled(self.win.server_active(), stop).clicked() {
-                    self.win.server_stop();
-                }
                 let text = egui::RichText::new(self.win.safety_line());
                 ui.label(if self.win.safety_problem() {
                     text.color(DANGER)
@@ -2627,6 +2559,13 @@ fn view_lang(lang: Lang) -> eh3d_view::texts::Lang {
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl Shell {
+    /// One frame of the window.
+    fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.flush_dock();
         let (lang, facts) = {
@@ -2646,7 +2585,7 @@ impl eframe::App for Shell {
         });
         {
             let mut app = self.app.borrow_mut();
-            app.top_bar(ui);
+            app.ribbon_bar(ui);
             app.suite_bar(ui);
             app.status_bar(ui);
             app.safety_bar(ui);
@@ -2657,6 +2596,10 @@ impl eframe::App for Shell {
         self.after(chosen, &ctx);
         {
             let mut app = self.app.borrow_mut();
+            // the stop is drawn over everything the frame and the windows drew
+            app.stop_button(&ctx);
+            app.tool_windows(&ctx);
+            app.not_yet_window(&ctx);
             app.dialog_window(&ctx);
             app.confirm_window(&ctx);
             app.suite_list_window(&ctx);
@@ -2730,35 +2673,39 @@ fn program_text(v: &egui::Visuals) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// The colours of the theme Forge for the controls of egui.
+/// The crimson of the program (the accent of PHOENIX-LASER in the suite), as a colour of egui.
+fn crimson() -> Color32 {
+    let [r, g, b] = eh3d_dock::about::Phoenix::Laser.accent();
+    Color32::from_rgb(r, g, b)
+}
+
+/// The colours of the theme Forge for the controls of egui, with the crimson of the program as the colour of what is chosen, of the buttons that answer the pointer and of the borders.
 fn apply_theme(ctx: &egui::Context, theme: ShotTheme) {
-    match theme {
-        ShotTheme::Forge => {}
-        ShotTheme::Dark => {
-            ctx.set_visuals(egui::Visuals::dark());
-            return;
-        }
-        ShotTheme::Light => {
-            ctx.set_visuals(egui::Visuals::light());
-            return;
-        }
+    let accent = crimson();
+    let mut v = match theme {
+        ShotTheme::Forge | ShotTheme::Dark => egui::Visuals::dark(),
+        ShotTheme::Light => egui::Visuals::light(),
+    };
+    // the buttons of the ribbon take their colour from the colour of the links
+    v.hyperlink_color = accent;
+    if theme == ShotTheme::Forge {
+        v.panel_fill = PANEL;
+        v.window_fill = RAISED;
+        v.extreme_bg_color = Color32::from_rgb(0x14, 0x11, 0x0e);
+        v.override_text_color = Some(TEXT);
+        v.selection.bg_fill = accent.gamma_multiply(0.45);
+        v.selection.stroke = Stroke::new(1.5, accent);
+        v.widgets.inactive.bg_stroke = Stroke::new(1.0, accent.gamma_multiply(0.45));
+        v.widgets.inactive.weak_bg_fill = RAISED;
+        v.widgets.hovered.bg_stroke = Stroke::new(1.5, accent);
+        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x33, 0x1c, 0x1c);
+        v.widgets.active.bg_stroke = Stroke::new(2.0, accent);
+        v.widgets.inactive.corner_radius = 6.0.into();
+        v.widgets.hovered.corner_radius = 6.0.into();
+        v.widgets.active.corner_radius = 6.0.into();
+    } else {
+        v.selection.stroke = Stroke::new(1.5, accent);
     }
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = PANEL;
-    v.window_fill = RAISED;
-    v.extreme_bg_color = Color32::from_rgb(0x14, 0x11, 0x0e);
-    v.override_text_color = Some(TEXT);
-    v.selection.bg_fill = Color32::from_rgba_unmultiplied(0xff, 0xb0, 0x00, 110);
-    v.selection.stroke = Stroke::new(1.5, ACCENT);
-    v.widgets.inactive.bg_stroke =
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xff, 0xb0, 0x00, 110));
-    v.widgets.inactive.weak_bg_fill = RAISED;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.5, ACCENT);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x33, 0x28, 0x1c);
-    v.widgets.active.bg_stroke = Stroke::new(2.0, ACCENT);
-    v.widgets.inactive.corner_radius = 6.0.into();
-    v.widgets.hovered.corner_radius = 6.0.into();
-    v.widgets.active.corner_radius = 6.0.into();
     ctx.set_visuals(v);
 }
 
@@ -3124,70 +3071,5 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    /// The top bar takes as many rows as it needs: its buttons and the box of the language are whole at every width and in every language.
-    #[test]
-    fn the_top_bar_cuts_nothing_in_a_narrow_window() {
-        for lang in Lang::ALL {
-            let mut app = App::build(lang, None, false);
-            for width in [760.0, 900.0, 1000.0, 1280.0, 1920.0] {
-                let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 600.0));
-                let ctx = egui::Context::default();
-                let input = || egui::RawInput {
-                    screen_rect: Some(screen),
-                    ..Default::default()
-                };
-                for _ in 0..3 {
-                    ctx.run_ui(input(), |ui| app.top_bar(ui))
-                        .drop_without_applying_deltas();
-                }
-                let out = ctx.run_ui(input(), |ui| app.top_bar(ui));
-                let words = [
-                    Msg::OpenImage.tr(lang),
-                    Msg::OpenSettings.tr(lang),
-                    Msg::OpenGcode.tr(lang),
-                    Msg::Compute.tr(lang),
-                    Msg::ExportGcode.tr(lang),
-                    Msg::Fit.tr(lang),
-                    Msg::Language.tr(lang),
-                    lang.name(),
-                ];
-                let texts: Vec<(&str, Rect, Rect)> = out
-                    .shapes
-                    .iter()
-                    .filter_map(|c| match &c.shape {
-                        egui::Shape::Text(t) => Some((
-                            t.galley.text(),
-                            c.shape.visual_bounding_rect(),
-                            c.clip_rect.intersect(screen),
-                        )),
-                        _ => None,
-                    })
-                    .collect();
-                for word in words {
-                    let found: Vec<_> = texts.iter().filter(|t| t.0 == word).collect();
-                    assert!(!found.is_empty(), "{lang:?} {width}: {word} is not drawn");
-                    for (_, place, room) in found {
-                        assert!(
-                            room.expand(0.5).contains_rect(*place),
-                            "{lang:?} {width}: {word} is cut: {place:?} in {room:?}"
-                        );
-                    }
-                }
-                for (i, a) in texts.iter().enumerate() {
-                    for b in &texts[i + 1..] {
-                        assert!(
-                            !a.1.shrink(0.5).intersects(b.1.shrink(0.5)),
-                            "{lang:?} {width}: {} lies over {}",
-                            a.0,
-                            b.0
-                        );
-                    }
-                }
-                drop(texts);
-                out.drop_without_applying_deltas();
-            }
-        }
     }
 }

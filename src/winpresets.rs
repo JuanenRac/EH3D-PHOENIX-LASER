@@ -114,7 +114,9 @@ impl Window {
             .and_then(|bytes| {
                 String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))
             })
-            .and_then(|text| Book::from_text(&text).map_err(|e| format!("{}: {e}", path.display())));
+            .and_then(|text| {
+                Book::from_text(&text).map_err(|e| format!("{}: {e}", path.display()))
+            });
         match read {
             Ok(book) => {
                 let notes = book.describe(self.lang);
@@ -149,7 +151,11 @@ impl Window {
                 path.display()
             ));
         }
-        if self.config_path.as_deref().is_some_and(|p| same_file(p, path)) {
+        if self
+            .config_path
+            .as_deref()
+            .is_some_and(|p| same_file(p, path))
+        {
             return self.presets_refuse(format!(
                 "{}: it is the file of settings; the book is kept in a file of its own",
                 path.display()
@@ -316,11 +322,15 @@ impl Window {
         let [power, speed, passes] = self.presets_pane.values.clone();
         let power = match power.trim().parse::<f64>() {
             Ok(v) if v.is_finite() => v,
-            _ => return self.presets_refuse(format!("the power '{}' is not a number", power.trim())),
+            _ => {
+                return self.presets_refuse(format!("the power '{}' is not a number", power.trim()))
+            }
         };
         let speed = match speed.trim().parse::<f64>() {
             Ok(v) if v.is_finite() => v,
-            _ => return self.presets_refuse(format!("the speed '{}' is not a number", speed.trim())),
+            _ => {
+                return self.presets_refuse(format!("the speed '{}' is not a number", speed.trim()))
+            }
         };
         let passes = match passes.trim().parse::<u32>() {
             Ok(v) => v,

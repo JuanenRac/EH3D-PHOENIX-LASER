@@ -144,7 +144,8 @@ impl Window {
     /// Confirms the raise for the percents that are typed now. Only a raise that the settings allow can be confirmed.
     pub fn live_confirm(&mut self) -> bool {
         if !self.live_may_raise() {
-            self.live_pane.note = Some("the settings do not let the adjustment raise a value".to_string());
+            self.live_pane.note =
+                Some("the settings do not let the adjustment raise a value".to_string());
             return false;
         }
         self.live_pane.confirmed = Some((

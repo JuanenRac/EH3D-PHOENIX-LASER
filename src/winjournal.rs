@@ -85,7 +85,10 @@ impl Window {
             return self.journal_say(true, "the file of the journal is not named".to_string());
         }
         let Some(done) = self.done.clone() else {
-            return self.journal_say(true, "there is no program yet: work it out first".to_string());
+            return self.journal_say(
+                true,
+                "there is no program yet: work it out first".to_string(),
+            );
         };
         if self.stale {
             return self.journal_say(
@@ -93,7 +96,11 @@ impl Window {
                 "the program is not the one of the boxes any more: work it out again".to_string(),
             );
         }
-        if self.config_path.as_deref().is_some_and(|p| same_file(p, &path)) {
+        if self
+            .config_path
+            .as_deref()
+            .is_some_and(|p| same_file(p, &path))
+        {
             return self.journal_say(
                 true,
                 format!(
@@ -103,15 +110,16 @@ impl Window {
             );
         }
         let Some(verdict) = self.verdict_of(&done.gcode, done.s_max) else {
-            return self.journal_say(true, "the check of the program could not be made".to_string());
+            return self.journal_say(
+                true,
+                "the check of the program could not be made".to_string(),
+            );
         };
         let seconds = match SystemTime::now().duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs(),
             Err(_) => {
-                return self.journal_say(
-                    true,
-                    "the clock of the computer is before 1970".to_string(),
-                )
+                return self
+                    .journal_say(true, "the clock of the computer is before 1970".to_string())
             }
         };
         let name = done

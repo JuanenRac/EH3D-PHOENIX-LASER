@@ -368,7 +368,7 @@
         {
           "name": "verify.rs",
           "desc": {
-            "en": "the check of a program: its SHA-256, what it does and a verdict against the limits of the machine",
+            "en": "the check of a program: its SHA-256, what it does and a verdict against the limits",
             "es": "la comprobación de un programa: su SHA-256, lo que hace y un veredicto frente a los límites de la máquina",
             "de": "die Prüfung eines Programms: sein SHA-256, was es tut und ein Urteil gegen die Grenzen der Maschine",
             "fr": "la vérification d'un programme : son SHA-256, ce qu'il fait et un verdict face aux limites de la machine",
@@ -756,6 +756,19 @@
           }
         },
         {
+          "name": "gui/",
+          "desc": {
+            "en": "the ribbon, its buttons and its windows: presets, live adjustment, job log",
+            "es": "la cinta (cuatro vistas), los dibujos de sus botones y las ventanas de preajustes, ajuste en vivo y diario",
+            "de": "das Menüband (vier Ansichten), die Zeichnungen seiner Schaltflächen und die Fenster für Voreinstellungen, Live-Anpassung und Auftragsbuch",
+            "fr": "le ruban (quatre vues), les dessins de ses boutons et les fenêtres des préréglages, du réglage direct et du journal",
+            "it": "la barra (quattro viste), i disegni dei suoi pulsanti e le finestre di preset, regolazione in diretta e registro",
+            "ja": "リボン（4つの表示）、ボタンの絵、プリセット・ライブ調整・ジョブ記録のウィンドウ",
+            "zh": "功能区（四个视图）、按钮图案，以及预设、实时调整和作业日志的窗口",
+            "pt": "a faixa (quatro vistas), os desenhos dos seus botões e as janelas de predefinições, ajuste em direto e diário"
+          }
+        },
+        {
           "name": "panels.rs",
           "desc": {
             "en": "the panels, workspaces and menus of the window as data",
@@ -797,7 +810,7 @@
         {
           "name": "window.rs",
           "desc": {
-            "en": "the state of the window without a screen: picture or drawing, settings, layers, passes and export",
+            "en": "the state of the window without a screen: work, settings, layers, passes, export",
             "es": "el estado de la ventana sin pantalla: imagen o dibujo, ajustes, capas, pasadas y exportación",
             "de": "der Zustand des Fensters ohne Bildschirm: Bild oder Zeichnung, Einstellungen, Ebenen, Durchgänge und Export",
             "fr": "l'état de la fenêtre sans écran : image ou dessin, réglages, calques, passes et export",
@@ -818,6 +831,45 @@
             "ja": "ウィンドウ：コントローラ、追加パス、結果",
             "zh": "窗口：控制器、附加工序、测试结果",
             "pt": "janela: controlador, passagens, resultados"
+          }
+        },
+        {
+          "name": "winpresets.rs",
+          "desc": {
+            "en": "window: the book of presets and its links to the layers",
+            "es": "ventana: el libro de preajustes y sus enlaces a las capas",
+            "de": "Fenster: das Buch der Voreinstellungen und seine Verknüpfungen mit den Ebenen",
+            "fr": "fenêtre : le livre des préréglages et ses liens avec les calques",
+            "it": "finestra: il libro dei preset e i suoi collegamenti ai livelli",
+            "ja": "ウィンドウ：プリセットの本とレイヤーへの連動",
+            "zh": "窗口：预设簿及其与图层的关联",
+            "pt": "janela: o livro de predefinições e as suas ligações às camadas"
+          }
+        },
+        {
+          "name": "winlive.rs",
+          "desc": {
+            "en": "window: the live adjustment of power and speed, with the confirmation of a raise",
+            "es": "ventana: el ajuste en vivo de potencia y velocidad, con la confirmación de una subida",
+            "de": "Fenster: die Live-Anpassung von Leistung und Geschwindigkeit, mit Bestätigung einer Erhöhung",
+            "fr": "fenêtre : le réglage direct de la puissance et de la vitesse, avec confirmation d'une hausse",
+            "it": "finestra: la regolazione in diretta di potenza e velocità, con la conferma di un aumento",
+            "ja": "ウィンドウ：出力と速度のライブ調整（引き上げの確認つき）",
+            "zh": "窗口：功率与速度的实时调整，提高时需确认",
+            "pt": "janela: o ajuste em direto da potência e da velocidade, com a confirmação de um aumento"
+          }
+        },
+        {
+          "name": "winjournal.rs",
+          "desc": {
+            "en": "window: the job log, a line for the program that was worked out",
+            "es": "ventana: el diario de trabajos, una línea por el programa calculado",
+            "de": "Fenster: das Auftragsbuch, eine Zeile für das berechnete Programm",
+            "fr": "fenêtre : le journal des travaux, une ligne pour le programme calculé",
+            "it": "finestra: il registro dei lavori, una riga per il programma calcolato",
+            "ja": "ウィンドウ：ジョブの記録（計算したプログラムごとに1行）",
+            "zh": "窗口：作业日志，为已计算的程序记一行",
+            "pt": "janela: o diário de trabalhos, uma linha para o programa calculado"
           }
         }
       ]
@@ -1306,6 +1358,19 @@
             "ja": "出力を設定したままの高速移動なし",
             "zh": "快速移动时不带功率",
             "pt": "nenhum movimento rápido com potência definida"
+          }
+        },
+        {
+          "name": "winpanes.rs",
+          "desc": {
+            "en": "presets, live adjustment and job log of the window, without a screen",
+            "es": "preajustes, ajuste en vivo y diario de la ventana, sin pantalla",
+            "de": "Voreinstellungen, Live-Anpassung und Auftragsbuch des Fensters, ohne Bildschirm",
+            "fr": "préréglages, réglage direct et journal de la fenêtre, sans écran",
+            "it": "preset, regolazione in diretta e registro della finestra, senza schermo",
+            "ja": "ウィンドウのプリセット・ライブ調整・記録を画面なしで試験",
+            "zh": "窗口的预设、实时调整和日志，无需屏幕",
+            "pt": "predefinições, ajuste em direto e diário da janela, sem ecrã"
           }
         }
       ]

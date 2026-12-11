@@ -11,8 +11,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use eh3d_phoenix_laser::lang::Lang;
-use eh3d_phoenix_laser::winpresets::LinkState;
 use eh3d_phoenix_laser::window::{Key, LayerField, Window};
+use eh3d_phoenix_laser::winpresets::LinkState;
 
 const DRAWING: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><rect id=\"a\" x=\"1\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/><rect id=\"b\" x=\"20\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/></svg>";
 
@@ -60,7 +60,10 @@ fn a_preset_is_made_from_a_layer_and_a_name_is_taken_only_once() {
     let (mut w, _) = with_preset("make");
     assert_eq!(w.presets_pane.book.presets.len(), 1);
     let p = &w.presets_pane.book.presets[0];
-    assert_eq!((p.power_percent, p.speed_mm_min, p.passes), (30.0, 600.0, 1));
+    assert_eq!(
+        (p.power_percent, p.speed_mm_min, p.passes),
+        (30.0, 600.0, 1)
+    );
     // it was not tried on a machine, and says so
     assert!(!p.verified && p.warning(Lang::En).is_some());
     assert_eq!(w.presets_pane.values, ["30", "600", "1"]);
@@ -85,11 +88,7 @@ fn a_layer_is_given_a_preset_by_copy_or_by_link_and_shows_how_it_stands() {
     assert_eq!(w.link_state(0), LinkState::Linked);
     assert_eq!(w.preset_of_row(0).as_deref(), Some("birch"));
     // the warning of a preset nobody tried comes with the link
-    assert!(w
-        .presets_pane
-        .notes
-        .iter()
-        .any(|n| n.contains("birch")));
+    assert!(w.presets_pane.notes.iter().any(|n| n.contains("birch")));
     // a box changed by hand is told, and the links taken up again bring the values back
     w.set_layer_field(0, LayerField::Power, "12".to_string());
     assert_eq!(w.link_state(0), LinkState::Changed);
@@ -208,7 +207,8 @@ fn a_raise_needs_the_settings_the_confirmation_and_stays_under_the_limits() {
 }
 
 #[test]
-fn the_journal_notes_the_program_that_was_worked_out_and_is_never_written_over_a_file_that_is_not_one() {
+fn the_journal_notes_the_program_that_was_worked_out_and_is_never_written_over_a_file_that_is_not_one(
+) {
     let (mut w, dir) = open("journal");
     let log = dir.join("jobs.journal");
     w.journal_pane.file_text = log.display().to_string();
