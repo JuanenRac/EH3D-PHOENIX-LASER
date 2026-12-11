@@ -59,6 +59,26 @@ impl Window {
         }
     }
 
+    /// The line to add for a program, with the boxes as they are typed; a box that cannot go in a line is an error.
+    fn journal_entry(
+        &self,
+        seconds: u64,
+        gcode: &str,
+        name: &str,
+        passed: bool,
+    ) -> Result<Entry, String> {
+        let pane = &self.journal_pane;
+        Ok(Entry {
+            time: journal::utc(seconds),
+            sha256: sha256_hex(gcode.as_bytes()),
+            passed,
+            program: journal::field("the name of the program", name)?,
+            material: journal::field("the material", &pane.material)?,
+            who: journal::field("the person", &pane.who)?,
+            note: journal::field("the note", &pane.note)?,
+        })
+    }
+
     /// Reads the lines of the journal in the file that is typed. A file that is not a journal is refused and the lines that were shown stay.
     pub fn journal_load(&mut self) -> bool {
         let path = PathBuf::from(self.journal_pane.file_text.trim());
@@ -126,18 +146,7 @@ impl Window {
             .source
             .as_ref()
             .map_or_else(|| "program.nc".to_string(), |(name, _)| name.clone());
-        let pane = &self.journal_pane;
-        let entry = (|| -> Result<Entry, String> {
-            Ok(Entry {
-                time: journal::utc(seconds),
-                sha256: sha256_hex(done.gcode.as_bytes()),
-                passed: verdict.passes(),
-                program: journal::field("the name of the program", &name)?,
-                material: journal::field("the material", &pane.material)?,
-                who: journal::field("the person", &pane.who)?,
-                note: journal::field("the note", &pane.note)?,
-            })
-        })();
+        let entry = self.journal_entry(seconds, &done.gcode, &name, verdict.passes());
         let entry = match entry {
             Ok(e) => e,
             Err(e) => return self.journal_say(true, e),
