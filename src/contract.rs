@@ -251,6 +251,13 @@ pub static ENTRIES: &[Entry] = &[
         safety: false,
     },
     Entry {
+        section: "limits",
+        key: "max_ms",
+        kind: Kind::Whole,
+        default: "10000",
+        safety: false,
+    },
+    Entry {
         section: "read",
         key: "dpi",
         kind: Kind::Number,

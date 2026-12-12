@@ -101,6 +101,7 @@ fn parse_elements(
     max_depth: usize,
     max_nodes: usize,
     keep_data: usize,
+    clock: &crate::vector::Clock,
 ) -> Result<Elem, String> {
     let bytes = text.as_bytes();
     let mut i = 0usize;
@@ -162,6 +163,7 @@ fn parse_elements(
             let (elem, empty, used) = start_tag(rest, keep_data)?;
             i += used;
             nodes += 1;
+            clock.check()?;
             if nodes > max_nodes {
                 return Err(format!(
                     "the file has more than {max_nodes} elements (max_nodes)"
@@ -1333,6 +1335,7 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
         limits.max_depth,
         limits.max_nodes,
         limits.max_bitmap_bytes,
+        &crate::vector::Clock::start(&limits),
     )?;
     if root.name != "LightBurnProject" {
         return Err("this is not a project file: there is no LightBurnProject element".to_string());
@@ -1539,6 +1542,7 @@ pub fn inventory(bytes: &[u8], opts: &ReadOptions) -> Result<Inventory, String> 
         limits.max_depth,
         limits.max_nodes,
         limits.max_bitmap_bytes,
+        &crate::vector::Clock::start(&limits),
     )?;
     let mut inv = Inventory::default();
     let mut stack = vec![&root];
