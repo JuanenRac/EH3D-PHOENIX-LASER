@@ -28,7 +28,7 @@ pub const PATIENCE_FRAMES: u32 = 600;
 /// The look of the window in the picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShotTheme {
-    /// Amber on charcoal, the look the window starts with.
+    /// Crimson on charcoal, the look the window starts with.
     #[default]
     Forge,
     /// The dark look of egui.

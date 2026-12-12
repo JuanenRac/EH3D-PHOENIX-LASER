@@ -72,5 +72,8 @@ pub mod vector;
 pub mod verify;
 pub mod viewport;
 pub mod window;
+pub mod winjournal;
+pub mod winlive;
 pub mod winobjects;
+pub mod winpresets;
 pub mod winshop;

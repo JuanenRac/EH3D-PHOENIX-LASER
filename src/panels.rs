@@ -211,7 +211,7 @@ pub fn workspaces() -> Vec<Workspace> {
 }
 
 /// What the program does when an entry of its menus is chosen.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cmd {
     /// An action every program has (New, Open, Save, Quit...).
     Std(StdAction),

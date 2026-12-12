@@ -504,6 +504,8 @@ While a job runs, the power and the speed can be adjusted as a percent of what t
 
 The keys of `[live]` are `power_min_percent`, `power_max_percent`, `speed_min_percent` and `speed_max_percent`.
 
+In the window, the live adjustment writes the adjusted power and speed into the table of layers (the program is then worked out and sent again); nothing reaches a job that already runs. With the default range it only lowers a value. A maximum over 100 is what lets it raise one: the window then asks for a confirmation of the percents typed before it writes a raise, and the value never goes over the limits of the machine or of the server, whatever the maximum says.
+
 ### `[defaults]` and `[layer NAME]`
 
 | Key | Default | Range | Meaning |

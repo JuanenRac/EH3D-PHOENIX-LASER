@@ -40,7 +40,10 @@ use crate::vconfig::{
 use crate::vector::{Drawing, ReadOptions};
 use crate::verify;
 use crate::viewport::Viewport;
+use crate::winjournal::JournalPane;
+use crate::winlive::LivePane;
 use crate::winobjects::ObjectsPane;
+use crate::winpresets::PresetsPane;
 use crate::winshop::Shop;
 use std::path::{Path, PathBuf};
 
@@ -688,7 +691,7 @@ pub struct LayerRow {
 }
 
 impl LayerRow {
-    fn new(key: &str, shapes: usize, p: &LayerParams) -> LayerRow {
+    pub(crate) fn new(key: &str, shapes: usize, p: &LayerParams) -> LayerRow {
         let t = |v: f64| format!("{v}");
         LayerRow {
             key: key.to_string(),
@@ -1517,6 +1520,12 @@ pub struct Window {
     pub shop: Shop,
     /// The list of the objects of the drawing and the boxes of one of them (`winobjects`).
     pub objects_pane: ObjectsPane,
+    /// The book of presets and the layers they are linked to (`winpresets`).
+    pub presets_pane: PresetsPane,
+    /// The live adjustment of the power and of the speed of a layer (`winlive`).
+    pub live_pane: LivePane,
+    /// The journal of the jobs (`winjournal`).
+    pub journal_pane: JournalPane,
 }
 
 impl Window {
@@ -1578,6 +1587,9 @@ impl Window {
             suite: SuiteState::default(),
             shop: Shop::default(),
             objects_pane: ObjectsPane::default(),
+            presets_pane: PresetsPane::default(),
+            live_pane: LivePane::default(),
+            journal_pane: JournalPane::default(),
         }
     }
 
