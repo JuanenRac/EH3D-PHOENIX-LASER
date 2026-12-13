@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
 ## [0.2.2] - A ribbon with four views, linked presets, a live adjustment that can raise a value, a job log, settings for single objects and HTTPS with a pinned certificate
 
 - **The test of a change of a preset sets a limit of power that the defaults of the program respect (fix of a test):** the limit of 40 % was under the default power of 50 %, so the settings were refused before the test began; the limit is 55 % now and the refusal of 60 % is still tested. Built and run: clippy with `-D warnings`, the 673 tests of the library and the 7 tests of the windows pass.
