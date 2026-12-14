@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
+
 ## [0.2.3] - Step and repeat in the window, its extra passes written into the settings file, tabs and a perforation sent to the server and a time limit for reading a drawing
 
 - **Step and repeat in the window:** the open drawing can be repeated in a grid of columns and rows with a gap and brought back to one copy. The program is worked out and checked like any other; the grid is refused while an object has settings of its own, which would reach the first copy only, and it is not kept in the project. 1 new test.
