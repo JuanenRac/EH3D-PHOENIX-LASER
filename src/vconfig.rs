@@ -1858,6 +1858,97 @@ fn sublayer_at(s: &mut Settings, name: &str) -> Result<usize, String> {
 /// The start of every key the frame of the window writes in the settings file; the reader leaves these lines alone.
 pub const DOCK_KEY_PREFIX: &str = "dock.";
 
+/// The lines of a section of a layer or of a sub-layer, with every setting written, so that what is read back is exactly `p`.
+fn layer_section(head: &str, p: &LayerParams) -> String {
+    let on = if p.hatch_cross { "on" } else { "off" };
+    format!(
+        "[{head}]\nmode = {}\npower = {}\nspeed = {}\npasses = {}\nfocus_step = {}\nkerf = {}\nkerf_side = {}\ntabs = {}\ntab_width = {}\nperf_cut = {}\nperf_gap = {}\nhatch_angle = {}\nhatch_spacing = {}\nhatch_cross = {on}\norder = {}\n",
+        p.mode.word(),
+        p.power_percent,
+        p.speed_mm_min,
+        p.passes,
+        p.focus_step_mm,
+        p.kerf_mm,
+        p.kerf_side.word(),
+        p.tabs,
+        p.tab_width_mm,
+        p.perf_cut_mm,
+        p.perf_gap_mm,
+        p.hatch_angle_deg,
+        p.hatch_spacing_mm,
+        p.order,
+    )
+}
+
+/// The text of a settings file with the sub-layers of the layers `drawn` replaced by `passes`, and the settings it reads as. A layer of `worked` with no `[layer]` section gets one (a
+/// sub-layer needs it). Every other line stays as it was: comments, the lines of the frame of the window and the sub-layers of layers that are not drawn. The text that comes out is read
+/// again and refused unless it says exactly that and nothing else changed.
+pub fn with_passes(
+    text: &str,
+    drawn: &[String],
+    worked: &[(String, LayerParams)],
+    passes: &[SubLayer],
+) -> Result<(String, Settings), String> {
+    let (bom, text) = match text.strip_prefix('\u{feff}') {
+        Some(rest) => ("\u{feff}", rest),
+        None => ("", text),
+    };
+    let mut want = parse(text)?;
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::new();
+    let mut dropping = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(head) = t.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
+            let (word, rest) = head
+                .trim()
+                .split_once(char::is_whitespace)
+                .unwrap_or((head.trim(), ""));
+            dropping = word.eq_ignore_ascii_case("sublayer")
+                && crate::sublayers::split_name(rest)
+                    .is_ok_and(|(layer, _)| drawn.contains(&layer));
+            if dropping {
+                continue;
+            }
+        } else if dropping && !t.starts_with('#') && !t.starts_with(';') {
+            let kept = t.split_once('=').is_some_and(|(k, _)| {
+                k.trim().starts_with(DOCK_KEY_PREFIX) || eh3d_attachpanel::PanelLimits::is_key(k)
+            });
+            if !t.is_empty() && !kept {
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push_str(newline);
+    }
+    let mut added = String::new();
+    for (layer, params) in worked {
+        if !want.layers.iter().any(|(n, _)| n == layer) {
+            added.push('\n');
+            added.push_str(&layer_section(&format!("layer {layer}"), params));
+            want.layers.push((layer.clone(), *params));
+        }
+    }
+    want.sublayers.retain(|sub| !drawn.contains(&sub.layer));
+    for sub in passes {
+        added.push('\n');
+        added.push_str(&layer_section(
+            &format!("sublayer {}/{}", sub.layer, sub.label),
+            &sub.params,
+        ));
+        want.sublayers.push(sub.clone());
+    }
+    out.push_str(&added.replace('\n', newline));
+    let read = parse(&out)?;
+    if read != want {
+        return Err(
+            "the passes cannot be written so that the file reads back as meant: the name of a layer may not fit a section"
+                .to_string(),
+        );
+    }
+    Ok((format!("{bom}{out}"), read))
+}
+
 /// Reads the text of a settings file. The values are checked, so a file that gives a power of 500 % is refused here.
 pub fn parse(text: &str) -> Result<Settings, String> {
     struct Entry<'a> {

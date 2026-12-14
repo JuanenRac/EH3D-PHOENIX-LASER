@@ -905,7 +905,11 @@ pub(crate) fn read_file_up_to(path: &Path, max: u64) -> Result<Vec<u8>, String> 
 }
 
 /// Reads a drawing according to the extension of its file.
-fn parse_drawing(bytes: &[u8], ext: &str, opts: &ReadOptions) -> Result<Drawing, String> {
+pub(crate) fn parse_drawing(
+    bytes: &[u8],
+    ext: &str,
+    opts: &ReadOptions,
+) -> Result<Drawing, String> {
     match ext {
         "svg" => read_svg(bytes, opts),
         "dxf" => read_dxf(bytes, opts),
@@ -1140,6 +1144,14 @@ pub enum Status {
     RecordUnchanged(String),
     /// The result would write over other values and must be asked for again: the material and the values.
     RecordAsk(String, String),
+    /// The drawing stands in a grid: how many copies.
+    Repeated(usize),
+    /// Objects with settings of their own stop a grid: they would reach only the first copy.
+    RepeatObjects,
+    /// The extra passes were written into the settings file: how many, and the file.
+    PassesSaved(usize, String),
+    /// There is no settings file to write into.
+    NoSettingsFile,
     /// Another library was brought in: how many materials were added and replaced, and the file.
     Merged(usize, usize, String),
     /// Both libraries have these materials with other values.
@@ -1160,6 +1172,8 @@ impl Status {
             self,
             Status::NeedImage
                 | Status::NeedVector
+                | Status::RepeatObjects
+                | Status::NoSettingsFile
                 | Status::NeedConfirm
                 | Status::NothingToWrite
                 | Status::ServerOpenedRefused
@@ -1377,6 +1391,12 @@ impl Status {
                 &[&added.to_string(), &replaced.to_string(), file],
             ),
             Status::MergeAsk(names) => fill(Msg::MergeAsk.tr(lang), &[names]),
+            Status::Repeated(n) => fill(Msg::Repeated.tr(lang), &[&n.to_string()]),
+            Status::RepeatObjects => Msg::RepeatObjects.tr(lang).to_string(),
+            Status::PassesSaved(n, file) => {
+                fill(Msg::PassesSaved.tr(lang), &[&n.to_string(), file])
+            }
+            Status::NoSettingsFile => Msg::NoSettingsFile.tr(lang).to_string(),
             Status::MaterialSaved(name, file) => fill(Msg::MaterialSaved.tr(lang), &[name, file]),
             Status::MaterialDeleted(name, file) => {
                 fill(Msg::MaterialDeleted.tr(lang), &[name, file])
@@ -2191,6 +2211,7 @@ impl Window {
         let name = file.name.clone();
         let shapes = file.drawing.shapes.len();
         self.vector = Some(file);
+        self.shop.repeated = None;
         self.objects_pane = ObjectsPane::default();
         self.rebuild_rows();
         self.mode = Mode::Cut;
@@ -3135,7 +3156,8 @@ impl Window {
     fn cut_job(&self) -> Result<Done, Status> {
         let file = self.vector.as_ref().ok_or(Status::NeedVector)?;
         let opts = self.read_options()?;
-        let drawing = parse_drawing(&file.bytes, &file.ext, &opts).map_err(Status::Failed)?;
+        let single = parse_drawing(&file.bytes, &file.ext, &opts).map_err(Status::Failed)?;
+        let drawing = self.in_grid(single)?;
         let settings = self.vector_settings()?;
         let plan = plan_cut(&drawing, &settings).map_err(Status::Failed)?;
         Ok(Done {

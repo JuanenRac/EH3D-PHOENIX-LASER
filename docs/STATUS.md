@@ -6,6 +6,8 @@ EH3D-PHOENIX-LASER works on a computer: the command line engraves pictures, cuts
 
 ## Recent work
 
+The window repeats a drawing in a grid and writes its extra passes into the settings file, and `server vector` sends tabs or a perforation to a server that takes them. None of it was tried on a machine or seen on a screen by a person.
+
 The window reads a saved answer of the controller to `$$`, refuses what it speaks against and explains alarms; the report says what the controller answered or that it was not read. A cut can be perforated, lines drawn twice can be cut once, the sub-layers have their place in the window, the result of a test is written into the library and libraries are merged. The ceiling of a material now holds over sub-layers and over the window.
 
 The check of a program now also fails what the controller would refuse and what changes the jobs that come after, no command writes a program that fails it, and a power is never written above the one asked.
@@ -18,7 +20,7 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 211 requirements: 175 implemented, 32 prototype, 4 planned and 0 validated. By progress: 175 done, 32 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 214 requirements: 176 implemented, 34 prototype, 4 planned and 0 validated. By progress: 176 done, 34 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -34,7 +36,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## Known technical debt and omitted tests
 
-* 1315 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
+* 1319 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
 * Nothing has been burnt: the checks read the program as text and the server is a stand-in.
 * The window has not been looked at on a screen by a person.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol.

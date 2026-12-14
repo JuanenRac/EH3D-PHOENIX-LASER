@@ -246,3 +246,111 @@ fn the_journal_notes_the_program_that_was_worked_out_and_is_never_written_over_a
     assert_eq!(fs::read_to_string(&notes).unwrap(), "shopping list\n");
     assert!(!w.journal_load());
 }
+
+#[test]
+fn the_window_repeats_the_drawing_in_a_grid_and_goes_back_to_one_copy() {
+    let (mut w, _) = open("grid");
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    assert!(w.compute(), "{:?}", w.status);
+    let one = w.done.as_ref().unwrap().gcode.clone();
+    w.shop.grid = ["2".to_string(), "3".to_string(), "5".to_string()];
+    assert!(w.repeat_drawing(), "{:?}", w.status);
+    assert_eq!(w.rows[0].shapes, 12);
+    // what was typed in the table stays, and the program is the one of the whole grid
+    assert_eq!(row_power(&w), "20");
+    assert!(w.compute(), "{:?}", w.status);
+    assert!(w.done.as_ref().unwrap().gcode.len() > one.len() * 3);
+    // a second grid starts from one copy of the file, not from the grid
+    assert!(w.repeat_drawing());
+    assert_eq!(w.rows[0].shapes, 12);
+    assert!(w.repeat_undo(), "{:?}", w.status);
+    assert_eq!(w.rows[0].shapes, 2);
+    assert!(w.compute(), "{:?}", w.status);
+    assert_eq!(w.done.as_ref().unwrap().gcode, one);
+    // a box that is not a count or a grid too large changes nothing
+    for bad in [
+        ["0", "1", "1"],
+        ["1", "1", "1"],
+        ["x", "2", "1"],
+        ["2", "2", "-1"],
+    ] {
+        w.shop.grid = bad.map(str::to_string);
+        assert!(!w.repeat_drawing(), "{bad:?}");
+        assert!(w.shop.repeated.is_none());
+        assert_eq!(w.rows[0].shapes, 2);
+    }
+}
+
+#[test]
+fn the_passes_of_the_window_are_written_into_the_settings_file_and_nothing_else_changes() {
+    let (mut w, dir) = open("passes");
+    w.shop.new_label = "outline".to_string();
+    assert!(w.add_pass(), "{:?}", w.status);
+    // no settings file, nothing to write into
+    assert!(!w.save_passes());
+    let config = dir.join("shop.cfg");
+    let before = "# mine\r\n[machine]\r\nmax_power_percent = 80\r\n[layer #00ff00]\r\npower = 10\r\n[sublayer #00ff00/keep]\r\npower = 11\r\n";
+    fs::write(&config, before).unwrap();
+    assert!(w.load_config(&config), "{:?}", w.status);
+    w.shop.new_label = "outline".to_string();
+    if w.shop.passes.is_empty() {
+        assert!(w.add_pass(), "{:?}", w.status);
+    }
+    w.set_pass_field(0, 0, "33".to_string());
+    assert!(w.save_passes(), "{:?}", w.status);
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(text.starts_with(before), "{text}");
+    assert!(
+        text.contains("[layer #ff0000]\r\n") && text.contains("[sublayer #ff0000/outline]\r\n")
+    );
+    // written again, the section is replaced and not doubled
+    w.set_pass_field(0, 0, "44".to_string());
+    assert!(w.save_passes(), "{:?}", w.status);
+    let text = fs::read_to_string(&config).unwrap();
+    assert_eq!(text.matches("[sublayer #ff0000/outline]").count(), 1);
+    let mut again = Window::new(Lang::En);
+    assert!(again.open_vector(&dir.join("two.svg")));
+    assert!(again.load_config(&config), "{:?}", again.status);
+    assert_eq!(again.shop.passes.len(), 1);
+    assert_eq!(again.shop.passes[0].fields[0], "44");
+    // a pass over a limit of the file is refused and the file stays
+    w.set_pass_field(0, 0, "95".to_string());
+    assert!(!w.save_passes());
+    assert_eq!(fs::read_to_string(&config).unwrap(), text);
+    // a pass that was removed leaves the file too
+    w.remove_pass(0);
+    assert!(w.save_passes(), "{:?}", w.status);
+    assert!(!fs::read_to_string(&config).unwrap().contains("/outline"));
+}
+
+#[test]
+fn the_tabs_and_the_perforation_go_only_to_a_server_that_takes_them() {
+    use eh3d_phoenix_laser::{server, svg, vconfig};
+    let drawing = svg::read_svg(DRAWING.as_bytes(), &vconfig::Settings::default().read).unwrap();
+    for (text, sent) in [
+        ("tabs = 2\ntab_width = 3\n", "\"tabs\":2,\"tab_width_mm\":3"),
+        (
+            "perf_cut = 5\nperf_gap = 1\n",
+            "\"perf_cut_mm\":5,\"perf_gap_mm\":1",
+        ),
+    ] {
+        let s = vconfig::parse(&format!("[defaults]\n{text}")).unwrap();
+        let (job, notes) = server::vector_job(&drawing, &s).unwrap();
+        assert!(server::asks_bridges(&job, &s));
+        assert!(!server::vector_request("m", "n", &job).contains(sent));
+        assert!(notes.iter().any(|n| n.contains("not applied")), "{notes:?}");
+        let (job, notes) = server::vector_job_for(&drawing, &s, true).unwrap();
+        assert!(server::vector_request("m", "n", &job).contains(sent));
+        assert!(
+            !notes.iter().any(|n| n.contains("not applied")),
+            "{notes:?}"
+        );
+        // an engraving takes none
+        let s = vconfig::parse(&format!("[defaults]\nmode = engrave\n{text}")).unwrap();
+        let (job, _) = server::vector_job_for(&drawing, &s, true).unwrap();
+        assert!(!server::asks_bridges(&job, &s));
+        assert!(!server::vector_request("m", "n", &job).contains(sent));
+    }
+    let s = vconfig::parse("[defaults]\ntabs = 2\nperf_cut = 5\nperf_gap = 1\n").unwrap();
+    assert!(server::vector_job_for(&drawing, &s, true).is_err());
+}

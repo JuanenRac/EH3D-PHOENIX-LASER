@@ -230,6 +230,8 @@ pub struct MachineInfo {
     /// An emergency stop latched the machine: no job is taken until an administrator releases it.
     pub latched: bool,
     pub beam_on: bool,
+    /// The server takes tabs and a perforation in a vector job (`laser_vector_bridges` of its settings).
+    pub vector_bridges: bool,
 }
 
 impl MachineInfo {
@@ -247,6 +249,7 @@ impl MachineInfo {
             state: text_of(v, "state"),
             latched: flag("estop_latched"),
             beam_on: flag("beam_on"),
+            vector_bridges: flag("vector_bridges"),
         }
     }
 }
@@ -270,9 +273,47 @@ pub struct VectorPath {
     pub closed: bool,
 }
 
+/// The bridges a cut leaves whole, as the laser plugin takes them in an operation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bridges {
+    pub tabs: u32,
+    pub tab_width_mm: f64,
+    pub perf_cut_mm: f64,
+    pub perf_gap_mm: f64,
+}
+
+impl Bridges {
+    /// The members they add to the operation: the tabs, or the perforation.
+    fn members(&self) -> String {
+        if self.tabs > 0 {
+            format!(
+                ",\"tabs\":{},\"tab_width_mm\":{}",
+                self.tabs,
+                number_text(self.tab_width_mm)
+            )
+        } else {
+            format!(
+                ",\"perf_cut_mm\":{},\"perf_gap_mm\":{}",
+                number_text(self.perf_cut_mm),
+                number_text(self.perf_gap_mm)
+            )
+        }
+    }
+}
+
+/// Whether an operation of the job is a cut whose layer asks for tabs or a perforation: then the server is asked whether it takes them.
+pub fn asks_bridges(job: &VectorJob, s: &Settings) -> bool {
+    job.ops.iter().any(|o| {
+        let p = s.params_for(&o.layer);
+        o.mode == "cut" && (p.tabs > 0 || p.perf_cut_mm > 0.0)
+    })
+}
+
 /// What the machine does with the paths of a layer.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VectorOp {
+    /// The tabs or the perforation of a cut, only for a server that says it takes them.
+    pub bridges: Option<Bridges>,
     pub layer: String,
     /// `cut` or `engrave`.
     pub mode: &'static str,
@@ -297,9 +338,18 @@ impl VectorJob {
     }
 }
 
-/// The paths and the operations of a drawing, from the layers of the settings (a layer that is skipped is left out). The kerf, the tabs and the hatch of a layer are not sent: the plugin of the server
+/// The paths and the operations of a drawing, from the layers of the settings (a layer that is skipped is left out). The kerf and the hatch of a layer are not sent (nor the tabs: see [`vector_job_for`]): the plugin of the server
 /// makes its own program from the shapes, so a note says so for each layer that asked for one. A drawing with nothing to cut or engrave, a point that is not a number or too many points are errors.
 pub fn vector_job(drawing: &Drawing, s: &Settings) -> Result<(VectorJob, Vec<String>), String> {
+    vector_job_for(drawing, s, false)
+}
+
+/// [`vector_job`] for a server: with `bridges` (the server says it takes them) the tabs or the perforation of each cut go with its operation.
+pub fn vector_job_for(
+    drawing: &Drawing,
+    s: &Settings,
+    bridges: bool,
+) -> Result<(VectorJob, Vec<String>), String> {
     s.validate()?;
     let mut job = VectorJob {
         laser_mode: s.machine.laser_mode,
@@ -331,13 +381,23 @@ pub fn vector_job(drawing: &Drawing, s: &Settings) -> Result<(VectorJob, Vec<Str
                 LayerMode::Engrave => "engrave",
                 LayerMode::Skip => continue,
             };
-            if p.kerf_mm != 0.0 || p.tabs > 0 || (mode == "engrave" && p.hatch_spacing_mm > 0.0) {
-                notes.push(format!(
-                    "layer {}: the server makes its own program from the shapes, so the kerf, the tabs and the hatch of the layer are not applied (write the program with `phoenix-laser vector` and send that program to apply them)",
+            let cut = mode == "cut";
+            let asked = cut && (p.tabs > 0 || p.perf_cut_mm > 0.0);
+            if bridges && asked && p.tabs > 0 && p.perf_cut_mm > 0.0 {
+                return Err(format!(
+                    "layer {}: the server takes tabs or a perforation in a cut, not both: nothing is sent",
                     cut::comment_text(&layer)
                 ));
             }
-            if mode == "cut" && p.perf_cut_mm > 0.0 {
+            let tabs_lost = !bridges && p.tabs > 0;
+            if p.kerf_mm != 0.0 || tabs_lost || (mode == "engrave" && p.hatch_spacing_mm > 0.0) {
+                notes.push(format!(
+                    "layer {}: the server makes its own program from the shapes, so the kerf, the tabs and the hatch of the layer are not applied (write the program with `phoenix-laser vector` and send that program to apply them){}",
+                    cut::comment_text(&layer),
+                    if bridges { "; the server does take the tabs of a cut" } else { "" }
+                ));
+            }
+            if !bridges && cut && p.perf_cut_mm > 0.0 {
                 notes.push(format!(
                     "layer {}: the server makes its own program from the shapes, so the perforation of the layer is not applied and the line is cut whole",
                     cut::comment_text(&layer)
@@ -350,6 +410,12 @@ pub fn vector_job(drawing: &Drawing, s: &Settings) -> Result<(VectorJob, Vec<Str
                 ));
             }
             job.ops.push(VectorOp {
+                bridges: (bridges && asked).then_some(Bridges {
+                    tabs: p.tabs,
+                    tab_width_mm: p.tab_width_mm,
+                    perf_cut_mm: p.perf_cut_mm,
+                    perf_gap_mm: p.perf_gap_mm,
+                }),
                 layer: layer.clone(),
                 mode,
                 power_pct: p.power_percent,
@@ -499,12 +565,13 @@ pub fn vector_request(machine: &str, name: &str, job: &VectorJob) -> String {
         .iter()
         .map(|o| {
             format!(
-                "{{\"layer\":{},\"mode\":{},\"power_pct\":{},\"speed\":{},\"passes\":{}}}",
+                "{{\"layer\":{},\"mode\":{},\"power_pct\":{},\"speed\":{},\"passes\":{}{}}}",
                 quote(&o.layer),
                 quote(o.mode),
                 number_text(o.power_pct),
                 number_text(o.speed_mm_min),
-                o.passes
+                o.passes,
+                o.bridges.map(|b| b.members()).unwrap_or_default()
             )
         })
         .collect();
@@ -1005,6 +1072,7 @@ pub mod sim {
         admin: String,
         machine: String,
         latched: bool,
+        bridges: bool,
         next: u32,
         jobs: Vec<SimJob>,
         seen: Vec<String>,
@@ -1046,6 +1114,7 @@ pub mod sim {
                 admin: admin_token.to_string(),
                 machine: "laser-1".to_string(),
                 latched: false,
+                bridges: false,
                 next: 1,
                 jobs: Vec::new(),
                 seen: Vec::new(),
@@ -1083,6 +1152,11 @@ pub mod sim {
             self.state().latched = true;
         }
 
+        /// Says in the detail of the machine that it takes tabs and a perforation.
+        pub fn take_bridges(&self) {
+            self.state().bridges = true;
+        }
+
         /// The answer to a request: the status and the body.
         pub fn handle(
             &self,
@@ -1115,10 +1189,11 @@ pub mod sim {
                 return answer(
                     200,
                     format!(
-                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false}}}}",
+                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{}}}}}",
                         quote(&machine),
                         if busy { "busy" } else { "idle" },
-                        st.latched
+                        st.latched,
+                        st.bridges
                     ),
                 );
             }
@@ -2015,6 +2090,7 @@ mod tests {
                 power_pct: 40.0,
                 speed_mm_min: 600.0,
                 passes: 3,
+                bridges: None,
             }],
             laser_mode: LaserMode::Constant,
         };
@@ -2072,6 +2148,15 @@ mod tests {
         let e = c.send_vector("again", &job).unwrap_err();
         assert!(e.text.contains("emergency stop"), "{}", e.text);
         assert_eq!(sim.seen().len(), before + 1, "only the machine was asked");
+    }
+
+    #[test]
+    fn the_machine_says_whether_the_server_takes_bridges() {
+        let sim = LaserSim::new("op", "adm");
+        let mut c = conn(&sim, "op");
+        assert!(!c.machine().unwrap().vector_bridges);
+        sim.take_bridges();
+        assert!(c.machine().unwrap().vector_bridges);
     }
 
     #[test]
