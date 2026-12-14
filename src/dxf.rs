@@ -379,6 +379,7 @@ impl Reader<'_> {
         };
         let kind = kind.trim().to_ascii_uppercase();
         self.nodes += 1;
+        self.col.tick()?;
         if self.nodes > self.opts.limits.max_nodes {
             return Err(format!(
                 "the file has more than {} entities (max_nodes)",

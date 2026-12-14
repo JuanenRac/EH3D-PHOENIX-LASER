@@ -141,6 +141,7 @@ comments replaced by `_`.
 | `max_csv_bytes` | 1048576 | the largest CSV file of the variable text that is read |
 | `max_csv_rows` | 10000 | the most rows of a CSV file of the variable text (one program for each) |
 | `max_csv_columns` | 64 | the most columns of a CSV file of the variable text |
+| `max_ms` | 10000 | the longest one file may take to be read, from 100 to 600000 milliseconds: past it the reading stops with an error that names `max_ms`, instead of holding the program (checked at every element, entity and shape; a project of LBRN2 counts the reading of its text and the reading of its shapes apart) |
 
 ### `[read]`
 

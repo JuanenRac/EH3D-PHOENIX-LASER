@@ -1545,6 +1545,7 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("limits", "max_csv_bytes") => lim.max_csv_bytes = to_usize(whole(value)?)?,
         ("limits", "max_csv_rows") => lim.max_csv_rows = to_usize(whole(value)?)?,
         ("limits", "max_csv_columns") => lim.max_csv_columns = to_usize(whole(value)?)?,
+        ("limits", "max_ms") => lim.max_ms = whole(value)?,
         ("read", "dpi") => s.read.dpi = number(value)?,
         ("read", "tolerance_mm") => s.read.tolerance_mm = number(value)?,
         ("read", "dxf_unit_mm") => s.read.dxf_unit_mm = number(value)?,

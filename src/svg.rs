@@ -1138,6 +1138,7 @@ impl<'a> Reader<'a> {
             match tok {
                 Tok::Start { name, attrs, empty } => {
                     self.nodes += 1;
+                    self.col.tick()?;
                     if self.nodes > limits.max_nodes {
                         return Err(format!(
                             "the file has more than {} elements (max_nodes)",
