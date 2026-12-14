@@ -6,18 +6,23 @@
 // EH3D-PHOENIX-LASER - what the window does at the machine and with the results of the tests.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The part of the state of the window for the shop floor: the saved answer of the controller to `$$` (once it is read, a serious finding refuses the export and the send), the meaning of an
-//! alarm or of an error, the extra passes of the layers, the result of a test written into the library and another library brought into it. Nothing here talks to a machine: the answer of the
+//! alarm or of an error, the drawing repeated in a grid, the extra passes of the layers (and writing them into the settings file), the result of a test written into the library and another library brought into it. Nothing here talks to a machine: the answer of the
 //! controller is a file the person saved and the alarm is text the person types.
 
 use crate::calibrate::kerf_from_gap;
 use crate::grblcodes;
 use crate::grblset::{self, Finding};
 use crate::libedit::{self, Measured, OnClash};
+use crate::repeat;
 use crate::safety;
 use crate::sublayers::{self, SubLayer, MAX_SUBLAYERS_PER_LAYER};
-use crate::vconfig::{LayerMode, LayerParams};
-use crate::window::{name_of, read_file_up_to, Status, Window};
+use crate::vconfig::{self, LayerMode, LayerParams};
+use crate::vector::Drawing;
+use crate::window::{name_of, parse_drawing, read_file_up_to, write_atomic, Status, Window};
 use std::path::{Path, PathBuf};
+
+/// The largest settings file that is written again.
+const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
 
 /// The boxes of an extra pass, in this order.
 pub const PASS_BOXES: usize = 3;
@@ -89,6 +94,10 @@ pub struct Shop {
     /// The row of the table of layers a new pass is made for, and its name.
     pub new_layer: usize,
     pub new_label: String,
+    /// The boxes of the grid: columns, rows and the gap (mm); an empty one is 1, 1 and 2.
+    pub grid: [String; 3],
+    /// The grid the drawing stands in: columns, rows and the gap (mm).
+    pub repeated: Option<(usize, usize, f64)>,
     /// A line that is drawn twice in a layer is cut once.
     pub merge_doubled: bool,
     pub result: TestResult,
@@ -210,6 +219,106 @@ impl Window {
         (!text.is_empty()).then(|| grblcodes::explain(text, self.lang))
     }
 
+    // ------------------------------------------------------------ step and repeat
+
+    /// An override of an object names one shape, so in a grid it would reach the first copy only: the grid is refused while there is one.
+    fn grid_reaches_objects(&self, single: &Drawing) -> Result<(), Status> {
+        let named = self
+            .settings
+            .objects
+            .overrides
+            .iter()
+            .any(|o| single.shapes.iter().any(|s| s.id == o.id));
+        if named {
+            Err(Status::RepeatObjects)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// The drawing as the work takes it: the one of the file, or its grid.
+    pub(crate) fn in_grid(&self, single: Drawing) -> Result<Drawing, Status> {
+        let Some((columns, rows, gap)) = self.shop.repeated else {
+            return Ok(single);
+        };
+        self.grid_reaches_objects(&single)?;
+        repeat::grid(&single, columns, rows, (gap, gap))
+            .map(|made| made.drawing)
+            .map_err(Status::Failed)
+    }
+
+    fn single_drawing(&self) -> Result<Drawing, Status> {
+        let file = self.vector.as_ref().ok_or(Status::NeedVector)?;
+        let opts = self.read_options()?;
+        parse_drawing(&file.bytes, &file.ext, &opts).map_err(Status::Failed)
+    }
+
+    /// Makes `drawing` the one that is shown and counted; what is typed in the table of layers stays.
+    fn show_shapes(&mut self, drawing: Drawing) {
+        for info in crate::cut::layers(&drawing, &self.settings) {
+            if let Some(row) = self.rows.iter_mut().find(|r| r.key == info.key) {
+                row.shapes = info.shapes;
+            }
+        }
+        if let Some(file) = self.vector.as_mut() {
+            file.drawing = drawing;
+        }
+        self.mark_stale();
+    }
+
+    fn try_repeat(&mut self) -> Result<usize, Status> {
+        let single = self.single_drawing()?;
+        let [columns, rows, gap] = &self.shop.grid;
+        let side = |text: &str, what: &str| {
+            let v = typed(text, what)?.unwrap_or(1.0);
+            whole(v, what).map(|v| v as usize)
+        };
+        let columns = side(columns, "the columns").map_err(Status::Failed)?;
+        let rows = side(rows, "the rows").map_err(Status::Failed)?;
+        let gap = typed(gap, "the gap")
+            .map_err(Status::Failed)?
+            .unwrap_or(2.0);
+        self.grid_reaches_objects(&single)?;
+        let made = repeat::grid(&single, columns, rows, (gap, gap)).map_err(Status::Failed)?;
+        self.shop.repeated = Some((columns, rows, gap));
+        self.show_shapes(made.drawing);
+        Ok(made.copies)
+    }
+
+    /// Repeats the drawing that is open in the grid of the boxes (always from one copy of the file, never a grid of a grid). The program has to be worked out again, and is checked against the
+    /// bed and the limits like any other. The file is not touched and the grid is not kept in the project.
+    pub fn repeat_drawing(&mut self) -> bool {
+        match self.try_repeat() {
+            Ok(copies) => {
+                self.status = Status::Repeated(copies);
+                true
+            }
+            Err(status) => {
+                self.status = status;
+                false
+            }
+        }
+    }
+
+    /// Goes back to the one copy of the file.
+    pub fn repeat_undo(&mut self) -> bool {
+        if self.shop.repeated.is_none() {
+            return false;
+        }
+        match self.single_drawing() {
+            Ok(single) => {
+                self.shop.repeated = None;
+                self.show_shapes(single);
+                self.status = Status::Ready;
+                true
+            }
+            Err(status) => {
+                self.status = status;
+                false
+            }
+        }
+    }
+
     // ------------------------------------------------------------ the extra passes
 
     /// The extra passes of the settings file, for the layers of the drawing that is open.
@@ -250,7 +359,7 @@ impl Window {
         Ok(())
     }
 
-    /// Adds a pass to the layer that is chosen, with the settings its row has now. It lives in the window: the settings file is not written.
+    /// Adds a pass to the layer that is chosen, with the settings its row has now. It lives in the window until [`Window::save_passes`] writes it.
     pub fn add_pass(&mut self) -> bool {
         match self.try_add_pass() {
             Ok(()) => {
@@ -287,6 +396,47 @@ impl Window {
             if p.mode != mode {
                 p.mode = mode;
                 self.mark_stale();
+            }
+        }
+    }
+
+    fn try_save_passes(&mut self) -> Result<Status, Status> {
+        let path = self.config_path.clone().ok_or(Status::NoSettingsFile)?;
+        if self.rows.is_empty() {
+            return Err(Status::NeedVector);
+        }
+        let passes = self.sublayers_of_window()?;
+        let drawn: Vec<String> = self.rows.iter().map(|r| r.key.clone()).collect();
+        let mut worked = Vec::new();
+        for row in &self.rows {
+            if passes.iter().any(|p| p.layer == row.key) {
+                worked.push((row.key.clone(), self.layer_params(row)?));
+            }
+        }
+        let old = read_file_up_to(&path, MAX_SETTINGS_BYTES)
+            .and_then(|bytes| {
+                String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))
+            })
+            .map_err(Status::Failed)?;
+        let (new, read) = vconfig::with_passes(&old, &drawn, &worked, &passes)
+            .map_err(|e| Status::Failed(format!("{}: {e}", path.display())))?;
+        write_atomic(&path, &new).map_err(Status::Failed)?;
+        self.settings.layers = read.layers;
+        self.settings.sublayers = read.sublayers;
+        Ok(Status::PassesSaved(passes.len(), name_of(&path)))
+    }
+
+    /// Writes the extra passes of the window into the settings file that is open, in place of the ones the file had for the layers of this drawing. A layer with a pass and no `[layer]` section
+    /// gets one with the values of its row. Every other line stays; a file that would not read back exactly as meant is not written.
+    pub fn save_passes(&mut self) -> bool {
+        match self.try_save_passes() {
+            Ok(status) => {
+                self.status = status;
+                true
+            }
+            Err(status) => {
+                self.status = status;
+                false
             }
         }
     }

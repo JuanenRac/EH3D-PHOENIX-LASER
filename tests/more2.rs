@@ -281,6 +281,7 @@ mod hunt_round4 {
             power_pct: power,
             speed_mm_min: speed,
             passes: 1,
+            bridges: None,
         });
         job
     }

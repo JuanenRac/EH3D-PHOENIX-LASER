@@ -1759,6 +1759,7 @@ impl App {
                 .show(ui, |ui| {
                     self.objects_group(ui);
                     self.pass_group(ui);
+                    self.repeat_group(ui);
                 });
         });
     }
@@ -1857,7 +1858,7 @@ impl App {
         });
     }
 
-    /// The lines drawn twice and the extra passes of the layers (sub-layers). A pass lives in the window: the settings file is not written.
+    /// The lines drawn twice and the extra passes of the layers (sub-layers). A pass lives in the window until the button writes it into the settings file.
     fn pass_group(&mut self, ui: &mut egui::Ui) {
         let lang = self.win.lang;
         let mut once = self.win.shop.merge_doubled;
@@ -1920,6 +1921,43 @@ impl App {
         if ui.button(Msg::PassAdd.tr(lang)).clicked() {
             self.win.add_pass();
         }
+        let can_save = self.win.config_path.is_some() && !self.win.rows.is_empty();
+        if ui
+            .add_enabled(can_save, egui::Button::new(Msg::PassSave.tr(lang)).wrap())
+            .clicked()
+        {
+            self.win.save_passes();
+        }
+    }
+
+    /// The drawing repeated in a grid (`winshop`).
+    fn repeat_group(&mut self, ui: &mut egui::Ui) {
+        let lang = self.win.lang;
+        ui.separator();
+        ui.label(self.heading(ui, Msg::SectionRepeat));
+        for (at, msg) in [Msg::RepeatColumns, Msg::RepeatRows, Msg::RepeatGap]
+            .into_iter()
+            .enumerate()
+        {
+            ui.label(msg.tr(lang));
+            ui.add(egui::TextEdit::singleline(&mut self.win.shop.grid[at]).desired_width(90.0));
+        }
+        ui.horizontal_wrapped(|ui| {
+            let open = !self.win.rows.is_empty();
+            if ui
+                .add_enabled(open, egui::Button::new(Msg::RepeatMake.tr(lang)))
+                .clicked()
+            {
+                self.win.repeat_drawing();
+            }
+            let repeated = self.win.shop.repeated.is_some();
+            if ui
+                .add_enabled(repeated, egui::Button::new(Msg::RepeatUndo.tr(lang)))
+                .clicked()
+            {
+                self.win.repeat_undo();
+            }
+        });
     }
 
     /// The saved answer of the controller and the meaning of an alarm. Nothing is asked of a machine.

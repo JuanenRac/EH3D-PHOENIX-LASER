@@ -204,6 +204,8 @@ pub struct Limits {
     pub max_csv_rows: usize,
     /// The most columns of a CSV file of the variable text.
     pub max_csv_columns: usize,
+    /// The longest one file may take to be read, in milliseconds: past it the reading stops with an error instead of holding the program.
+    pub max_ms: u64,
 }
 
 impl Default for Limits {
@@ -222,6 +224,7 @@ impl Default for Limits {
             max_csv_bytes: 1024 * 1024,
             max_csv_rows: 10_000,
             max_csv_columns: 64,
+            max_ms: 10_000,
         }
     }
 }
@@ -242,7 +245,8 @@ impl Limits {
             && (1..=400_000_000).contains(&self.max_bitmap_pixels)
             && (1..=1 << 30).contains(&self.max_csv_bytes)
             && (1..=1_000_000).contains(&self.max_csv_rows)
-            && (1..=1_000).contains(&self.max_csv_columns);
+            && (1..=1_000).contains(&self.max_csv_columns)
+            && (100..=600_000).contains(&self.max_ms);
         if ok {
             Ok(())
         } else {
@@ -335,10 +339,39 @@ impl ReadOptions {
     }
 }
 
+/// The time one reading may take (`max_ms` of the limits), counted from the moment the reading begins.
+#[derive(Debug, Clone, Copy)]
+pub struct Clock {
+    started: std::time::Instant,
+    max_ms: u64,
+}
+
+impl Clock {
+    pub fn start(limits: &Limits) -> Clock {
+        Clock {
+            started: std::time::Instant::now(),
+            max_ms: limits.max_ms,
+        }
+    }
+
+    /// An error once the time is up.
+    pub fn check(&self) -> Result<(), String> {
+        if self.started.elapsed().as_millis() > u128::from(self.max_ms) {
+            Err(format!(
+                "reading the file took more than {} ms (max_ms)",
+                self.max_ms
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Gathers the shapes a reader finds, applying the limits and cleaning each shape (no repeated points, a closed shape needs three).
 pub struct Collector {
     drawing: Drawing,
     limits: Limits,
+    clock: Clock,
     points: usize,
     /// The identity and the name of the object being read, and how many strokes it has given so far.
     current: (String, Option<String>, u32),
@@ -361,6 +394,7 @@ impl Collector {
                 page_height_mm: None,
             },
             limits,
+            clock: Clock::start(&limits),
             points: 0,
             current: (String::new(), None, 0),
             objects: 0,
@@ -409,6 +443,11 @@ impl Collector {
         self.drawing.page_height_mm = Some(h);
     }
 
+    /// Stops the reading when it has taken longer than `max_ms`; the readers call it once for every element, entity and shape.
+    pub fn tick(&self) -> Result<(), String> {
+        self.clock.check()
+    }
+
     /// How many points more the limits allow.
     pub fn room(&self) -> usize {
         self.limits.max_points.saturating_sub(self.points)
@@ -442,6 +481,7 @@ impl Collector {
         if v.len() < 2 {
             return Ok(());
         }
+        self.tick()?;
         if self.drawing.shapes.len() >= self.limits.max_shapes {
             return Err(format!(
                 "the drawing has more than {} shapes (max_shapes)",

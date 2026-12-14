@@ -4,9 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Step and repeat in the window:** the open drawing can be repeated in a grid of columns and rows with a gap and brought back to one copy. The program is worked out and checked like any other; the grid is refused while an object has settings of its own, which would reach the first copy only, and it is not kept in the project. 1 new test.
+
+- **The window writes its extra passes into the settings file:** the `[sublayer]` sections of the layers of the drawing are replaced, a `[layer]` section a pass needs is added, every other line stays, and nothing is written unless the file reads back exactly as meant. 1 new test.
+
+- **`server vector` sends tabs and a perforation to a server that takes them:** when the machine says `vector_bridges`, the tabs or the perforation of each cut go with its operation, a cut that asks for both is refused, and the note that they are not applied is left for a server that does not take them. Tried on the stand-in only. 2 new tests.
+
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS; the older pinned versions no longer had every crate the code needs.
 
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
+- **A time limit for reading a drawing (`max_ms`), and tests with hostile files from a fixed seed:** the settings file has a new key `max_ms` in `[limits]` (10000 by default, from 100 to 600000 milliseconds) next to `max_file_bytes`, `max_nodes`, `max_shapes` and `max_points`: the reading of an SVG, DXF or LBRN2 file that takes longer than that stops with an error that names `max_ms` instead of holding the program (the clock is asked at every element, entity and shape); the new key is in `phoenix-laser settings`, in the list of the contract and in `docs/vector-settings.md`. A new test file `tests/hostile.rs` damages the samples of the readers (SVG, DXF, LBRN2 and its inventory, G-code read back, the listing of a controller, the settings file, the materials, the CSV of the variable text and the book of presets) from a fixed seed with flipped bits, cuts, repeated pieces, NUL bytes and numbers of a thousand digits or past an integer, and asks for no panic and no loop; others check that a drawing near the limits is read inside the time limit and that a time that is spent stops the reading. A profile `release-checked` (release with the overflow checks on) runs the same tests: `cargo test --profile release-checked --test hostile`. The test that counts the keys of the settings file knows the new key.
 
 ## [0.2.2] - A ribbon with four views, linked presets, a live adjustment that can raise a value, a job log, settings for single objects and HTTPS with a pinned certificate
 

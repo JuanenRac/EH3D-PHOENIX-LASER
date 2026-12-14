@@ -1912,11 +1912,16 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
         "vector" => {
             let path = &args[0];
             let (_, drawing) = read_drawing(path, &settings)?;
-            let (job, notes) = server::vector_job(&drawing, &settings)?;
+            // the drawing is judged before the server is asked anything
+            let (mut job, mut notes) = server::vector_job(&drawing, &settings)?;
+            server::check_vector_before_send(&job, &settings)?;
+            if server::asks_bridges(&job, &settings) && conn.machine().map_err(told)?.vector_bridges
+            {
+                (job, notes) = server::vector_job_for(&drawing, &settings, true)?;
+            }
             for note in &notes {
                 say_note(note);
             }
-            server::check_vector_before_send(&job, &settings)?;
             let file_name = Path::new(path)
                 .file_name()
                 .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
