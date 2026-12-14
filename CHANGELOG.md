@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.3] - Step and repeat in the window, its extra passes written into the settings file, tabs and a perforation sent to the server and a time limit for reading a drawing
+
 - **Step and repeat in the window:** the open drawing can be repeated in a grid of columns and rows with a gap and brought back to one copy. The program is worked out and checked like any other; the grid is refused while an object has settings of its own, which would reach the first copy only, and it is not kept in the project. 1 new test.
 
 - **The window writes its extra passes into the settings file:** the `[sublayer]` sections of the layers of the drawing are replaced, a `[layer]` section a pass needs is added, every other line stays, and nothing is written unless the file reads back exactly as meant. 1 new test.

@@ -788,7 +788,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-common"
-version = "0.4.5"
+version = "0.4.7"
 dependencies = [
  "chrono",
  "eh3d-container",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "eh3d-phoenix-laser"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "eframe",
  "eh3d-attachpanel",
