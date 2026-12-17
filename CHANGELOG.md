@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`.
+
 - **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
 
 ## [0.2.3] - Step and repeat in the window, its extra passes written into the settings file, tabs and a perforation sent to the server and a time limit for reading a drawing
