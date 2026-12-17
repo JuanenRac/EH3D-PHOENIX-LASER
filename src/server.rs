@@ -220,8 +220,51 @@ impl JobInfo {
     }
 }
 
+/// The least percent a live adjustment may ask for, and the most (the real-time overrides of a GRBL controller go from 10 to 200 percent; the server holds the same two).
+pub const ADJUST_FLOOR_PCT: f64 = 10.0;
+pub const ADJUST_CEIL_PCT: f64 = 200.0;
+
+/// Where a live adjustment of the job that runs may go, in whole percents of what the job was planned with, as the server says for that job.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AdjustBounds {
+    pub power_min: f64,
+    pub power_max: f64,
+    pub speed_min: f64,
+    pub speed_max: f64,
+}
+
+fn number_of(v: Option<&Json>) -> Option<f64> {
+    match v {
+        Some(Json::Num(n)) if n.is_finite() => Some(*n),
+        _ => None,
+    }
+}
+
+impl AdjustBounds {
+    /// The bounds from `{"power_pct": {"min", "max"}, "speed_pct": {"min", "max"}}`; `None` when any of the four is missing.
+    pub fn from_json(v: &Json) -> Option<AdjustBounds> {
+        let pick = |k: &str, m: &str| number_of(v.get(k).and_then(|o| o.get(m)));
+        Some(AdjustBounds {
+            power_min: pick("power_pct", "min")?,
+            power_max: pick("power_pct", "max")?,
+            speed_min: pick("speed_pct", "min")?,
+            speed_max: pick("speed_pct", "max")?,
+        })
+    }
+}
+
+/// What the machine says of the live adjustment (`detail.live_adjust`): whether the server takes it, the job it would reach and the bounds for that job.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LiveAdjust {
+    /// `laser_live_adjust` is on in the settings of the server (off by default).
+    pub enabled: bool,
+    /// The job that runs or is held, when there is one.
+    pub job: Option<String>,
+    pub bounds: Option<AdjustBounds>,
+}
+
 /// What the server says of the machine: its state and whether an emergency stop holds it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct MachineInfo {
     pub id: String,
     pub name: String,
@@ -232,6 +275,9 @@ pub struct MachineInfo {
     pub beam_on: bool,
     /// The server takes tabs and a perforation in a vector job (`laser_vector_bridges` of its settings).
     pub vector_bridges: bool,
+    /// The live adjustment as the machine says it; `None` when the machine says nothing of it, which is a server older than the adjustment (and older than the `laser_mode` the vector job
+    /// sends, which the same releases take).
+    pub live_adjust: Option<LiveAdjust>,
 }
 
 impl MachineInfo {
@@ -250,6 +296,13 @@ impl MachineInfo {
             latched: flag("estop_latched"),
             beam_on: flag("beam_on"),
             vector_bridges: flag("vector_bridges"),
+            live_adjust: detail
+                .and_then(|d| d.get("live_adjust"))
+                .map(|l| LiveAdjust {
+                    enabled: l.get("enabled").and_then(Json::as_bool).unwrap_or(false),
+                    job: l.get("job").and_then(Json::as_str).map(str::to_string),
+                    bounds: l.get("bounds").and_then(AdjustBounds::from_json),
+                }),
         }
     }
 }
@@ -356,12 +409,6 @@ pub fn vector_job_for(
         ..VectorJob::default()
     };
     let mut notes = Vec::new();
-    if s.machine.laser_mode == LaserMode::Constant {
-        notes.push(
-            "laser_mode = m3 is sent with the job: a server older than 0.2.9 ignores it and writes its program with M4 (check the version of the server before burning with M3)"
-                .to_string(),
-        );
-    }
     for (layer, points, closed) in cut::placed_paths(drawing, s) {
         if points.len() < 2 {
             continue;
@@ -436,6 +483,15 @@ pub fn vector_job_for(
         );
     }
     Ok((job, notes))
+}
+
+/// The warning about `laser_mode` that a vector job needs, when it needs one. The server takes `laser_mode` of the job (`m4` or `m3`) since the same releases that answer for the adjustment
+/// of a job that runs, so a machine that says anything of it (`detail.live_adjust`) needs no warning; a machine that says nothing of it is a server older than that, which would write its
+/// program with M4 whatever the job asks, and a job that asks for `m3` is told so, because constant power is the one that burns through.
+pub fn laser_mode_note(job: &VectorJob, machine: &MachineInfo) -> Option<String> {
+    (job.laser_mode == LaserMode::Constant && machine.live_adjust.is_none()).then(|| {
+        "laser_mode = m3 is sent with the job, but this server says nothing of it: an older server ignores it and writes its program with M4 (update the server before burning with M3)".to_string()
+    })
 }
 
 /// The most power that leaves for the server: the limit of the machine of the settings and the limit of what is sent (`[send]`), the lower of the two.
@@ -641,6 +697,127 @@ impl FireInfo {
     }
 }
 
+/// What an adjustment of a job that runs is checked against before it leaves, with no server asked: at least one of the two values, each a whole percent from [`ADJUST_FLOOR_PCT`] to
+/// [`ADJUST_CEIL_PCT`] and inside the range of `[live]` of the settings (which only lowers the power and only lowers the speed unless the file says otherwise). The server holds the job to
+/// its own bounds as well, and the machine of the settings is held by the window before it asks (see `Window::live_send`).
+pub fn check_adjust(power: Option<f64>, speed: Option<f64>, s: &Settings) -> Result<(), String> {
+    if power.is_none() && speed.is_none() {
+        return Err("an adjustment has a power, a speed or both".into());
+    }
+    let l = &s.live;
+    for (name, v, lo, hi) in [
+        ("power", power, l.power_min_percent, l.power_max_percent),
+        ("speed", speed, l.speed_min_percent, l.speed_max_percent),
+    ] {
+        let Some(v) = v else { continue };
+        if !v.is_finite() || v.fract() != 0.0 {
+            return Err(format!(
+                "the {name} of an adjustment is a whole number of percent of what the job was planned with"
+            ));
+        }
+        if !(ADJUST_FLOOR_PCT..=ADJUST_CEIL_PCT).contains(&v) {
+            return Err(format!(
+                "the {name} of an adjustment is from {ADJUST_FLOOR_PCT} to {ADJUST_CEIL_PCT} percent: to stop a job use the pause or the emergency stop"
+            ));
+        }
+        if !(lo..=hi).contains(&v) {
+            return Err(format!(
+                "the {name} of {v} percent is outside the range of [live] of the settings ({lo} to {hi} percent)"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The body of the request that adjusts the job that runs (`laser/adjust`): whole percents of what the job was planned with, one of them or both.
+pub fn adjust_request(power: Option<f64>, speed: Option<f64>) -> String {
+    let mut members = Vec::new();
+    if let Some(p) = power {
+        members.push(format!("\"power_pct\":{}", number_text(p)));
+    }
+    if let Some(s) = speed {
+        members.push(format!("\"speed_pct\":{}", number_text(s)));
+    }
+    format!("{{{}}}", members.join(","))
+}
+
+/// What the server says of an adjustment it did: the values in force, the ones before and where it was applied.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AdjustInfo {
+    pub job: String,
+    pub power_pct: f64,
+    pub speed_pct: f64,
+    pub was_power_pct: f64,
+    pub was_speed_pct: f64,
+    /// `simulator` or the controller the change went to.
+    pub applied_to: String,
+}
+
+impl AdjustInfo {
+    pub fn from_json(v: &Json) -> AdjustInfo {
+        let num = |o: Option<&Json>, k: &str| number_of(o.and_then(|o| o.get(k))).unwrap_or(0.0);
+        AdjustInfo {
+            job: text_of(v, "job"),
+            power_pct: num(Some(v), "power_pct"),
+            speed_pct: num(Some(v), "speed_pct"),
+            was_power_pct: num(v.get("was"), "power_pct"),
+            was_speed_pct: num(v.get("was"), "speed_pct"),
+            applied_to: text_of(v, "applied_to"),
+        }
+    }
+}
+
+/// Says why a value is past the bounds the server gave for the job, or `None` when it is inside them.
+fn past_bounds(power: Option<f64>, speed: Option<f64>, b: &AdjustBounds) -> Option<String> {
+    for (name, v, lo, hi) in [
+        ("power", power, b.power_min, b.power_max),
+        ("speed", speed, b.speed_min, b.speed_max),
+    ] {
+        let Some(v) = v else { continue };
+        if v > hi {
+            return Some(format!(
+                "the {name} of {v} percent is over the most the server allows for this job ({hi} percent of what it was planned with)"
+            ));
+        }
+        if v < lo {
+            return Some(format!(
+                "the {name} of {v} percent is under the least the server allows for this job ({lo} percent of what it was planned with)"
+            ));
+        }
+    }
+    None
+}
+
+/// What the server and the machine say about taking an adjustment now, before one is sent. `Err` is the reason it would not be taken.
+pub fn adjust_allowed(
+    machine: &MachineInfo,
+    power: Option<f64>,
+    speed: Option<f64>,
+) -> Result<(), String> {
+    if machine.latched {
+        return Err(
+            "an emergency stop holds the machine: an administrator has to release it before anything is adjusted".into(),
+        );
+    }
+    let Some(live) = &machine.live_adjust else {
+        return Err(
+            "this server does not take the adjustment of a job that runs (it is older than the adjustment)".into(),
+        );
+    };
+    if !live.enabled {
+        return Err(
+            "the adjustment of a job that runs is off in the server: set laser_live_adjust = true in server.cfg".into(),
+        );
+    }
+    if live.job.is_none() {
+        return Err("no job runs or is held on the machine: there is nothing to adjust".into());
+    }
+    match &live.bounds {
+        Some(b) => past_bounds(power, speed, b).map_or(Ok(()), Err),
+        None => Err("the server gave no bounds for the job: nothing is adjusted".into()),
+    }
+}
+
 /// What a refusal or a failure says to the person, in their language: the text of the code of the server, followed by the detail the server gave when the text does not already hold it.
 pub fn error_message(e: &sc::ClientError, lang: sc::Lang) -> String {
     let text = e.text(lang);
@@ -841,6 +1018,27 @@ impl Conn {
         )?))
     }
 
+    /// Changes the power and the speed of the job that runs or is held on the machine (`laser/adjust`), in whole percents of what the job was planned with. Nothing is sent when a value is not
+    /// a whole percent or is outside `[live]` of the settings, or when the machine says that it would not take it (the adjustment is off in the server, no job runs, the machine is latched, a
+    /// value past the bounds the server gave for the job): the answer is the reason. The server decides again, and what it refuses leaves the job as it was.
+    pub fn adjust(
+        &mut self,
+        power: Option<f64>,
+        speed: Option<f64>,
+        s: &Settings,
+    ) -> Result<AdjustInfo, Failure> {
+        check_adjust(power, speed, s).map_err(|e| Failure::plain(&e))?;
+        let machine = self.machine()?;
+        adjust_allowed(&machine, power, speed).map_err(|e| Failure::plain(&e))?;
+        let path = format!("{}/laser/adjust", self.machine_path()?);
+        let body = adjust_request(power, speed);
+        Ok(AdjustInfo::from_json(&self.json(
+            "POST",
+            &path,
+            Some(&body),
+        )?))
+    }
+
     pub fn job(&mut self, id: &str) -> Result<JobInfo, Failure> {
         let id = checked_id(id)?;
         Ok(JobInfo::from_json(&self.json(
@@ -900,12 +1098,24 @@ pub struct Snapshot {
     pub link: Option<Link>,
     /// The machine is latched by an emergency stop: known after a stop and when the job ends without finishing.
     pub latched: Option<bool>,
+    /// What the last adjustment of the job came to: the values the server put in force, or why nothing was adjusted. It does not end the following.
+    pub adjusted: Option<Result<AdjustInfo, String>>,
+}
+
+/// What the thread that follows a job is told to do.
+enum Command {
+    Order(Order),
+    Adjust {
+        power: Option<f64>,
+        speed: Option<f64>,
+        settings: Box<Settings>,
+    },
 }
 
 /// A job on the server and the thread that follows it.
 pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
-    orders: Sender<Order>,
+    orders: Sender<Command>,
     detach: Arc<AtomicBool>,
 }
 
@@ -934,16 +1144,27 @@ impl Follow {
     }
 
     pub fn pause(&self) {
-        let _ = self.orders.send(Order::Pause);
+        let _ = self.orders.send(Command::Order(Order::Pause));
     }
 
     pub fn resume(&self) {
-        let _ = self.orders.send(Order::Resume);
+        let _ = self.orders.send(Command::Order(Order::Resume));
     }
 
     /// The emergency stop of the job on the server (the machine is latched afterwards).
     pub fn stop(&self) {
-        let _ = self.orders.send(Order::Stop);
+        let _ = self.orders.send(Command::Order(Order::Stop));
+    }
+
+    /// Asks the server to change the power and the speed of the job that is followed (percents of what it was planned with). The answer arrives in the snapshot (`adjusted`); the
+    /// request is checked against the settings, the machine and the bounds of the server before it is sent, and the job is not stopped by a refusal.
+    pub fn adjust(&self, power: Option<f64>, speed: Option<f64>, settings: &Settings) {
+        set(&self.shared, |s| s.adjusted = None);
+        let _ = self.orders.send(Command::Adjust {
+            power,
+            speed,
+            settings: Box::new(settings.clone()),
+        });
     }
 }
 
@@ -965,7 +1186,7 @@ fn follow(
     name: &str,
     gcode: &str,
     shared: &Mutex<Snapshot>,
-    orders: &Receiver<Order>,
+    orders: &Receiver<Command>,
     detach: &AtomicBool,
 ) {
     let mut info = match conn.send(name, gcode) {
@@ -989,7 +1210,19 @@ fn follow(
         if detach.load(Ordering::SeqCst) {
             return;
         }
-        while let Ok(order) = orders.try_recv() {
+        while let Ok(command) = orders.try_recv() {
+            let order = match command {
+                Command::Order(o) => o,
+                Command::Adjust {
+                    power,
+                    speed,
+                    settings,
+                } => {
+                    let done = conn.adjust(power, speed, &settings).map_err(|why| why.text);
+                    set(shared, |s| s.adjusted = Some(done));
+                    continue;
+                }
+            };
             match conn.order(&id, order) {
                 Ok(i) => {
                     info = i;
@@ -1073,6 +1306,13 @@ pub mod sim {
         machine: String,
         latched: bool,
         bridges: bool,
+        /// `None`: a server that says nothing of the adjustment; `Some(on)`: whether `laser_live_adjust` is on.
+        live: Option<bool>,
+        /// The power and the speed in force for the job that runs, in percent of what it was planned with.
+        pct: (f64, f64),
+        /// The most power and the least speed the server allows (`laser_live_adjust_power_max_pct` and `laser_live_adjust_speed_min_pct`).
+        live_power_max: f64,
+        live_speed_min: f64,
         next: u32,
         jobs: Vec<SimJob>,
         seen: Vec<String>,
@@ -1115,6 +1355,10 @@ pub mod sim {
                 machine: "laser-1".to_string(),
                 latched: false,
                 bridges: false,
+                live: Some(false),
+                pct: (100.0, 100.0),
+                live_power_max: 100.0,
+                live_speed_min: 100.0,
                 next: 1,
                 jobs: Vec::new(),
                 seen: Vec::new(),
@@ -1157,6 +1401,24 @@ pub mod sim {
             self.state().bridges = true;
         }
 
+        /// Turns the adjustment of a job that runs on, with the most power and the least speed the server allows (its defaults are 100 and 100).
+        pub fn allow_adjust(&self, power_max: f64, speed_min: f64) {
+            let mut st = self.state();
+            st.live = Some(true);
+            st.live_power_max = power_max;
+            st.live_speed_min = speed_min;
+        }
+
+        /// Makes the server one that says nothing of the adjustment, as one older than it does.
+        pub fn old_server(&self) {
+            self.state().live = None;
+        }
+
+        /// The power and the speed in force for the job, in percent of what it was planned with.
+        pub fn adjusted(&self) -> (f64, f64) {
+            self.state().pct
+        }
+
         /// The answer to a request: the status and the body.
         pub fn handle(
             &self,
@@ -1186,14 +1448,76 @@ pub mod sim {
                     .jobs
                     .iter()
                     .any(|j| matches!(j.state, "running" | "paused"));
+                let live = match st.live {
+                    None => String::new(),
+                    Some(on) => {
+                        let job = st
+                            .jobs
+                            .iter()
+                            .find(|j| matches!(j.state, "running" | "paused"))
+                            .map_or("null".to_string(), |j| quote(&j.id));
+                        let bounds = if busy {
+                            format!(
+                                "{{\"power_pct\":{{\"min\":10,\"max\":{}}},\"speed_pct\":{{\"min\":{},\"max\":200}}}}",
+                                st.live_power_max, st.live_speed_min
+                            )
+                        } else {
+                            "null".to_string()
+                        };
+                        format!(",\"live_adjust\":{{\"enabled\":{on},\"job\":{job},\"bounds\":{bounds}}}")
+                    }
+                };
                 return answer(
                     200,
                     format!(
-                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{}}}}}",
+                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{}{live}}}}}",
                         quote(&machine),
                         if busy { "busy" } else { "idle" },
                         st.latched,
                         st.bridges
+                    ),
+                );
+            }
+            if method == "POST" && path == format!("{own}/laser/adjust") {
+                if st.live != Some(true) {
+                    return refusal(409, "laser_adjust_off", "laser_live_adjust is not on");
+                }
+                if st.latched {
+                    return refusal(409, "laser_estop_latched", "the machine is latched");
+                }
+                let Some(request) = body.and_then(|b| Json::parse(b).ok()) else {
+                    return refusal(400, "bad_request", "the body is not JSON");
+                };
+                let ask = |k: &str| match request.get(k) {
+                    Some(Json::Num(n)) => Some(*n),
+                    _ => None,
+                };
+                let (power, speed) = (ask("power_pct"), ask("speed_pct"));
+                if power.is_none() && speed.is_none() {
+                    return refusal(
+                        422,
+                        "bad_plugin_request",
+                        "an adjustment has power_pct, speed_pct or both",
+                    );
+                }
+                if !st
+                    .jobs
+                    .iter()
+                    .any(|j| matches!(j.state, "running" | "paused"))
+                {
+                    return refusal(409, "not_in_state", "no job runs or is held");
+                }
+                let was = st.pct;
+                let (p, s) = (power.unwrap_or(was.0), speed.unwrap_or(was.1));
+                if p > st.live_power_max || !(10.0..=200.0).contains(&s) || s < st.live_speed_min {
+                    return refusal(422, "laser_adjust_limit", "past the bounds of this job");
+                }
+                st.pct = (p, s);
+                return answer(
+                    200,
+                    format!(
+                        "{{\"job\":\"w-1\",\"power_pct\":{p},\"speed_pct\":{s},\"was\":{{\"power_pct\":{},\"speed_pct\":{}}},\"applied_to\":\"simulator\"}}",
+                        was.0, was.1
                     ),
                 );
             }
@@ -1322,6 +1646,7 @@ pub mod sim {
             let Some(job) = st.jobs.iter_mut().find(|j| j.id == id) else {
                 return refusal(404, "unknown_job", "");
             };
+            let mut started = false;
             match (method, verb) {
                 ("GET", "") => {
                     // a running job goes half of its way at each reading
@@ -1337,6 +1662,7 @@ pub mod sim {
                         return refusal(409, "laser_estop_latched", "the machine is latched");
                     }
                     job.state = "running";
+                    started = true;
                 }
                 ("POST", "pause") if job.state == "running" => job.state = "paused",
                 ("POST", "resume") if job.state == "paused" => job.state = "running",
@@ -1352,7 +1678,12 @@ pub mod sim {
                 ("POST", _) => return refusal(409, "not_in_state", "the job is not in that state"),
                 _ => return refusal(404, "not_found", ""),
             }
-            answer(200, job_json(&machine, job))
+            let json = job_json(&machine, job);
+            if started {
+                // the adjustment of a job goes back to what it was planned with when the next one starts
+                st.pct = (100.0, 100.0);
+            }
+            answer(200, json)
         }
     }
 
@@ -1786,6 +2117,158 @@ mod tests {
         assert!(c.order("../x", Order::Stop).is_err());
         assert!(c.job("a b").is_err());
         assert!(!sim.seen().iter().any(|r| r.contains("..")));
+    }
+
+    #[test]
+    fn an_adjustment_is_a_whole_percent_inside_the_floor_the_ceiling_and_the_range_of_the_settings()
+    {
+        let s = Settings::default();
+        assert!(check_adjust(Some(80.0), None, &s).is_ok());
+        assert!(check_adjust(None, Some(50.0), &s).is_ok());
+        assert!(check_adjust(Some(100.0), Some(100.0), &s).is_ok());
+        for (p, v) in [
+            (None, None),
+            (Some(80.5), None),
+            (Some(f64::NAN), None),
+            (Some(f64::INFINITY), None),
+            (None, Some(9.0)),
+            (Some(0.0), None),
+            (Some(-20.0), None),
+            (Some(201.0), None),
+            // over the range of the settings, which ends at 100 % by default
+            (Some(120.0), None),
+            (None, Some(150.0)),
+        ] {
+            assert!(check_adjust(p, v, &s).is_err(), "{p:?} {v:?}");
+        }
+        // a settings file that widens the range lets a raise through the check, never past the ceiling
+        let mut wide = Settings::default();
+        wide.live.power_max_percent = 150.0;
+        assert!(check_adjust(Some(120.0), None, &wide).is_ok());
+        assert!(check_adjust(Some(151.0), None, &wide).is_err());
+        assert_eq!(adjust_request(Some(80.0), None), "{\"power_pct\":80}");
+        assert_eq!(
+            adjust_request(Some(80.0), Some(120.0)),
+            "{\"power_pct\":80,\"speed_pct\":120}"
+        );
+        assert_eq!(adjust_request(None, Some(95.0)), "{\"speed_pct\":95}");
+    }
+
+    #[test]
+    fn a_job_that_runs_is_adjusted_inside_the_bounds_and_nothing_leaves_when_it_would_be_refused() {
+        let sim = LaserSim::new("op", "adm");
+        let s = Settings::default();
+        let mut wide = Settings::default();
+        wide.live.power_max_percent = 150.0;
+        let mut c = conn(&sim, "op");
+        c.send("plate", PROGRAM).unwrap();
+        let posts = |sim: &LaserSim| {
+            sim.seen()
+                .iter()
+                .filter(|r| r.ends_with("/laser/adjust"))
+                .count()
+        };
+        // the server has the adjustment off (its default): nothing is sent
+        let off = c.adjust(Some(80.0), None, &s).unwrap_err();
+        assert!(off.text.contains("laser_live_adjust"), "{}", off.text);
+        assert_eq!(posts(&sim), 0);
+        sim.allow_adjust(100.0, 100.0);
+        let done = c.adjust(Some(80.0), None, &s).unwrap();
+        assert_eq!(
+            (
+                done.power_pct,
+                done.speed_pct,
+                done.was_power_pct,
+                done.applied_to.as_str()
+            ),
+            (80.0, 100.0, 100.0, "simulator")
+        );
+        assert_eq!(sim.adjusted(), (80.0, 100.0));
+        assert_eq!(posts(&sim), 1);
+        // a raise the settings let through is stopped by the bounds the server gave for the job, before it is sent
+        let over = c.adjust(Some(120.0), None, &wide).unwrap_err();
+        assert!(over.text.contains("over the most"), "{}", over.text);
+        // a slower head, which the server does not allow by default (speed from 100)
+        let slow = c.adjust(None, Some(80.0), &s).unwrap_err();
+        assert!(slow.text.contains("under the least"), "{}", slow.text);
+        assert_eq!(posts(&sim), 1);
+        assert_eq!(sim.adjusted(), (80.0, 100.0));
+        // a server that lets the speed go down takes it
+        sim.allow_adjust(150.0, 50.0);
+        assert_eq!(c.adjust(None, Some(80.0), &s).unwrap().speed_pct, 80.0);
+        assert_eq!(c.adjust(Some(120.0), None, &wide).unwrap().power_pct, 120.0);
+        // a value that is not a whole percent does not leave
+        let before = posts(&sim);
+        assert!(c.adjust(Some(80.5), None, &s).is_err());
+        assert_eq!(posts(&sim), before);
+        // the machine latched: refused with the reason and nothing is sent
+        sim.latch();
+        let latched = c.adjust(Some(70.0), None, &s).unwrap_err();
+        assert!(latched.text.contains("emergency stop"), "{}", latched.text);
+        assert_eq!(posts(&sim), before);
+    }
+
+    #[test]
+    fn the_adjustment_is_refused_when_no_job_runs_and_by_a_server_that_does_not_know_it() {
+        let s = Settings::default();
+        let sim = LaserSim::new("op", "adm");
+        sim.allow_adjust(100.0, 100.0);
+        let mut c = conn(&sim, "op");
+        // no job: nothing to adjust
+        let idle = c.adjust(Some(80.0), None, &s).unwrap_err();
+        assert!(idle.text.contains("no job"), "{}", idle.text);
+        let old = LaserSim::new("op", "adm");
+        old.old_server();
+        let mut c = conn(&old, "op");
+        c.send("plate", PROGRAM).unwrap();
+        let e = c.adjust(Some(80.0), None, &s).unwrap_err();
+        assert!(e.text.contains("older"), "{}", e.text);
+        assert!(!old.seen().iter().any(|r| r.ends_with("/laser/adjust")));
+        // the machine of an old server says nothing of the adjustment
+        assert!(c.machine().unwrap().live_adjust.is_none());
+        assert!(conn(&sim, "op").machine().unwrap().live_adjust.is_some());
+    }
+
+    #[test]
+    fn the_follower_adjusts_the_job_it_follows_and_a_refusal_does_not_stop_the_job() {
+        let sim = LaserSim::new("op", "adm");
+        sim.allow_adjust(100.0, 100.0);
+        let long = format!(
+            "G21\nG90\nM4 S0\n{}M5\nM2\n",
+            "G1 X1 Y1 S100 F600\n".repeat(50)
+        );
+        let f = Follow::start_over(conn(&sim, "op"), "long".into(), long);
+        f.pause();
+        for _ in 0..200 {
+            if f.snapshot().info.as_ref().is_some_and(JobInfo::held) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let s = Settings::default();
+        f.adjust(Some(60.0), Some(100.0), &s);
+        let answer = |f: &Follow| {
+            for _ in 0..400 {
+                if let Some(a) = f.snapshot().adjusted {
+                    return a;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            panic!("no answer to the adjustment");
+        };
+        let done = answer(&f).unwrap();
+        assert_eq!((done.power_pct, done.speed_pct), (60.0, 100.0));
+        assert_eq!(sim.adjusted(), (60.0, 100.0));
+        // a refusal is told and the job is neither ended nor in error
+        f.adjust(Some(130.0), None, &s);
+        let refused = answer(&f).unwrap_err();
+        assert!(refused.contains("range of [live]"), "{refused}");
+        let snap = f.snapshot();
+        assert!(!snap.over && snap.error.is_none());
+        assert_eq!(sim.adjusted(), (60.0, 100.0));
+        f.resume();
+        let end = wait_over(&f);
+        assert_eq!(end.info.as_ref().map(|i| i.state.as_str()), Some("done"));
     }
 
     #[test]

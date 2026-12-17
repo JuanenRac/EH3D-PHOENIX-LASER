@@ -342,6 +342,7 @@ impl App {
             // what the limits make of it
             let view = self.win.live_view();
             let mut can_write = false;
+            let mut can_send = false;
             match &view {
                 Err(e) => {
                     ui.label(RichText::new(e.as_str()).color(DANGER));
@@ -366,12 +367,19 @@ impl App {
                         }
                     }
                     can_write = v.is_ok();
-                    if v.raises() {
-                        ui.label(RichText::new(W_RAISE_WARN.get(vl)).color(DANGER).strong());
+                    can_send = v.is_ok() && self.win.server_active();
+                    if v.needs_confirmation_to_send() {
+                        let warn = if v.raises() {
+                            W_RAISE_WARN
+                        } else {
+                            W_SLOW_WARN
+                        };
+                        ui.label(RichText::new(warn.get(vl)).color(DANGER).strong());
                         if self.win.live_confirmed() {
                             ui.label(RichText::new(W_CONFIRMED.get(vl)).color(OK));
                         } else {
-                            can_write = false;
+                            can_send = false;
+                            can_write = can_write && !v.raises();
                             if panel_button(ui, Glyph::Frame, Tint::Amber, W_CONFIRM_RAISE.get(vl))
                             {
                                 self.win.live_confirm();
@@ -388,8 +396,25 @@ impl App {
             if write {
                 self.win.live_apply();
             }
+            let send = ui
+                .add_enabled_ui(can_send, |ui| {
+                    panel_button(ui, Glyph::Live, Tint::Amber, W_SEND_LIVE.get(vl))
+                })
+                .inner;
+            if send {
+                self.win.live_send();
+            }
             if let Some(note) = &self.win.live_pane.note {
                 ui.label(RichText::new(note.as_str()).color(DANGER).small());
+            }
+            match self.win.live_answer() {
+                Some(Ok(said)) => {
+                    ui.label(RichText::new(said).color(OK).small());
+                }
+                Some(Err(why)) => {
+                    ui.label(RichText::new(why).color(DANGER).small());
+                }
+                None => {}
             }
         });
     }
@@ -747,14 +772,34 @@ const W_MAKE: Word = Text8([
 
 // the live adjustment
 const W_NOT_SENT: Word = Text8([
-    "Nothing reaches a job that is running: the values go into the table of layers; work the program out and send it again.",
-    "Nada llega a un trabajo en marcha: los valores van a la tabla de capas; calcule el programa y envíelo de nuevo.",
-    "Nulla raggiunge un lavoro in corso: i valori vanno nella tabella dei livelli; ricalcola il programma e invialo di nuovo.",
-    "Nichts erreicht einen laufenden Auftrag: die Werte gehen in die Ebenentabelle; das Programm neu berechnen und erneut senden.",
-    "Rien n'atteint un travail en cours : les valeurs vont dans la table des calques ; recalculez le programme et renvoyez-le.",
-    "Nada chega a um trabalho em curso: os valores vão para a tabela de camadas; calcule o programa e envie-o de novo.",
-    "不会影响正在运行的作业:数值写入图层表,请重新计算程序并再次发送。",
-    "実行中のジョブには届きません。値はレイヤー表に入るので、プログラムを再計算して送り直してください。",
+    "\"Write into the layer\" changes the table of layers (work the program out and send it again). \"Send to the running job\" asks the server to change the job that runs now, inside its limits.",
+    "«Escribir en la capa» cambia la tabla de capas (calcule el programa y envíelo de nuevo). «Enviar al trabajo en marcha» pide al servidor que cambie el trabajo que corre ahora, dentro de sus límites.",
+    "«Scrivi nel livello» modifica la tabella dei livelli (ricalcola il programma e invialo di nuovo). «Invia al lavoro in corso» chiede al server di modificare il lavoro in esecuzione, entro i suoi limiti.",
+    "„In die Ebene schreiben“ ändert die Ebenentabelle (Programm neu berechnen und erneut senden). „An den laufenden Auftrag senden“ bittet den Server, den laufenden Auftrag innerhalb seiner Grenzen zu ändern.",
+    "« Écrire dans le calque » modifie la table des calques (recalculez le programme et renvoyez-le). « Envoyer au travail en cours » demande au serveur de modifier le travail qui tourne, dans ses limites.",
+    "«Escrever na camada» altera a tabela de camadas (calcule o programa e envie-o de novo). «Enviar ao trabalho em curso» pede ao servidor que altere o trabalho que corre agora, dentro dos seus limites.",
+    "“写入图层”会修改图层表(请重新计算程序并再次发送)。“发送到运行中的作业”会请求服务器在其限制内修改当前正在运行的作业。",
+    "「レイヤーに書き込む」はレイヤー表を変更します(プログラムを再計算して送り直してください)。「実行中のジョブに送る」は、サーバーに上限の範囲内で現在のジョブを変更するよう依頼します。",
+]);
+const W_SEND_LIVE: Word = Text8([
+    "Send to the running job",
+    "Enviar al trabajo en marcha",
+    "Invia al lavoro in corso",
+    "An den laufenden Auftrag senden",
+    "Envoyer au travail en cours",
+    "Enviar ao trabalho em curso",
+    "发送到运行中的作业",
+    "実行中のジョブに送る",
+]);
+const W_SLOW_WARN: Word = Text8([
+    "This slows the head: a slower head burns more.",
+    "Esto frena el cabezal: un cabezal más lento quema más.",
+    "Questo rallenta la testa: una testa più lenta brucia di più.",
+    "Das verlangsamt den Kopf: ein langsamerer Kopf brennt mehr.",
+    "Cela ralentit la tête : une tête plus lente brûle davantage.",
+    "Isto abranda a cabeça: uma cabeça mais lenta queima mais.",
+    "这会使激光头变慢:越慢烧得越多。",
+    "ヘッドが遅くなります。遅いほど多く焼けます。",
 ]);
 const W_ONLY_LOWERS: Word = Text8([
     "The settings only let this lower a value: the range of [live] ends at 100 %.",
@@ -956,6 +1001,8 @@ mod tests {
         W_APPLY_LINKS,
         W_MAKE,
         W_NOT_SENT,
+        W_SEND_LIVE,
+        W_SLOW_WARN,
         W_ONLY_LOWERS,
         W_MAY_RAISE,
         W_TARGET,

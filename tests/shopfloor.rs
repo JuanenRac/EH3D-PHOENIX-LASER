@@ -170,8 +170,14 @@ fn a_line_drawn_twice_is_cut_once_only_when_it_is_asked_for_and_never_through_a_
 }
 
 #[test]
-fn a_vector_job_carries_the_power_mode_and_warns_of_an_older_server() {
-    for (mode, noted) in [("m4", false), ("m3", true)] {
+fn a_vector_job_carries_the_power_mode_and_warns_only_of_a_server_that_says_nothing_of_it() {
+    use eh3d_phoenix_laser::server::{laser_mode_note, LiveAdjust, MachineInfo};
+    let current = MachineInfo {
+        live_adjust: Some(LiveAdjust::default()),
+        ..MachineInfo::default()
+    };
+    let older = MachineInfo::default();
+    for (mode, noted_by_older) in [("m4", false), ("m3", true)] {
         let s = vconfig::parse(&format!("[machine]\nlaser_mode = {mode}\n")).unwrap();
         let (job, notes) = vector_job(&drawing(ONE), &s).unwrap();
         let body = vector_request("laser-1", "plate", &job);
@@ -179,10 +185,13 @@ fn a_vector_job_carries_the_power_mode_and_warns_of_an_older_server() {
             body.contains(&format!("\"laser_mode\":\"{mode}\"")),
             "{body}"
         );
+        // the job itself carries no warning: the machine decides whether one is needed
+        assert!(!notes.iter().any(|n| n.contains("laser_mode")), "{notes:?}");
+        assert_eq!(laser_mode_note(&job, &current), None, "{mode}");
         assert_eq!(
-            notes.iter().any(|n| n.contains("older than 0.2.9")),
-            noted,
-            "{notes:?}"
+            laser_mode_note(&job, &older).is_some(),
+            noted_by_older,
+            "{mode}"
         );
     }
     let s = vconfig::parse("[defaults]\nperf_cut = 5\nperf_gap = 1\n").unwrap();

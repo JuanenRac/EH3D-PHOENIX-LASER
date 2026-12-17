@@ -494,7 +494,7 @@ The keys of `[paths]` are `allowed`. The folders must exist and are compared as 
 
 ### `[live]`: the range of the live adjustment
 
-While a job runs, the power and the speed can be adjusted as a percent of what the program has. The adjustment is only a calculation here, held by the range below, by the limit of power and of speed of `[machine]`, by the limit sent to the server (`[send]`) and, for the low power of the pilot, by `max_pilot_percent` of `[frame]`; the lowest limit wins, and a value that was held is told with the limit that held it. Nothing is sent to a machine. By default the adjustment can lower a value to a tenth and never raise it.
+While a job runs, the power and the speed can be adjusted as a percent of what the program has. The adjustment is a calculation held by the range below, by the limit of power and of speed of `[machine]`, by the limit sent to the server (`[send]`) and, for the low power of the pilot, by `max_pilot_percent` of `[frame]`; the lowest limit wins, and a value that was held is told with the limit that held it. By default the adjustment can lower a value to a tenth and never raise it.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -505,7 +505,7 @@ While a job runs, the power and the speed can be adjusted as a percent of what t
 
 The keys of `[live]` are `power_min_percent`, `power_max_percent`, `speed_min_percent` and `speed_max_percent`.
 
-In the window, the live adjustment writes the adjusted power and speed into the table of layers (the program is then worked out and sent again); nothing reaches a job that already runs. With the default range it only lowers a value. A maximum over 100 is what lets it raise one: the window then asks for a confirmation of the percents typed before it writes a raise, and the value never goes over the limits of the machine or of the server, whatever the maximum says.
+In the window, the live adjustment can write the adjusted power and speed into the table of layers (the program is then worked out and sent again), or send them to the job that is followed on the server (`POST /work/machines/{id}/laser/adjust`, also `phoenix-laser server adjust --power-percent P --speed-percent S`). The server takes the adjustment only when `laser_live_adjust` is on in its settings, which is off by default; the percents are whole numbers of what the job was planned with, from 10 to 200, inside the range below, and then inside the bounds that the server gives for the job (by default it only lowers the power and only raises the speed, because a slower head burns more). A request that would be refused is not sent and says why, and a refusal leaves the job as it was. Whatever raises the power or slows the head needs a confirmation of the percents typed before it is sent (`--confirm-raise` on the command line), whatever the range says about the table. Tried on the stand-in of the server only: nothing was adjusted on a laser. With the default range it only lowers a value. A maximum over 100 is what lets it raise one: the window then asks for a confirmation of the percents typed before it writes a raise, and the value never goes over the limits of the machine or of the server, whatever the maximum says.
 
 ### `[defaults]` and `[layer NAME]`
 

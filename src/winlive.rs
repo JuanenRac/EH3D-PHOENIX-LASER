@@ -11,6 +11,7 @@
 //! layers (the program is then worked out and sent again): nothing here reaches a job that already runs, because the server has no route for it. All of it is tested without a screen.
 
 use crate::live::{self, Adjusted, Target};
+use crate::server;
 use crate::vconfig::Settings;
 use crate::window::{Key, LayerField, Window};
 
@@ -59,6 +60,29 @@ impl LiveView {
     pub fn is_ok(&self) -> bool {
         self.power.is_ok() && self.speed.is_ok()
     }
+
+    /// Whether the adjustment would make the head slower than the program has it (a slower head burns more).
+    pub fn slows(&self) -> bool {
+        self.speed
+            .as_ref()
+            .is_ok_and(|a| a.applied_percent < 100.0 - 1e-9)
+    }
+
+    /// Whether sending the adjustment to a job that runs needs a confirmation first: it raises a value or slows the head. A job that runs cannot be taken back by writing a table.
+    pub fn needs_confirmation_to_send(&self) -> bool {
+        self.raises() || self.slows()
+    }
+}
+
+/// The whole percents that go to the server for a job that runs: the power is cut down and the speed is cut up, so that a limit is never passed by the cut (the speed is the one that
+/// burns more when it goes down).
+pub fn whole_percents(power: &Adjusted, speed: &Adjusted) -> (f64, f64) {
+    let p = (power.applied_percent + 1e-9).floor();
+    let s = (speed.applied_percent - 1e-9).ceil();
+    (
+        p.clamp(server::ADJUST_FLOOR_PCT, server::ADJUST_CEIL_PCT),
+        s.clamp(server::ADJUST_FLOOR_PCT, server::ADJUST_CEIL_PCT),
+    )
 }
 
 /// A value to be typed in a box: cut down to three decimals (never rounded up, so a limit is never passed by the cut).
@@ -143,7 +167,9 @@ impl Window {
 
     /// Confirms the raise for the percents that are typed now. Only a raise that the settings allow can be confirmed.
     pub fn live_confirm(&mut self) -> bool {
-        if !self.live_may_raise() {
+        // a slower head burns more: it can be confirmed for a job that runs even when the range of `[live]` ends at 100 %
+        let slows = self.live_view().is_ok_and(|v| v.slows());
+        if !self.live_may_raise() && !(slows && self.server_active()) {
             self.live_pane.note =
                 Some("the settings do not let the adjustment raise a value".to_string());
             return false;
@@ -195,5 +221,60 @@ impl Window {
         self.live_pane.speed_text = "100".to_string();
         self.live_pane.confirmed = None;
         true
+    }
+
+    /// Sends the percents that are typed to the job that is followed on the server (`laser/adjust`): they are percents of what the job was planned with, held by the same limits as the
+    /// adjustment that is written into the table (the range of `[live]`, the limit of the machine, the limit sent to the server) and then by the bounds that the server gives for the job.
+    /// An adjustment that raises a value or slows the head needs the confirmation of those percents first, whatever the settings say about the table. Nothing is written into the table
+    /// and nothing is sent without a job that runs on the server; the answer, or why the server did not take it, comes later (`live_answer`). Simulator only: nothing was tried on a laser.
+    pub fn live_send(&mut self) -> bool {
+        if !self.server_active() {
+            self.live_pane.note = Some(
+                "no job is followed on the server: send the program first, the adjustment is for a job that runs".to_string(),
+            );
+            return false;
+        }
+        let view = match self.live_view() {
+            Ok(v) => v,
+            Err(e) => {
+                self.live_pane.note = Some(e);
+                return false;
+            }
+        };
+        let (Ok(power), Ok(speed)) = (&view.power, &view.speed) else {
+            let why = [&view.power, &view.speed]
+                .iter()
+                .find_map(|r| r.as_ref().err().cloned())
+                .unwrap_or_default();
+            self.live_pane.note = Some(why);
+            return false;
+        };
+        if view.needs_confirmation_to_send() && !self.live_confirmed() {
+            self.live_pane.note =
+                Some("a raise or a slower head has to be confirmed first".to_string());
+            return false;
+        }
+        let (power_pct, speed_pct) = whole_percents(power, speed);
+        let Some(job) = &self.server_job else {
+            return false;
+        };
+        job.0
+            .adjust(Some(power_pct), Some(speed_pct), &self.settings);
+        self.live_pane.note = Some(format!(
+            "asked the server for {power_pct} % of the power and {speed_pct} % of the speed of the job that runs"
+        ));
+        true
+    }
+
+    /// What the server said of the last adjustment of the job that is followed: the values it put in force, or why it did not take it. `None` while there is no answer.
+    pub fn live_answer(&self) -> Option<Result<String, String>> {
+        let snap = self.server_job.as_ref()?.0.snapshot();
+        Some(match snap.adjusted? {
+            Ok(a) => Ok(format!(
+                "the server put the power at {} % and the speed at {} % of the plan (they were {} % and {} %), applied to {}",
+                a.power_pct, a.speed_pct, a.was_power_pct, a.was_speed_pct, a.applied_to
+            )),
+            Err(e) => Err(e),
+        })
     }
 }

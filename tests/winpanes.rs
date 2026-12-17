@@ -354,3 +354,149 @@ fn the_tabs_and_the_perforation_go_only_to_a_server_that_takes_them() {
     let s = vconfig::parse("[defaults]\ntabs = 2\nperf_cut = 5\nperf_gap = 1\n").unwrap();
     assert!(server::vector_job_for(&drawing, &s, true).is_err());
 }
+
+/// A follower of a long job on the stand-in of the server (the job is held at once, so that it is still there when the window asks to adjust it).
+fn held_job(w: &mut Window, sim: &eh3d_phoenix_laser::server::sim::LaserSim) {
+    use eh3d_phoenix_laser::server::{Conn, Follow};
+    use eh3d_phoenix_laser::window::ServerJob;
+    let mut link = eh3d_serverclient::Settings::default();
+    link.set("server_address", "10.0.0.2:18200").unwrap();
+    link.set("server_token", "op").unwrap();
+    link.set("server_machine", "laser-1").unwrap();
+    link.set("server_retries", "0").unwrap();
+    let conn = Conn::over(
+        eh3d_serverclient::Client::new(link, Box::new(sim.clone())),
+        "laser-1",
+        eh3d_serverclient::Lang::En,
+    );
+    let long = format!(
+        "G21\nG90\nM4 S0\n{}M5\nM2\n",
+        "G1 X1 Y1 S100 F600\n".repeat(50)
+    );
+    let f = Follow::start_over(conn, "long".to_string(), long);
+    f.pause();
+    w.server_job = Some(ServerJob(f));
+    for _ in 0..400 {
+        if w.server_held() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the job was not held: {:?}", w.server_lines());
+}
+
+fn answered(w: &Window) -> Result<String, String> {
+    for _ in 0..400 {
+        if let Some(a) = w.live_answer() {
+            return a;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the server gave no answer to the adjustment");
+}
+
+#[test]
+fn the_live_adjustment_is_sent_to_the_job_that_runs_with_a_confirmation_for_what_burns_more() {
+    use eh3d_phoenix_laser::server::sim::LaserSim;
+    let (mut w, _) = open("live-send");
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    // no job is followed: nothing is sent and the table is left as it is
+    assert!(!w.live_send());
+    assert!(w.live_pane.note.as_deref().unwrap().contains("no job"));
+    let sim = LaserSim::new("op", "adm");
+    sim.allow_adjust(100.0, 100.0);
+    held_job(&mut w, &sim);
+    // a lower power goes without a question
+    w.live_pane.power_text = "50".to_string();
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).unwrap().contains("50 %"));
+    assert_eq!(sim.adjusted(), (50.0, 100.0));
+    assert_eq!(row_power(&w), "20", "the table is not written by a send");
+    // a slower head burns more: it is confirmed first, even with the range of [live] ending at 100 %
+    w.live_pane.speed_text = "80".to_string();
+    assert!(!w.live_send());
+    assert!(w.live_pane.note.as_deref().unwrap().contains("confirmed"));
+    assert!(w.live_confirm());
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    // the server does not allow a slower head by default: it says so and the job is as it was
+    let refused = answered(&w).unwrap_err();
+    assert!(refused.contains("under the least"), "{refused}");
+    assert_eq!(sim.adjusted(), (50.0, 100.0));
+    assert!(w.server_active(), "a refusal does not stop the job");
+    // a server that lets the speed go down takes it
+    sim.allow_adjust(100.0, 50.0);
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    assert_eq!(sim.adjusted(), (50.0, 80.0));
+    // a different percent loses the confirmation
+    w.live_pane.speed_text = "70".to_string();
+    assert!(!w.live_send());
+    assert_eq!(sim.adjusted(), (50.0, 80.0));
+}
+
+#[test]
+fn a_raise_sent_to_the_job_stays_under_every_limit_and_needs_the_settings_the_confirmation_and_the_server(
+) {
+    use eh3d_phoenix_laser::server::sim::LaserSim;
+    let (mut w, _) = open("live-send-raise");
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    let sim = LaserSim::new("op", "adm");
+    sim.allow_adjust(100.0, 100.0);
+    held_job(&mut w, &sim);
+    // with the default range a raise is held at what the program has and goes as 100 %
+    w.live_pane.power_text = "150".to_string();
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    assert_eq!(sim.adjusted(), (100.0, 100.0));
+    // a range over 100 % lets the window ask, after a confirmation, and the server still holds its own bound
+    w.settings.live.power_max_percent = 150.0;
+    w.live_pane.power_text = "120".to_string();
+    assert!(!w.live_send());
+    assert_eq!(sim.adjusted(), (100.0, 100.0));
+    assert!(w.live_confirm());
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    let held = answered(&w).unwrap_err();
+    assert!(held.contains("over the most"), "{held}");
+    assert_eq!(sim.adjusted(), (100.0, 100.0));
+    sim.allow_adjust(150.0, 100.0);
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    assert_eq!(sim.adjusted(), (120.0, 100.0));
+    // the limit of the machine holds over the range and over what is asked: 25 % of full power is 125 % of a program of 20 %
+    set_box(&mut w, Key::MaxPower, "25");
+    w.live_pane.power_text = "150".to_string();
+    assert!(w.live_confirm());
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    let (power, _) = sim.adjusted();
+    assert!(
+        power <= 125.0 && 20.0 * power / 100.0 <= 25.0 + 1e-9,
+        "{power}"
+    );
+}
+
+#[test]
+fn the_percents_that_go_to_the_server_are_cut_so_that_no_limit_is_passed() {
+    use eh3d_phoenix_laser::live::{Adjusted, Quantity};
+    use eh3d_phoenix_laser::winlive::whole_percents;
+    let made = |quantity, applied: f64| Adjusted {
+        quantity,
+        programmed: 30.0,
+        asked_percent: applied,
+        applied_percent: applied,
+        value: 0.0,
+        held: None,
+    };
+    // 40 % of full power over a program of 30 % is 133.33 %: 133 never passes it
+    let (p, s) = whole_percents(
+        &made(Quantity::Power, 40.0 / 30.0 * 100.0),
+        &made(Quantity::Speed, 85.5),
+    );
+    assert_eq!((p, s), (133.0, 86.0));
+    assert!(30.0 * p / 100.0 <= 40.0);
+    // never under the floor and never over the ceiling of the server
+    let (p, s) = whole_percents(&made(Quantity::Power, 1.0), &made(Quantity::Speed, 900.0));
+    assert_eq!((p, s), (10.0, 200.0));
+}

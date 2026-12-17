@@ -99,6 +99,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
   phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+  phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
                 [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--config FILE] [--profile NAME]
@@ -1799,18 +1800,20 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
     let fire_power = flag(&mut args, "--power-percent")?;
     let fire_seconds = flag(&mut args, "--seconds")?;
     let confirm_fire = switch(&mut args, "--confirm-fire");
+    let adjust_speed = flag(&mut args, "--speed-percent")?;
+    let confirm_raise = switch(&mut args, "--confirm-raise");
     if args.is_empty() {
         return Err(
-            "server needs status, send, vector, test-fire, job, pause, resume, stop or release (see help)".into(),
+            "server needs status, send, vector, test-fire, adjust, job, pause, resume, stop or release (see help)".into(),
         );
     }
     let sub = args.remove(0);
     let words = match sub.as_str() {
-        "status" | "release" | "test-fire" => 0,
+        "status" | "release" | "test-fire" | "adjust" => 0,
         "send" | "vector" | "job" | "pause" | "resume" | "stop" => 1,
         other => {
             return Err(format!(
-                "{other}: not a server command (status, send, vector, test-fire, job, pause, resume, stop, release)"
+                "{other}: not a server command (status, send, vector, test-fire, adjust, job, pause, resume, stop, release)"
             ))
         }
     };
@@ -1830,8 +1833,14 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
     if (follow || name.is_some()) && sub != "send" && sub != "vector" {
         return Err("--follow and --name are for send and vector".into());
     }
-    if (fire_power.is_some() || fire_seconds.is_some() || confirm_fire) && sub != "test-fire" {
-        return Err("--power-percent, --seconds and --confirm-fire are for test-fire".into());
+    if (fire_seconds.is_some() || confirm_fire) && sub != "test-fire" {
+        return Err("--seconds and --confirm-fire are for test-fire".into());
+    }
+    if fire_power.is_some() && sub != "test-fire" && sub != "adjust" {
+        return Err("--power-percent is for test-fire and adjust".into());
+    }
+    if (adjust_speed.is_some() || confirm_raise) && sub != "adjust" {
+        return Err("--speed-percent and --confirm-raise are for adjust".into());
     }
     let s = settings.server.clone();
     if !s.is_configured() {
@@ -1909,16 +1918,44 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 s.server_machine
             );
         }
+        "adjust" => {
+            let power = fire_power
+                .as_deref()
+                .map(|v| num(v, "--power-percent"))
+                .transpose()?;
+            let speed = adjust_speed
+                .as_deref()
+                .map(|v| num(v, "--speed-percent"))
+                .transpose()?;
+            server::check_adjust(power, speed, &settings)?;
+            // a higher power or a slower head burns more: it is asked for twice, as the window does
+            let burns_more = power.is_some_and(|p| p > 100.0) || speed.is_some_and(|s| s < 100.0);
+            if burns_more && !confirm_raise {
+                return Err("this raises the power over what the job was planned with or slows the head, and either burns more: check the material and the job, then give --confirm-raise".into());
+            }
+            let done = conn.adjust(power, speed, &settings).map_err(told)?;
+            println!(
+                "job {} on {}: power {} % and speed {} % of the plan (they were {} % and {} %), applied to {}",
+                done.job,
+                s.server_machine,
+                done.power_pct,
+                done.speed_pct,
+                done.was_power_pct,
+                done.was_speed_pct,
+                done.applied_to
+            );
+        }
         "vector" => {
             let path = &args[0];
             let (_, drawing) = read_drawing(path, &settings)?;
             // the drawing is judged before the server is asked anything
             let (mut job, mut notes) = server::vector_job(&drawing, &settings)?;
             server::check_vector_before_send(&job, &settings)?;
-            if server::asks_bridges(&job, &settings) && conn.machine().map_err(told)?.vector_bridges
-            {
+            let machine = conn.machine().map_err(told)?;
+            if server::asks_bridges(&job, &settings) && machine.vector_bridges {
                 (job, notes) = server::vector_job_for(&drawing, &settings, true)?;
             }
+            notes.extend(server::laser_mode_note(&job, &machine));
             for note in &notes {
                 say_note(note);
             }

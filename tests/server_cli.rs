@@ -681,4 +681,58 @@ fn the_help_tells_the_vector_and_test_fire_commands() {
         "{text}"
     );
     assert!(text.contains("--confirm-fire"), "{text}");
+    assert!(
+        text.contains("phoenix-laser server adjust [--power-percent P] [--speed-percent S]"),
+        "{text}"
+    );
+    assert!(text.contains("--confirm-raise"), "{text}");
+}
+
+#[test]
+fn a_job_that_runs_is_adjusted_from_the_command_line_and_what_burns_more_is_asked_for_twice() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "");
+    let job = w.path("job.nc");
+    assert!(w.run(&["send", job.to_str().unwrap()]).status.success());
+    // the server has the adjustment off: nothing is adjusted and the reason is told
+    let o = w.run(&["adjust", "--power-percent", "80"]);
+    assert!(!o.status.success());
+    assert!(err(&o).contains("laser_live_adjust"), "{}", err(&o));
+    assert_eq!(server.sim.adjusted(), (100.0, 100.0));
+    server.sim.allow_adjust(100.0, 100.0);
+    let o = w.run(&["adjust", "--power-percent", "80"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(out(&o).contains("power 80 %"), "{}", out(&o));
+    assert_eq!(server.sim.adjusted(), (80.0, 100.0));
+    never_shows_the_token(&o);
+    // a slower head burns more: it is asked for twice
+    server.sim.allow_adjust(100.0, 50.0);
+    let o = w.run(&["adjust", "--speed-percent", "80"]);
+    assert!(!o.status.success());
+    assert!(err(&o).contains("--confirm-raise"), "{}", err(&o));
+    assert_eq!(server.sim.adjusted(), (80.0, 100.0));
+    let o = w.run(&["adjust", "--speed-percent", "80", "--confirm-raise"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(server.sim.adjusted(), (80.0, 80.0));
+    // what is not a whole percent, is out of the range or asks for nothing is not sent
+    let before = server.sim.seen().len();
+    for args in [
+        vec!["adjust"],
+        vec!["adjust", "--power-percent", "80.5"],
+        vec!["adjust", "--power-percent", "5"],
+        vec!["adjust", "--speed-percent", "250", "--confirm-raise"],
+        vec!["adjust", "--power-percent", "120", "--confirm-raise"],
+        vec!["adjust", "--power-percent", "abc"],
+        vec!["status", "--speed-percent", "80"],
+        vec!["send", "--confirm-raise"],
+    ] {
+        let o = w.run(&args);
+        assert!(!o.status.success(), "{args:?}");
+    }
+    assert_eq!(
+        server.sim.seen().len(),
+        before,
+        "nothing of it reached the server"
+    );
+    assert_eq!(server.sim.adjusted(), (80.0, 80.0));
 }

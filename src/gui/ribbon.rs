@@ -557,17 +557,7 @@ pub fn groups(f: &Facts) -> Vec<Group> {
 }
 
 /// What is not in the program yet (`docs/NOT_YET.md`), in short words: it is listed in a window of its own, turned off.
-pub const NOT_YET: [Word; 5] = [
-    Text8([
-        "Sending a live adjustment to the job that runs (the server has no route for it yet)",
-        "Enviar un ajuste en vivo al trabajo que corre (el servidor aún no tiene ruta para ello)",
-        "Inviare una regolazione in diretta al lavoro in corso (il server non ha ancora un percorso)",
-        "Eine Live-Anpassung an den laufenden Auftrag senden (der Server hat dafür noch keinen Weg)",
-        "Envoyer un réglage en direct au travail en cours (le serveur n'a pas encore de route pour cela)",
-        "Enviar um ajuste em direto ao trabalho em curso (o servidor ainda não tem rota para isso)",
-        "向正在运行的作业发送实时调整(服务器尚无对应路由)",
-        "実行中のジョブにライブ調整を送る(サーバーにまだ経路がありません)",
-    ]),
+pub const NOT_YET: [Word; 4] = [
     Text8([
         "Reading and writing the settings of the controller through its port",
         "Leer y escribir los ajustes del controlador por su puerto",
@@ -1239,7 +1229,7 @@ mod tests {
 
     #[test]
     fn what_does_not_exist_yet_is_listed_and_is_not_in_the_ribbon() {
-        assert_eq!(NOT_YET.len(), 5);
+        assert_eq!(NOT_YET.len(), 4);
         // the ribbon has no button for a thing of the list: the only way to it is the button that opens the list
         for view in View::ALL {
             let acts = acts(&groups(&Facts {
