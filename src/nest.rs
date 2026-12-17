@@ -1,0 +1,357 @@
+// =============================================================================
+// EH3D-PHOENIX-LASER - src/nest.rs
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
+// =============================================================================
+// EH3D-PHOENIX-LASER - nesting: the parts of a drawing laid out on a sheet.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+//! The parts of a drawing laid out on a sheet of material so that they waste less of it. A part is a closed outline with everything that lies inside it (its holes, the islands of the holes
+//! and any line or engraving that is inside), so that a part always moves as one. The parts are put in rows (shelves) by the box of each, largest first, with a free gap between boxes and a
+//! margin at the edge of the sheet; with `Rotate::Quarter` a part may also be turned a quarter turn, and each part is laid with its long side along the row. This is a fast and simple way of
+//! nesting, not the tightest: it works on boxes, never on the shapes inside them. It never makes a part smaller, never copies or drops one (a part that does not fit is an error that says how
+//! many did not), and the result is checked before it is given: every point inside the sheet less the margin and every pair of boxes at least `gap_mm` apart. The result is a drawing again,
+//! so it goes through the same settings, limits and checks as any other, and the identity of every object is kept. The sheet starts at the origin of the file.
+
+use crate::vector::{bounds_of, Drawing, Pt, Shape};
+
+/// The most parts that are laid out.
+pub const MAX_PARTS: usize = 2000;
+/// The most strokes that are looked at.
+pub const MAX_SHAPES: usize = 20_000;
+/// The largest side of a sheet, mm.
+pub const MAX_SHEET_MM: f64 = 10_000.0;
+/// The widest gap or margin, mm.
+pub const MAX_GAP_MM: f64 = 100.0;
+
+/// How a part may be turned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Rotate {
+    /// A part keeps the way it stands.
+    #[default]
+    None,
+    /// A part may be turned a quarter turn, and is laid with its long side along the row.
+    Quarter,
+}
+
+impl Rotate {
+    pub fn from_word(word: &str) -> Option<Rotate> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "none" | "off" | "no" => Some(Rotate::None),
+            "quarter" | "90" => Some(Rotate::Quarter),
+            _ => None,
+        }
+    }
+}
+
+/// What the layout is asked for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NestSettings {
+    pub sheet_w_mm: f64,
+    pub sheet_h_mm: f64,
+    /// The free space between the boxes of two parts: more than the kerf, or two parts would cut each other.
+    pub gap_mm: f64,
+    /// The free space between the parts and the edge of the sheet.
+    pub margin_mm: f64,
+    pub rotate: Rotate,
+}
+
+impl NestSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, v) in [
+            ("sheet width", self.sheet_w_mm),
+            ("sheet height", self.sheet_h_mm),
+        ] {
+            if !(v.is_finite() && (1.0..=MAX_SHEET_MM).contains(&v)) {
+                return Err(format!(
+                    "the {name} is {v} mm: it is from 1 to {MAX_SHEET_MM}"
+                ));
+            }
+        }
+        for (name, v) in [("gap", self.gap_mm), ("margin", self.margin_mm)] {
+            if !(v.is_finite() && (0.0..=MAX_GAP_MM).contains(&v)) {
+                return Err(format!(
+                    "the {name} is {v} mm: it is from 0 to {MAX_GAP_MM}"
+                ));
+            }
+        }
+        if 2.0 * self.margin_mm >= self.sheet_w_mm.min(self.sheet_h_mm) {
+            return Err("the margin leaves no room on the sheet".to_string());
+        }
+        Ok(())
+    }
+}
+
+/// The result: the drawing with its parts moved, and what was done.
+#[derive(Debug, Clone)]
+pub struct Nested {
+    pub drawing: Drawing,
+    pub parts: usize,
+    /// How many parts were turned.
+    pub turned: usize,
+    /// The box that holds everything laid out (width, height) in mm.
+    pub used_mm: (f64, f64),
+    /// The share of the sheet that the boxes of the parts cover, from 0 to 1.
+    pub fill: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Box2 {
+    lo: Pt,
+    hi: Pt,
+}
+
+impl Box2 {
+    fn w(&self) -> f64 {
+        self.hi.0 - self.lo.0
+    }
+    fn h(&self) -> f64 {
+        self.hi.1 - self.lo.1
+    }
+    fn contains_box(&self, o: &Box2) -> bool {
+        o.lo.0 >= self.lo.0 && o.lo.1 >= self.lo.1 && o.hi.0 <= self.hi.0 && o.hi.1 <= self.hi.1
+    }
+}
+
+fn box_of(s: &Shape) -> Option<Box2> {
+    bounds_of(s.pts.iter().copied()).map(|(lo, hi)| Box2 { lo, hi })
+}
+
+/// Whether a point is inside a closed outline (even-odd).
+fn inside(poly: &[Pt], p: Pt) -> bool {
+    let mut c = false;
+    let mut j = poly.len().wrapping_sub(1);
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 {
+            c = !c;
+        }
+        j = i;
+    }
+    c
+}
+
+/// For each stroke, the part it belongs to: a closed stroke that lies inside another one belongs to the smallest one that holds it, and an open stroke belongs to the part that holds
+/// its first point (or to a part of its own).
+fn parts_of(shapes: &[Shape]) -> Vec<usize> {
+    let boxes: Vec<Option<Box2>> = shapes.iter().map(box_of).collect();
+    let area = |i: usize| boxes[i].map_or(0.0, |b| b.w() * b.h());
+    let mut parent: Vec<Option<usize>> = vec![None; shapes.len()];
+    for i in 0..shapes.len() {
+        let Some(bi) = boxes[i] else { continue };
+        let mut best: Option<usize> = None;
+        for j in 0..shapes.len() {
+            if i == j || !shapes[j].closed || shapes[j].pts.len() < 3 {
+                continue;
+            }
+            let Some(bj) = boxes[j] else { continue };
+            // an outline holds a stroke when its box holds the box of the stroke, it is the larger one, and the first point of the stroke is inside
+            let larger = area(j) > area(i) || (area(j) == area(i) && j < i && shapes[i].closed);
+            if larger
+                && bj.contains_box(&bi)
+                && inside(&shapes[j].pts, shapes[i].pts[0])
+                && best.is_none_or(|b| area(j) < area(b))
+            {
+                best = Some(j);
+            }
+        }
+        parent[i] = best;
+    }
+    // the root of each stroke, with a guard against a loop
+    (0..shapes.len())
+        .map(|i| {
+            let mut at = i;
+            for _ in 0..shapes.len() {
+                match parent[at] {
+                    Some(p) => at = p,
+                    None => break,
+                }
+            }
+            at
+        })
+        .collect()
+}
+
+/// Lays the parts of `drawing` out on the sheet. A drawing with nothing in it, or a part that does not fit the sheet, is an error and nothing is changed.
+pub fn nest(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
+    s.validate()?;
+    if drawing.shapes.is_empty() || drawing.shapes.iter().all(|x| x.pts.is_empty()) {
+        return Err("the drawing has no shape to lay out".to_string());
+    }
+    if drawing
+        .shapes
+        .iter()
+        .any(|x| x.pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()))
+    {
+        return Err("a point of the drawing is not a number".to_string());
+    }
+    if drawing.shapes.len() > MAX_SHAPES {
+        return Err(format!(
+            "the drawing has {} strokes: nesting takes at most {MAX_SHAPES}",
+            drawing.shapes.len()
+        ));
+    }
+    let root = parts_of(&drawing.shapes);
+    let mut roots: Vec<usize> = root.clone();
+    roots.sort_unstable();
+    roots.dedup();
+    if roots.len() > MAX_PARTS {
+        return Err(format!(
+            "the drawing has {} parts: nesting takes at most {MAX_PARTS}",
+            roots.len()
+        ));
+    }
+    // the box of each part: all its points
+    let mut parts: Vec<(usize, Box2)> = Vec::new();
+    for r in &roots {
+        let pts = drawing
+            .shapes
+            .iter()
+            .zip(&root)
+            .filter(|(_, rr)| *rr == r)
+            .flat_map(|(sh, _)| sh.pts.iter().copied());
+        if let Some((lo, hi)) = bounds_of(pts) {
+            parts.push((*r, Box2 { lo, hi }));
+        }
+    }
+    let (inner_w, inner_h) = (
+        s.sheet_w_mm - 2.0 * s.margin_mm,
+        s.sheet_h_mm - 2.0 * s.margin_mm,
+    );
+    // each part is laid with its long side along the row when it may be turned
+    let mut order: Vec<(usize, Box2, bool)> = parts
+        .iter()
+        .map(|(r, b)| {
+            let turn = s.rotate == Rotate::Quarter && b.h() > b.w();
+            (*r, *b, turn)
+        })
+        .collect();
+    let size = |b: &Box2, turn: bool| if turn { (b.h(), b.w()) } else { (b.w(), b.h()) };
+    order.sort_by(|a, b| {
+        let (ha, hb) = (size(&a.1, a.2).1, size(&b.1, b.2).1);
+        hb.partial_cmp(&ha)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
+    // the shelves
+    let mut placed: Vec<(usize, Pt, bool, (f64, f64))> = Vec::new();
+    let (mut x, mut y, mut shelf_h) = (0.0f64, 0.0f64, 0.0f64);
+    let mut left_out = 0usize;
+    for (r, b, turn) in &order {
+        let mut turn = *turn;
+        let mut dim = size(b, turn);
+        // a part that does not fit the sheet as it lies may fit the other way
+        if (dim.0 > inner_w + 1e-9 || dim.1 > inner_h + 1e-9) && s.rotate == Rotate::Quarter {
+            turn = !turn;
+            dim = size(b, turn);
+        }
+        if dim.0 > inner_w + 1e-9 || dim.1 > inner_h + 1e-9 {
+            left_out += 1;
+            continue;
+        }
+        if x > 0.0 && x + dim.0 > inner_w + 1e-9 {
+            y += shelf_h + s.gap_mm;
+            x = 0.0;
+            shelf_h = 0.0;
+        }
+        if y + dim.1 > inner_h + 1e-9 {
+            left_out += 1;
+            continue;
+        }
+        placed.push((*r, (s.margin_mm + x, s.margin_mm + y), turn, dim));
+        x += dim.0 + s.gap_mm;
+        shelf_h = shelf_h.max(dim.1);
+    }
+    if left_out > 0 {
+        return Err(format!(
+            "{left_out} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
+            parts.len(),
+            s.sheet_w_mm,
+            s.sheet_h_mm,
+            s.gap_mm,
+            s.margin_mm
+        ));
+    }
+    // the move of each part: out of its box and into its place, turned a quarter turn when it is to be
+    let mut out = drawing.clone();
+    out.page_height_mm = None;
+    for sh in &mut out.shapes {
+        sh.pts.clear();
+    }
+    let mut turned = 0usize;
+    for (r, to, turn, _) in &placed {
+        let b = parts
+            .iter()
+            .find(|p| p.0 == *r)
+            .map(|p| p.1)
+            .unwrap_or(Box2 {
+                lo: (0.0, 0.0),
+                hi: (0.0, 0.0),
+            });
+        if *turn {
+            turned += 1;
+        }
+        for (i, (src, rr)) in drawing.shapes.iter().zip(&root).enumerate() {
+            if rr != r {
+                continue;
+            }
+            out.shapes[i].pts = src
+                .pts
+                .iter()
+                .map(|p| {
+                    let (px, py) = (p.0 - b.lo.0, p.1 - b.lo.1);
+                    if *turn {
+                        (to.0 + py, to.1 + (b.w() - px))
+                    } else {
+                        (to.0 + px, to.1 + py)
+                    }
+                })
+                .collect();
+        }
+    }
+    let boxes: Vec<(Pt, (f64, f64))> = placed.iter().map(|(_, to, _, d)| (*to, *d)).collect();
+    verify(&out, &boxes, s)?;
+    let used = boxes.iter().fold((0.0f64, 0.0f64), |m, (to, d)| {
+        (m.0.max(to.0 + d.0), m.1.max(to.1 + d.1))
+    });
+    let covered: f64 = boxes.iter().map(|(_, d)| d.0 * d.1).sum();
+    Ok(Nested {
+        drawing: out,
+        parts: placed.len(),
+        turned,
+        used_mm: used,
+        fill: covered / (s.sheet_w_mm * s.sheet_h_mm),
+    })
+}
+
+/// The check that a layout is as it was asked: no point is outside the sheet less its margin and no two boxes of parts are closer than the gap.
+pub fn verify(
+    drawing: &Drawing,
+    boxes: &[(Pt, (f64, f64))],
+    s: &NestSettings,
+) -> Result<(), String> {
+    let eps = 1e-6;
+    for sh in &drawing.shapes {
+        for p in &sh.pts {
+            if !(p.0.is_finite() && p.1.is_finite())
+                || p.0 < s.margin_mm - eps
+                || p.1 < s.margin_mm - eps
+                || p.0 > s.sheet_w_mm - s.margin_mm + eps
+                || p.1 > s.sheet_h_mm - s.margin_mm + eps
+            {
+                return Err(
+                    "a point of the layout is outside of the sheet less its margin".to_string(),
+                );
+            }
+        }
+    }
+    for (i, (a, da)) in boxes.iter().enumerate() {
+        for (b, db) in &boxes[i + 1..] {
+            let apart_x = a.0 + da.0 + s.gap_mm <= b.0 + eps || b.0 + db.0 + s.gap_mm <= a.0 + eps;
+            let apart_y = a.1 + da.1 + s.gap_mm <= b.1 + eps || b.1 + db.1 + s.gap_mm <= a.1 + eps;
+            if !(apart_x || apart_y) {
+                return Err("two parts are closer than the gap".to_string());
+            }
+        }
+    }
+    Ok(())
+}

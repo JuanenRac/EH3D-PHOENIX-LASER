@@ -17,7 +17,7 @@
 
 ---
 
-**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-laser`) mit 1343 Tests, die auf einem Computer laufen: es wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG-, DXF- und LBRN2-Zeichnungen und schreibt den G-Code, der ihre Konturen schneidet (die inneren zuerst, mit Strahlbreite, Stegen und mehreren Durchgängen) und ihre Formen mit Linien graviert, mit den Einstellungen jeder Ebene in einer Datei, brennt Text, QR-Codes und Strichcodes, prüft ein Programm gegen die Grenzen der Maschine und schreibt ein Testraster Leistung gegen Vorschub. Es hat ein Fenster (mit `--features gui` gebaut), den Panel-Rahmen der Suite mit dreizehn Panels und vier Arbeitsbereichen, das ein Bild oder eine Zeichnung öffnet, den Weg des Lasers zeigt, die Einstellungen ändern lässt und den G-Code exportiert; das Fenster wurde von keiner Person auf einem Bildschirm angesehen. Der Leser für LBRN2-Projekte wurde an zwölf echten Projekten eines Laserherstellers gemessen (alle zwölf werden gelesen, und das einzige Bild darunter wird dekodiert und punktweise graviert; die Richtung ihrer y-Achse wurde nie an einem echten Teil bestätigt). Es kann außerdem ein Programm an das Laser-Plugin des EH3D-Servers senden und den Auftrag verfolgen, anhalten oder stoppen (`phoenix-laser server`), nur gegen einen Ersatz des Servers getestet. **Nichts davon lief auf einem echten Laser**: nichts, was daraus oder aus etwas anderem entstand, wurde an einer Maschine geschnitten oder gebrannt.
+**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-laser`) mit 1364 Tests, die auf einem Computer laufen: es wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG-, DXF- und LBRN2-Zeichnungen und schreibt den G-Code, der ihre Konturen schneidet (die inneren zuerst, mit Strahlbreite, Stegen und mehreren Durchgängen) und ihre Formen mit Linien graviert, mit den Einstellungen jeder Ebene in einer Datei, brennt Text, QR-Codes und Strichcodes, prüft ein Programm gegen die Grenzen der Maschine und schreibt ein Testraster Leistung gegen Vorschub. Es hat ein Fenster (mit `--features gui` gebaut), den Panel-Rahmen der Suite mit dreizehn Panels und vier Arbeitsbereichen, das ein Bild oder eine Zeichnung öffnet, den Weg des Lasers zeigt, die Einstellungen ändern lässt und den G-Code exportiert; das Fenster wurde von keiner Person auf einem Bildschirm angesehen. Der Leser für LBRN2-Projekte wurde an zwölf echten Projekten eines Laserherstellers gemessen (alle zwölf werden gelesen, und das einzige Bild darunter wird dekodiert und punktweise graviert; die Richtung ihrer y-Achse wurde nie an einem echten Teil bestätigt). Es kann außerdem ein Programm an das Laser-Plugin des EH3D-Servers senden und den Auftrag verfolgen, anhalten oder stoppen (`phoenix-laser server`), nur gegen einen Ersatz des Servers getestet. **Nichts davon lief auf einem echten Laser**: nichts, was daraus oder aus etwas anderem entstand, wurde an einer Maschine geschnitten oder gebrannt.
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | Version | `0.2.3` |
 | Reifegrad | Funktionsfähig |
-| Tests | 1343 |
+| Tests | 1364 |
 | Technologie-Stack | Rust |
 | Auf echter Hardware | Nicht erprobt: nichts davon lief an einer Maschine |
 
@@ -46,7 +46,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 |---|---|---|
 | Kern | 🟡 | wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG- und DXF-Zeichnungen und schneidet oder graviert sie ebenenweise (geordnete Konturen, Strahlbreite, Stege, Durchgänge, Schraffur) sowie ein Testraster Leistung gegen Vorschub; auf einem Computer mit normalen und beschädigten Eingaben getestet, nicht mit einer Sammlung echter Dateien. |
 | Kommandozeile | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) führt dieselben Funktionen wie die Bibliothek aus und gibt das Ergebnis aus; jeder Fehler kommt als Meldung und mit einem Exit-Code ungleich null zurück. |
-| Tests | 🟡 | 1343 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen und beschädigten Eingaben. |
+| Tests | 🟡 | 1364 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen und beschädigten Eingaben. |
 | Sicherheit | 🟡 | Reines sicheres Rust (`forbid(unsafe_code)`): nichts gerät bei den übergebenen Dateien in Panik und ein schlechter Wert ist ein Fehler mit Begründung; keine unabhängige Prüfung. |
 | Fenster | 🟠 | Geschrieben (egui, `--features gui`) als Panel-Rahmen der Suite: ein Bild oder eine SVG-, DXF- oder LBRN2-Zeichnung öffnen oder ablegen, den Weg des Lasers sehen (der Schnitt in einer Farbe, der Leerweg abgeschwächt), die Ebenentabelle bearbeiten, die Modi für Text, QR-Code, Strichcode, Marken, Rahmen und Fokus, ein Kalibrierraster, Zoom und Verschieben, die Zeit schätzen, prüfen, Bericht, an den Server senden, exportieren; die Logik ist getestet, aber das Fenster wurde von keiner Person auf einem Bildschirm angesehen. |
 | Echte Hardware | 🔴 | Nicht erprobt: nichts davon wurde an einer Maschine ausgeführt. |
@@ -112,6 +112,8 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * **Einstellungen der Steuerung und Alarme** (`src/grblset.rs`, `src/grblcodes.rs`): `phoenix-laser controller` vergleicht die gespeicherte Antwort auf `$$` mit der Maschine (Lasermodus, volle Leistung `$30`, kleinste Leistung, Zoll, Verfahrweg), `verify --controller` nimmt das ins Urteil auf und `phoenix-laser explain` erklärt einen Alarm oder Fehler in den acht Sprachen; an eine Maschine wird nichts gesendet, und keine Liste und kein Alarm einer echten Steuerung wurde erprobt.
 * **Erste Inbetriebnahme eines Lasers** (`src/testcli.rs`): `phoenix-laser checklist` listet in acht Sprachen die Schritte auf, die eine Person vor dem ersten Brand ausführt (Feuerlöscher, Schutzbrille, Not-Aus, Verriegelungen, Einstellungen der Steuerung, die Prüfung, der Rahmen und ein erster Brand mit kleinster Leistung); es gibt nur aus und prüft nichts.
 * **Raster-Kopien, Auftragsjournal und Änderungen der Steuerung** (`src/repeat.rs`, `src/journal.rs`, `src/grblset.rs`): `phoenix-laser repeat` kopiert eine Zeichnung in einem Raster mit freiem Abstand und schreibt sie als SVG oder DXF, zum Schneiden wie jede andere Zeichnung; `phoenix-laser journal` notiert nur auf Wunsch den SHA-256 eines Programms, ob es die Prüfung besteht, das Material und wer es notiert hat, und findet genau dieses Programm wieder; `controller --compare` listet, was sich zwischen zwei gespeicherten Antworten auf `$$` geändert hat, die Einstellungen des Strahls zuerst. Eine Zeile des Journals beweist nicht, dass etwas gebrannt wurde, und nichts wurde an einer Maschine erprobt. Mit `[journal] auto = on` in den Einstellungen (standardmäßig aus) wird nach dem Schreiben oder Senden eines Programms auch selbsttätig eine Zeile vermerkt; eine Datei, die kein Journal ist, wird nie überschrieben.
+* **Bilder in weiteren Formaten und eine Serie aus dem Text eines Projekts** (`src/picfmt.rs`, `docs/lbrn2.md`): ein BMP und ein sequentielles JPEG werden als Bilder gelesen, in einem Projekt und von `engrave`, mit für dieses Programm geschriebenen Decodern (ein progressives JPEG, ein komprimiertes BMP und jedes andere Format werden mit einem Code abgelehnt); `engrave --crop LINKS,OBEN,RECHTS,UNTEN` schneidet einen Prozentsatz jeder Kante ab; Gamma, Kontrast und Helligkeit eines Projektbilds und das Raster seiner Ebene werden verwendet, wenn Befehlszeile und Material nichts sagen; und `phoenix-laser text --project-text PROJEKT.lbrn2 --csv DATEI.csv` macht eine Serie aus dem Text eines Projekts, dessen Platzhalter wie `{NAME}` die Spalten der Datei benennen. Die Decoder wurden nur an für die Tests gemachten Bildern erprobt.
+* **Anordnen und die Einstellungen der Steuerung über einen Anschluss** (`src/nest.rs`, `src/grblport.rs`): `phoenix-laser nest` ordnet die Teile einer Zeichnung (eine geschlossene Kontur mit allem darin) in Reihen von Rahmen auf einer Platte an, mit Abstand und Rand und, wenn erlaubt, einer Vierteldrehung, und schreibt ein SVG oder DXF; ein Teil, das nicht passt, ist ein Fehler und nichts wird geschrieben. `phoenix-laser grbl` liest die Einstellungen einer GRBL-Steuerung (`$$`) und schreibt einige, darunter den Lasermodus `$32`, über einen Netzwerkanschluss oder einen Simulator im Speicher: nur `$$`, `?` und `$N=V` werden je gesendet, ein Schreiben wird zweimal verlangt und eine Einstellung von Strahl oder Bewegung ein drittes Mal, die Steuerung muss im Ruhezustand sein und das Geschriebene wird zurückgelesen. Eine serielle Schnittstelle wird nicht geöffnet, die Rundachse ist nicht umgesetzt und nichts wurde an einer echten Steuerung erprobt.
 * **Dynamische oder konstante Leistung** (`src/lasermode.rs`): `laser_mode = m4|m3` in `[machine]`, in einem Profil oder im Fenster. `M4` ist der Standard; mit `M3` bekommen die Programme Anläufe und Ausläufe mit Laser aus, die Prüfung vermerkt, wo konstante Leistung stärker brennt, und die Steuerung muss in beiden Fällen im Lasermodus sein (`$32=1`). Nicht an einer Maschine erprobt.
 * **Tests für Linienabstand und Strahlbreite** (`src/calibrate.rs`): `phoenix-laser interval` füllt eine Reihe von Quadraten mit verschiedenen Abständen und `phoenix-laser kerf` schneidet ein Rechteck in Streifen, deren Spalt die Strahlbreite ergibt; beide werden nur geschrieben, wenn sie die Prüfung bestehen, und gebrannt wurde nichts.
 * **An der Maschine und nach einem Test** (`src/winshop.rs`, `src/libedit.rs`): das Fenster liest eine gespeicherte Antwort auf `$$` und schreibt und sendet dann nichts, wogegen sie spricht, erklärt Alarme und führt die zusätzlichen Durchgänge der Ebenen; `report --controller` sagt, was die Steuerung antwortete oder dass nichts gelesen wurde; `record` und `merge` erweitern eine Materialbibliothek, ohne ungefragt etwas zu überschreiben; ein Schnitt kann perforiert (`perf_cut`, `perf_gap`) und doppelte Linien können einmal geschnitten werden (`merge_doubled`). Der Schalter `s_max_mismatch_warns` (aus) macht ein anderes `$30` zur Warnung: eine falsch skalierte Leistung kann stärker brennen. Nichts davon wurde an einer Maschine erprobt. Das Fenster kann die Zeichnung auch im Raster wiederholen und seine zusätzlichen Durchgänge in die Einstellungsdatei schreiben; `server vector` sendet Stege oder eine Perforation, wenn der Server sagt, dass er sie annimmt.
@@ -187,14 +189,14 @@ Die Bibliothek ist `eh3d_phoenix_laser` (`use eh3d_phoenix_laser::...`); die Kom
 ```text
 phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
               [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
               [--material NAME --materials FILE]
 phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
 phoenix-laser ytest OUT.lbrn2
 phoenix-laser presets BOOK.cfg [--lang CODE]
-phoenix-laser text OUT.nc --text TEXT [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--print] [--config FILE] [--profile NAME]
 phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -209,6 +211,8 @@ phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
 phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser grbl read|write|laser-mode on|off --address HOST:PORT | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
 phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
 phoenix-laser materials FILE
 phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -237,6 +241,7 @@ phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--conf
 phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
 phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser [gui] [FILE]                       the window (a build with --features gui); with no arguments it opens
 ```
 
@@ -263,7 +268,7 @@ Um ein Bild des Fensters aufzunehmen, ohne es von Hand zu öffnen, starten Sie e
 
 ## 🧪 Tests
 
-Die Suite hat 1343 Tests (`cargo test`, in der CI unter Windows und Linux). Sie prüfen Normalfälle, Grenzfälle und beschädigte Eingaben: leere Dateien, Datenmüll und abgeschnittene Dateien lösen nie eine Panik aus. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
+Die Suite hat 1364 Tests (`cargo test`, in der CI unter Windows und Linux). Sie prüfen Normalfälle, Grenzfälle und beschädigte Eingaben: leere Dateien, Datenmüll und abgeschnittene Dateien lösen nie eine Panik aus. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
 
 ## 🏗️ Build und Veröffentlichung
 
@@ -290,9 +295,11 @@ EH3D-PHOENIX-LASER/
 │   ├── calibrate.rs                             die Testraster: Leistung gegen Vorschub, Fokusleiter und das Raster eines Materials
 │   ├── cli_args.rs                              die Argumente der Kommandozeile, dieselbe Datei in jedem kleinen Werkzeug
 │   ├── grblset.rs                               gespeicherte Steuerungseinstellungen gegen die Maschine
+│   ├── grblport.rs                              GRBL-Einstellungen über einen Anschluss lesen und schreiben
 │   ├── grblcodes.rs                             was Alarme und Fehler von GRBL bedeuten, in acht Sprachen
 │   ├── testcli.rs                               interval, kerf, controller, explain, record, merge
 │   ├── repeat.rs                                eine Zeichnung im Raster kopiert
+│   ├── nest.rs                                  Anordnen: die Teile einer Zeichnung in Reihen von Rahmen auf einer Platte
 │   ├── journal.rs                               das Journal der Aufträge
 │   ├── dither.rs                                von Graustufen zu Punkten: Schwellwert, Bayer und sechs Fehlerverteilungen
 │   ├── materials.rs                             die Materialbibliothek: Leistung, Geschwindigkeit, Durchgänge, Töne

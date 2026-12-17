@@ -26,6 +26,7 @@ pub mod frame;
 pub mod gate;
 pub mod gcode_out;
 pub mod grblcodes;
+pub mod grblport;
 pub mod grblset;
 pub mod guard;
 #[cfg(feature = "gui")]
@@ -40,6 +41,7 @@ pub mod libedit;
 pub mod linkpane;
 pub mod live;
 pub mod materials;
+pub mod nest;
 pub mod objects;
 pub mod objwords;
 pub mod offset;

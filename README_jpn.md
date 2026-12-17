@@ -17,7 +17,7 @@
 
 ---
 
-**正直さの確認 - 現在実際に動くもの：**Rust のライブラリとコマンドラインプログラム（`phoenix-laser`）で、コンピューター上で動く 1343 件のテストがあります。画像をディザリングでドットにして、ダイナミック出力とオーバースキャンで 1 行ずつ焼くレーザーの G コードを書き、SVG・DXF・LBRN2 の図面を読み、その輪郭を切る G コード（内側の輪郭が先、ビーム幅を考慮、ブリッジ、複数パス）を書き、図形を線で彫刻します。各レイヤーの設定はファイルに置きます。文字、QR コード、バーコードも焼き、プログラムをマシンの上限に照らして検査し、出力と送りのテスト格子を書きます。ウィンドウ（`--features gui` でビルド）はスイートのドッキングフレームで、13 のパネルと 4 つのワークスペースがあり、画像や図面を開き、レーザーの経路を表示し、設定を変更でき、G コードを書き出します。ウィンドウは、人が画面で確認したことがありません。LBRN2 プロジェクトのリーダーはレーザーメーカーの実在する 12 のプロジェクトで測定しました（12 件とも読め、その中の唯一の画像はデコードされてドットとして彫刻されます。y 軸の向きは実際の部品で確認されたことがありません）。プログラムを EH3D サーバーのレーザープラグインへ送り、ジョブを追跡・保留・停止することもできます（`phoenix-laser server`）が、サーバーの代役に対してのみテスト済みです。**ここにあるものは実際のレーザーで実行されたことがありません**。これらのプロジェクトやほかのものから作ったものを、機械で切ったり焼いたりしたこともありません。
+**正直さの確認 - 現在実際に動くもの：**Rust のライブラリとコマンドラインプログラム（`phoenix-laser`）で、コンピューター上で動く 1364 件のテストがあります。画像をディザリングでドットにして、ダイナミック出力とオーバースキャンで 1 行ずつ焼くレーザーの G コードを書き、SVG・DXF・LBRN2 の図面を読み、その輪郭を切る G コード（内側の輪郭が先、ビーム幅を考慮、ブリッジ、複数パス）を書き、図形を線で彫刻します。各レイヤーの設定はファイルに置きます。文字、QR コード、バーコードも焼き、プログラムをマシンの上限に照らして検査し、出力と送りのテスト格子を書きます。ウィンドウ（`--features gui` でビルド）はスイートのドッキングフレームで、13 のパネルと 4 つのワークスペースがあり、画像や図面を開き、レーザーの経路を表示し、設定を変更でき、G コードを書き出します。ウィンドウは、人が画面で確認したことがありません。LBRN2 プロジェクトのリーダーはレーザーメーカーの実在する 12 のプロジェクトで測定しました（12 件とも読め、その中の唯一の画像はデコードされてドットとして彫刻されます。y 軸の向きは実際の部品で確認されたことがありません）。プログラムを EH3D サーバーのレーザープラグインへ送り、ジョブを追跡・保留・停止することもできます（`phoenix-laser server`）が、サーバーの代役に対してのみテスト済みです。**ここにあるものは実際のレーザーで実行されたことがありません**。これらのプロジェクトやほかのものから作ったものを、機械で切ったり焼いたりしたこともありません。
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | バージョン | `0.2.3` |
 | 成熟度 | 機能する |
-| テスト | 1343 |
+| テスト | 1364 |
 | 技術スタック | Rust |
 | 実機での動作 | 未試験：ここにあるものは機械で動かしたことがありません |
 
@@ -46,7 +46,7 @@
 |---|---|---|
 | コア | 🟡 | 画像をディザリングで点に変換し、動的出力とオーバースキャンで1行ずつ照射するレーザーの G コードを書き、SVG と DXF の図面を読んでレイヤーごとに切断または彫刻し（輪郭の順序、ビーム幅、タブ、パス、ハッチ）、出力対送り速度のテスト格子も作ります。コンピューター上で通常入力と壊れた入力を使ってテスト済みで、実際のファイルの集まりでは確認していません。 |
 | コマンドライン | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）はライブラリと同じ関数を実行して結果を表示します。エラーはすべてメッセージと 0 以外の終了コードで返ります。 |
-| テスト | 🟡 | 1343 件のテストが通ります（`cargo test`）。通常ケース、境界ケース、破損入力を含みます。 |
+| テスト | 🟡 | 1364 件のテストが通ります（`cargo test`）。通常ケース、境界ケース、破損入力を含みます。 |
 | セキュリティ | 🟡 | 安全な Rust のみ（`forbid(unsafe_code)`）。受け取ったファイルでパニックせず、不正な値は理由付きのエラーになります。独立したレビューはありません。 |
 | ウィンドウ | 🟠 | スイートのドッキングフレームとして作成済み（egui、`--features gui`）：画像または SVG・DXF・LBRN2 の図面を開く／ドロップする、レーザーの経路（切断は1色、移動は薄く）を見る、レイヤーの表を編集する、文字・QR コード・バーコード・マーク・枠・フォーカスの各モード、キャリブレーション格子、拡大縮小と移動、時間の見積り、検査、レポート、サーバーへの送信、書き出し。ロジックはテスト済みですが、人が画面で確認したことはありません。 |
 | 実機 | 🔴 | 未試験：ここにあるものは機械で実行したことがありません。 |
@@ -112,6 +112,8 @@
 * **コントローラの設定とアラーム**（`src/grblset.rs`、`src/grblcodes.rs`）：`phoenix-laser controller` は保存した `$$` の応答を機械（レーザーモード、最大出力 `$30`、最小出力、インチ、移動範囲）と比べ、`verify --controller` は判定に加え、`phoenix-laser explain` はアラームやエラーの意味を 8 言語で示します。機械には何も送らず、実機の一覧やアラームでは試していません。
 * **レーザーの初回運転**（`src/testcli.rs`）：`phoenix-laser checklist` は、最初の加工の前に人が行う手順（消火器、保護メガネ、非常停止、インターロック、コントローラの設定、検査、枠のなぞり、最小出力での最初の加工）を 8 言語で表示します。表示するだけで、何も検査しません。
 * **格子状の複製、作業の記録簿、コントローラーの変更**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` は図面を指定の間隔で格子状に複製して SVG または DXF に書き出し、他の図面と同じように切断できます。`phoenix-laser journal` は指示されたときだけ、プログラムの SHA-256、検査の合否、材料、記入者を記録し、同じプログラムを後で見つけます。`controller --compare` は保存した二つの `$$` の応答の違いを、ビームに関わる設定を先に表示します。記録簿の行は加工した証明ではなく、実機では何も試していません。 設定で `[journal] auto = on`（初期状態はオフ）にすると、プログラムの書き出しや送信のあとにも自動で 1 行が記録されます。ジャーナルではないファイルを上書きすることはありません。
+* **対応する画像形式の追加と、プロジェクトのテキストからの連番**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP とシーケンシャル JPEG を、プロジェクト内でも `engrave` でも画像として読みます（このプログラム用に書いたデコーダーで、プログレッシブ JPEG、圧縮 BMP、その他の形式はコード付きで拒否します）。`engrave --crop 左,上,右,下` は各辺を割合で切り落とします。プロジェクトの画像のガンマ・コントラスト・明るさとそのレイヤーのディザは、コマンドラインと材料が何も指定しないときに使われます。`phoenix-laser text --project-text プロジェクト.lbrn2 --csv ファイル.csv` は、プロジェクトのテキスト（`{NAME}` のような場所がファイルの列を指します）から連番を作ります。デコーダーはテスト用に作った画像でしか試していません。
+* **自動配置と、ポート経由のコントローラー設定**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` は図面の部品（閉じた輪郭とその内側のすべて）を、間隔と余白、許可すれば 90 度回転も使って、外枠の列として板材に並べ、SVG または DXF を書きます。収まらない部品はエラーで、何も書きません。`phoenix-laser grbl` は GRBL コントローラーの設定（`$$`）を読み、レーザーモード `$32` を含むいくつかを、ネットワークポートまたはメモリ内のシミュレーター経由で書きます。送るのは `$$`、`?`、`$N=V` だけで、書き込みは 2 回確認し、ビームや動きに関わる設定はさらに 3 回目の確認が必要で、コントローラーはアイドルでなければならず、書いた内容は読み戻されます。シリアルポートは開かず、ロータリーは未対応で、実機のコントローラーでは何も試していません。
 * **動的出力と一定出力**（`src/lasermode.rs`）：`[machine]`、プロファイル、またはウィンドウの `laser_mode = m4|m3`。既定は `M4` です。`M3` ではレーザーを消した助走と抜けがプログラムに加わり、検査は一定出力で強く焼ける箇所を知らせます。どちらでもコントローラはレーザーモード（`$32=1`）にしてください。機械では未検証です。
 * **線間隔とビーム幅のテスト**（`src/calibrate.rs`）：`phoenix-laser interval` は間隔の異なる正方形を一列に塗り、`phoenix-laser kerf` は長方形を短冊に切ってその隙間からビーム幅を求めます。検査に合格した場合だけ書き出し、実際には何も焼いていません。
 * **機械の前で、そしてテストの後で**（`src/winshop.rs`、`src/libedit.rs`）：ウィンドウは保存した `$$` の応答を読み込み、それに反するものは書き出しも送信もしません。アラームを説明し、レイヤーの追加パスを扱います。`report --controller` はコントローラの応答、または未読であることを示します。`record` と `merge` は確認なしに上書きせずに材料ライブラリを増やします。切断はミシン目（`perf_cut`、`perf_gap`）にでき、重複した線は一度だけ切れます（`merge_doubled`）。スイッチ `s_max_mismatch_warns`（既定はオフ）は異なる `$30` を警告にします：出力の換算が違うと焼きすぎることがあります。機械では何も試していません。ウィンドウでは図面を格子状に複製し、追加パスを設定ファイルに書き込むこともできます。`server vector` は、サーバーが対応すると答えた場合にタブまたはミシン目を送ります。
@@ -187,14 +189,14 @@ EH3D-PHOENIX-LASER は EH3D Fabrication Suite のプログラムの一つです�
 ```text
 phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
               [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
               [--material NAME --materials FILE]
 phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
 phoenix-laser ytest OUT.lbrn2
 phoenix-laser presets BOOK.cfg [--lang CODE]
-phoenix-laser text OUT.nc --text TEXT [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--print] [--config FILE] [--profile NAME]
 phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -209,6 +211,8 @@ phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
 phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser grbl read|write|laser-mode on|off --address HOST:PORT | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
 phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
 phoenix-laser materials FILE
 phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -237,6 +241,7 @@ phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--conf
 phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
 phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser [gui] [FILE]                       the window (a build with --features gui); with no arguments it opens
 ```
 
@@ -263,7 +268,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 テスト
 
-テストは 1343 件あります（`cargo test`、CI では Windows と Linux で実行）。通常ケース、境界ケース、破損入力を確認し、空のファイル、ゴミデータ、途中で切れたファイルでもパニックしません。CI は `cargo fmt --check`、警告をエラーにした `cargo clippy`、`python -I tools/ci_validate.py` も実行します。
+テストは 1364 件あります（`cargo test`、CI では Windows と Linux で実行）。通常ケース、境界ケース、破損入力を確認し、空のファイル、ゴミデータ、途中で切れたファイルでもパニックしません。CI は `cargo fmt --check`、警告をエラーにした `cargo clippy`、`python -I tools/ci_validate.py` も実行します。
 
 ## 🏗️ ビルドとリリース
 
@@ -290,9 +295,11 @@ EH3D-PHOENIX-LASER/
 │   ├── calibrate.rs                             テスト格子：出力と送り、フォーカスの梯子、材料の格子
 │   ├── cli_args.rs                              コマンドライン引数：小さなツールすべてで同じファイル
 │   ├── grblset.rs                               保存したコントローラ設定と機械の比較
+│   ├── grblport.rs                              GRBL 設定をポート経由で読み書き
 │   ├── grblcodes.rs                             GRBL のアラームとエラーの意味（8 言語）
 │   ├── testcli.rs                               interval, kerf, controller, explain, record, merge
 │   ├── repeat.rs                                図面の格子状の複製
+│   ├── nest.rs                                  自動配置：図面の部品を外枠の列にして板材に並べる
 │   ├── journal.rs                               作業の記録簿
 │   ├── dither.rs                                グレーからドットへ：しきい値、Bayer、6 種の誤差拡散
 │   ├── materials.rs                             素材ライブラリ：出力、速度、パス、ドット、トーン

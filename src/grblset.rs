@@ -26,6 +26,11 @@ impl Dump {
         self.values.get(&number).copied()
     }
 
+    /// The settings in the order of their number.
+    pub fn iter(&self) -> impl Iterator<Item = (u32, f64)> + '_ {
+        self.values.iter().map(|(n, v)| (*n, *v))
+    }
+
     pub fn len(&self) -> usize {
         self.values.len()
     }

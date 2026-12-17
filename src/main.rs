@@ -25,6 +25,7 @@ use eh3d_phoenix_laser::export;
 use eh3d_phoenix_laser::frame::{self, Frame};
 use eh3d_phoenix_laser::gate;
 use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
+use eh3d_phoenix_laser::grblset;
 use eh3d_phoenix_laser::guard::Zone;
 use eh3d_phoenix_laser::image::from_bytes;
 use eh3d_phoenix_laser::job;
@@ -80,6 +81,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser grbl read|write|laser-mode on|off --address HOST:PORT | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -130,6 +133,8 @@ matrix writes the power-against-speed matrix as a project: a square for every pa
 convert reads a drawing (an SVG, a DXF or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
 outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
 repeat copies a drawing (an SVG, a DXF or an LBRN2 project) in a grid of --grid COLUMNSxROWS (from 1 to 100 a side, 2 to 400 copies) with a free --gap MM, or MMx,MMy, between the boxes of the copies (2 when not given), the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other drawing; the layers and colours are kept, nothing is arranged or turned, a grid larger than the bed of --config is said, and with a gap of 0 the edges that touch are burnt twice. It never writes over the drawing it reads.
+nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). It works on boxes and not on shapes, so it is not the tightest layout; a sheet larger than the bed of --config is said. It never writes over the drawing it reads.
+grbl reads the settings of a GRBL controller through its port (read: the list of $$, the state, what does not agree with the machine of --config, as the command controller says it, and --save FILE keeps the listing) and writes a few of them (write --set NUMBER=VALUE, once for each, and laser-mode on or off, which is $32=1 or $32=0), on a controller with a network port (--address HOST:PORT, --timeout S for every answer) or on a controller in memory (--simulator, which sends nothing anywhere). Only three kinds of line leave: $$, ? and $N=V; no G-code, unlock, homing, reset or restore of the defaults is ever sent. A write is asked for twice (--confirm-write), a setting of the beam or of the motion needs --confirm-dangerous as well, the controller has to say that it is Idle, the laser mode is 0 or 1, the least power cannot be over the full power, and what was written is read back from the controller and compared: a controller that said ok and did not keep a value ends with exit code 2. A serial port is not opened. Nothing of it was tried on a real controller.
 journal keeps a plain text file of what a person says was burnt: add notes one line with the time (UTC), the SHA-256 of the program, whether it passes the check of the machine of --config now, its file name and the --material, --who and --note given (nothing is taken from the computer but the time); list shows the lines, and check says whether this exact program is there, with exit code 1 when it is not. A line is not a proof that anything was burnt; a file that is not a journal or has a damaged line is refused and never written over.
 split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
@@ -1135,6 +1140,239 @@ fn repeat_job(mut args: Vec<String>) -> Result<(), String> {
         say_note(note);
     }
     Ok(())
+}
+
+/// `nest`: the parts of a drawing laid out on a sheet, written as a drawing again.
+fn nest_job(mut args: Vec<String>) -> Result<(), String> {
+    let (settings, _) = drawing_settings(&mut args, LayerMode::Cut)?;
+    let sheet = flag(&mut args, "--sheet")?.ok_or("nest needs --sheet WIDTH,HEIGHT (in mm)")?;
+    let sheet = list(&sheet, "--sheet")?;
+    let [sheet_w, sheet_h] = sheet.as_slice() else {
+        return Err("--sheet needs WIDTH,HEIGHT".into());
+    };
+    let gap = match flag(&mut args, "--gap")? {
+        Some(v) => num(&v, "--gap")?,
+        None => 2.0,
+    };
+    let margin = match flag(&mut args, "--margin")? {
+        Some(v) => num(&v, "--margin")?,
+        None => 3.0,
+    };
+    let rotate = match flag(&mut args, "--rotate")? {
+        Some(v) => eh3d_phoenix_laser::nest::Rotate::from_word(&v)
+            .ok_or_else(|| format!("--rotate is '{v}': it must be none or quarter"))?,
+        None => eh3d_phoenix_laser::nest::Rotate::None,
+    };
+    finish(&args, 2)?;
+    let [input, output] = args.as_slice() else {
+        return Err("nest needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
+    };
+    let ext = Path::new(output)
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let format = export::Format::from_extension(&ext)
+        .ok_or_else(|| format!("{output}: the file to write must end in .svg or .dxf"))?;
+    if same_file(Path::new(input), Path::new(output)) {
+        return Err(format!(
+            "{output} is the drawing that is read: it is never written over"
+        ));
+    }
+    let layout = eh3d_phoenix_laser::nest::NestSettings {
+        sheet_w_mm: *sheet_w,
+        sheet_h_mm: *sheet_h,
+        gap_mm: gap,
+        margin_mm: margin,
+        rotate,
+    };
+    layout.validate()?;
+    let (_, drawing) = read_drawing(input, &settings)?;
+    let made =
+        eh3d_phoenix_laser::nest::nest(&drawing, &layout).map_err(|e| format!("{input}: {e}"))?;
+    let text = export::write(&made.drawing, format).map_err(|e| format!("{input}: {e}"))?;
+    write_atomic(Path::new(output), &text)?;
+    println!(
+        "{} parts ({} turned) laid out on a sheet of {sheet_w} x {sheet_h} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {output} as {}",
+        made.parts,
+        made.turned,
+        made.used_mm.0,
+        made.used_mm.1,
+        made.fill * 100.0,
+        format.name()
+    );
+    say_note(
+        "the parts are laid out by their boxes: the gap is the free space between boxes and has to be more than the kerf of every layer, or neighbours cut into each other",
+    );
+    if settings
+        .machine
+        .bed_mm
+        .is_some_and(|(w, h)| *sheet_w > w || *sheet_h > h)
+    {
+        say_note("the sheet is larger than the bed of the settings");
+    }
+    for note in &drawing.warnings {
+        say_note(note);
+    }
+    Ok(())
+}
+
+/// `grbl`: reads the settings of a GRBL controller through its port, or writes a few of them (the laser mode of `$32` among them), on a controller in memory (`--simulator`) or one with a
+/// network port (`--address`). A write is asked for twice, and a setting of the beam or of the motion a third time.
+fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
+    use eh3d_phoenix_laser::grblport::{Confirm, SimGrbl, TcpLink};
+    let config = flag(&mut args, "--config")?;
+    let mut settings = match &config {
+        Some(path) => vconfig::load(Path::new(path))?,
+        None => Settings::default(),
+    };
+    take_profile(&mut args, &mut settings, config.is_some())?;
+    let address = flag(&mut args, "--address")?;
+    let simulator = switch(&mut args, "--simulator");
+    let timeout = match flag(&mut args, "--timeout")? {
+        Some(v) => num(&v, "--timeout")?,
+        None => 5.0,
+    };
+    if !(0.5..=60.0).contains(&timeout) {
+        return Err("--timeout is from 0.5 to 60 seconds".into());
+    }
+    let save = flag(&mut args, "--save")?;
+    let mut wanted: Vec<(u32, f64)> = Vec::new();
+    while let Some(v) = flag(&mut args, "--set")? {
+        let (n, value) = v
+            .split_once('=')
+            .ok_or_else(|| format!("--set needs NUMBER=VALUE, as 32=1, not '{v}'"))?;
+        let number = n
+            .trim()
+            .trim_start_matches('$')
+            .parse::<u32>()
+            .map_err(|_| format!("--set {v}: '{n}' is not the number of a setting"))?;
+        wanted.push((number, num(value, "--set")?));
+    }
+    let confirm = Confirm {
+        write: switch(&mut args, "--confirm-write"),
+        dangerous: switch(&mut args, "--confirm-dangerous"),
+    };
+    if args.is_empty() {
+        return Err("grbl needs read, write or laser-mode (see help)".into());
+    }
+    let sub = args.remove(0);
+    let words = match sub.as_str() {
+        "read" | "write" => 0,
+        "laser-mode" => 1,
+        other => {
+            return Err(format!(
+                "{other}: not a grbl command (read, write, laser-mode)"
+            ))
+        }
+    };
+    finish(&args, words)?;
+    if args.len() < words {
+        return Err("grbl laser-mode needs on or off".into());
+    }
+    if (sub != "write" && !wanted.is_empty()) || (sub != "read" && save.is_some()) {
+        return Err("--set is for write and --save is for read".into());
+    }
+    if sub == "read" && (confirm.write || confirm.dangerous) {
+        return Err("--confirm-write and --confirm-dangerous are for write and laser-mode".into());
+    }
+    let on = if sub == "laser-mode" {
+        match args[0].as_str() {
+            "on" => Some(true),
+            "off" => Some(false),
+            other => return Err(format!("grbl laser-mode needs on or off, not '{other}'")),
+        }
+    } else {
+        None
+    };
+    if sub == "write" && wanted.is_empty() {
+        return Err("grbl write needs at least one --set NUMBER=VALUE".into());
+    }
+    let machine = &settings.machine;
+    let expect = grblset::Expect {
+        s_max: machine.s_max,
+        bed_mm: machine.bed_mm,
+        max_feed_mm_min: None,
+        arc_tolerance_mm: None,
+    };
+    let s_max_warns = settings.verify.s_max_mismatch_warns;
+    let (what, session) = match (address, simulator) {
+        (Some(_), true) => return Err("--address and --simulator cannot be given together".into()),
+        (None, false) => return Err(
+            "grbl needs --address HOST:PORT of a controller with a network port, or --simulator"
+                .into(),
+        ),
+        (None, true) => (
+            "simulator in memory (nothing is sent to a controller)".to_string(),
+            GrblLink::Sim(Box::new(SimGrbl::new())),
+        ),
+        (Some(a), false) => {
+            let link = TcpLink::connect(&a, std::time::Duration::from_secs_f64(timeout))?;
+            (format!("controller at {a}"), GrblLink::Tcp(link))
+        }
+    };
+    println!("{what}");
+    let mut session = eh3d_phoenix_laser::grblport::Session::new(session);
+    match sub.as_str() {
+        "read" => {
+            println!("state: {}", session.state()?);
+            let dump = session.read()?;
+            let mut listing = String::new();
+            for (n, v) in dump.iter() {
+                println!("${n}={v}");
+                listing.push_str(&format!("${n}={v}\n"));
+            }
+            let found = grblset::judge(grblset::check(&dump, &expect), s_max_warns);
+            for f in &found {
+                let mark = if f.kind.serious() { "!!" } else { "--" };
+                println!("{mark} {}", f.text(Lang::from_env()));
+            }
+            println!("{} setting(s) read, {} finding(s)", dump.len(), found.len());
+            if let Some(path) = save {
+                write_atomic(Path::new(&path), &listing)?;
+                println!("the listing was written to {path}");
+            }
+        }
+        _ => {
+            let done = match on {
+                Some(on) => session.laser_mode(on, confirm)?,
+                None => session.write(&wanted, confirm)?,
+            };
+            for p in &done.changed {
+                let value =
+                    |v: Option<f64>| v.map_or_else(|| "not listed".to_string(), |v| v.to_string());
+                let mark = match p.weight {
+                    grblset::Weight::Beam => "!!",
+                    grblset::Weight::Motion => "! ",
+                    grblset::Weight::Other => "--",
+                };
+                println!("{mark} ${}: {} -> {}", p.number, value(p.from), p.to);
+            }
+            for n in &done.unchanged {
+                println!("-- ${n}: already as asked, not written");
+            }
+            println!(
+                "{} setting(s) written and read back, {} left as they were",
+                done.changed.len(),
+                done.unchanged.len()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The two ways to a controller that the command `grbl` has.
+enum GrblLink {
+    Sim(Box<eh3d_phoenix_laser::grblport::SimGrbl>),
+    Tcp(eh3d_phoenix_laser::grblport::TcpLink),
+}
+
+impl eh3d_phoenix_laser::grblport::Link for GrblLink {
+    fn exchange(&mut self, line: &str) -> Result<Vec<String>, String> {
+        match self {
+            GrblLink::Sim(s) => s.exchange(line),
+            GrblLink::Tcp(t) => t.exchange(line),
+        }
+    }
 }
 
 /// `split`: a drawing becomes the G-code of the laser in the pieces of a grid of zones, to be burnt in turns with the work moved under the head.
@@ -2963,6 +3201,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "convert" => convert_job(args),
         "outline" => outline_job(args),
         "repeat" => repeat_job(args),
+        "nest" => nest_job(args),
+        "grbl" => grbl_job(args),
         "journal" => testcli::journal_job(args),
         "split" => split_job(args),
         "settings" => {
@@ -3567,7 +3807,12 @@ fn main() -> ExitCode {
         Err(e) => {
             let said = eh3d_phoenix_laser::lang::localize_note(&e, Lang::from_env());
             eprintln!("error: {said}");
-            ExitCode::from(1)
+            // a controller that said ok and did not keep what was written is a verification that did not pass
+            if e.starts_with(eh3d_phoenix_laser::grblport::CODE_VERIFY) {
+                ExitCode::from(2)
+            } else {
+                ExitCode::from(1)
+            }
         }
     }
 }

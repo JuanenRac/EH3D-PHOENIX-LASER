@@ -93,6 +93,19 @@
           }
         },
         {
+          "name": "grblport.rs",
+          "desc": {
+            "en": "GRBL settings read and written through a port",
+            "es": "ajustes GRBL leídos y escritos por un puerto",
+            "de": "GRBL-Einstellungen über einen Anschluss lesen und schreiben",
+            "fr": "réglages GRBL lus et écrits par un port",
+            "it": "impostazioni GRBL lette e scritte da una porta",
+            "ja": "GRBL 設定をポート経由で読み書き",
+            "zh": "通过端口读写 GRBL 设置",
+            "pt": "definições GRBL lidas e escritas por uma porta"
+          }
+        },
+        {
           "name": "grblcodes.rs",
           "desc": {
             "en": "what the alarms and errors of GRBL mean, in eight languages",
@@ -129,6 +142,19 @@
             "ja": "図面の格子状の複製",
             "zh": "图纸的阵列复制",
             "pt": "um desenho copiado em grelha"
+          }
+        },
+        {
+          "name": "nest.rs",
+          "desc": {
+            "en": "nesting: the parts of a drawing laid out on a sheet in rows of boxes",
+            "es": "colocación automática: las piezas de un dibujo en una plancha, en filas de cajas",
+            "de": "Anordnen: die Teile einer Zeichnung in Reihen von Rahmen auf einer Platte",
+            "fr": "placement automatique : les pièces d'un dessin sur une plaque, en rangées de boîtes",
+            "it": "disposizione automatica: i pezzi di un disegno su una lastra, in file di riquadri",
+            "ja": "自動配置：図面の部品を外枠の列にして板材に並べる",
+            "zh": "自动排料：把图纸中的零件按外框成行排在板材上",
+            "pt": "disposição automática: as peças de um desenho numa chapa, em filas de caixas"
           }
         },
         {
