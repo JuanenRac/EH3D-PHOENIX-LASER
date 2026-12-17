@@ -5,7 +5,7 @@
 // =============================================================================
 //! The reader of DXF drawings (the text form): `LINE`, `LWPOLYLINE` and the old `POLYLINE` with its `VERTEX` list (both with arcs given as bulges), `ARC`, `CIRCLE`, `ELLIPSE` (whole or an arc
 //! of it) and `SPLINE` (evaluated from its control points and knots, or taken through its fit points), and `INSERT`, which draws a block of the `BLOCKS` section at its place, scale and
-//! rotation (also as an array of columns and rows, and a block inside a block), `HATCH` (the outline of its boundary paths, never its fill pattern), `SOLID` and `TRACE` (their outline) and `TEXT` and `MTEXT` (their letters, drawn with the font of strokes of the program). The unit of the file (`$INSUNITS`) turns everything into millimetres; the layer and the colour of each
+//! rotation (also as an array of columns and rows, and a block inside a block), `HATCH` (the outline of its boundary paths, and the lines of its fill pattern only when `dxf_hatch_fill` is on), `SOLID` and `TRACE` (their outline) and `TEXT` and `MTEXT` (their letters, drawn with the font of strokes of the program). The unit of the file (`$INSUNITS`) turns everything into millimetres; the layer and the colour of each
 //! entity are kept, and an entity of a block that is on layer 0 or has no colour takes the layer and the colour of the `INSERT`. Everything else is skipped with a note. The size of the
 //! file, the number of entities (what a block adds counts), how deep blocks nest, the points and the pieces of a curve are limited by [`ReadOptions`].
 
@@ -89,6 +89,23 @@ fn aci_color(index: i64) -> Option<String> {
 
 fn dist2(a: Pt, b: Pt) -> f64 {
     (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)
+}
+
+/// The closest two neighbouring lines of the fill pattern of a hatch may be, in mm: a pattern denser than that would burn the same place again and again.
+const MIN_HATCH_SPACING_MM: f64 = 0.05;
+/// The most lines one line of a pattern may repeat into inside a hatch, and the most strokes a hatch may be filled with.
+const MAX_HATCH_LINES: usize = 5000;
+const MAX_HATCH_STROKES: usize = 50_000;
+/// The most lines a pattern definition is read with.
+const MAX_PATTERN_LINES: usize = 16;
+
+/// One line of the definition of a hatch pattern: its angle, a point it passes through, the offset to its neighbour (along the line and across it) and the lengths of dashes and gaps (a
+/// negative length is a gap), all in millimetres before the scale and the rotation of the pattern.
+struct PatternLine {
+    angle: f64,
+    base: (f64, f64),
+    offset: (f64, f64),
+    dashes: Vec<f64>,
 }
 
 fn float(g: &[Group], code: i32) -> Option<f64> {
@@ -672,6 +689,8 @@ impl Reader<'_> {
         let mut i = start + 1;
         let mut drawn = 0usize;
         let mut lost_edges = false;
+        // the closed outlines, in the units of the file, for the lines of the pattern
+        let mut loops: Vec<Vec<Pt>> = Vec::new();
         for _ in 0..count {
             while i < g.len() && g[i].0 != 92 {
                 i += 1;
@@ -709,7 +728,9 @@ impl Reader<'_> {
                     i += 1;
                 }
                 if verts.len() >= 2 {
-                    self.push_poly(layer, color, &verts, closed)?;
+                    let pts = self.poly_points(&verts, closed);
+                    loops.push(pts.clone());
+                    self.emit(layer, color, pts, closed)?;
                     drawn += 1;
                 }
                 continue;
@@ -779,6 +800,7 @@ impl Reader<'_> {
                         pts.pop();
                     }
                 }
+                loops.push(pts.clone());
                 self.emit(layer, color, pts, true)?;
                 drawn += 1;
             }
@@ -790,12 +812,212 @@ impl Reader<'_> {
         if drawn == 0 {
             self.col
                 .warn("HATCH with no boundary that can be read was skipped");
+        } else if self.opts.dxf_hatch_fill {
+            let lines = self.hatch_fill(g, &loops, layer, color)?;
+            match lines {
+                Some(n) => self.col.warn(format!(
+                    "the outline of a HATCH was drawn ({drawn} path(s)) and so were {n} line(s) of its fill pattern, as dxf_hatch_fill is on: every one of them is burnt"
+                )),
+                None => self.col.warn(format!(
+                    "the outline of a HATCH was drawn ({drawn} path(s)); its fill pattern is not, because it is a solid fill or has no lines that can be drawn"
+                )),
+            }
         } else {
             self.col.warn(format!(
                 "the outline of a HATCH was drawn ({drawn} path(s)); its fill pattern is not"
             ));
         }
         Ok(())
+    }
+
+    /// The lines of the pattern of a `HATCH` inside its closed outlines, as open strokes of the layer of the hatch: for each line of the pattern definition (an angle, a base point, an
+    /// offset between neighbouring lines and, maybe, the lengths of dashes and gaps), the family of parallel lines that crosses the outlines, cut where the outlines are crossed (the
+    /// even-odd rule: an island inside a hole is filled again). A solid fill, a pattern with no line, a spacing under [`MIN_HATCH_SPACING_MM`] or more lines than
+    /// [`MAX_HATCH_LINES`] (and any stroke past [`MAX_HATCH_STROKES`]) is left out with a note. `None` when nothing was drawn.
+    fn hatch_fill(
+        &mut self,
+        g: &[Group],
+        loops: &[Vec<Pt>],
+        layer: &str,
+        color: Option<&str>,
+    ) -> Result<Option<usize>, String> {
+        if float(g, 70) == Some(1.0) {
+            return Ok(None);
+        }
+        let Some(at) = g.iter().position(|(c, _)| *c == 76) else {
+            return Ok(None);
+        };
+        let tail = &g[at..];
+        let kind = float(tail, 76).unwrap_or(1.0);
+        let rotation = float(tail, 52).unwrap_or(0.0);
+        let scale = float(tail, 41).unwrap_or(1.0);
+        let u = self.unit;
+        // the definition lines: 53 angle, 43 and 44 base point, 45 and 46 offset, 79 the number of dashes and each dash 49
+        let mut defs: Vec<PatternLine> = Vec::new();
+        if let Some(first) = tail.iter().position(|(c, _)| *c == 78) {
+            let n = tail[first]
+                .1
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0)
+                .min(MAX_PATTERN_LINES);
+            let mut i = first + 1;
+            for _ in 0..n {
+                while i < tail.len() && tail[i].0 != 53 {
+                    i += 1;
+                }
+                if i >= tail.len() {
+                    break;
+                }
+                let mut j = i + 1;
+                while j < tail.len() && !matches!(tail[j].0, 53 | 98 | 450 | 451) {
+                    j += 1;
+                }
+                let d = &tail[i..j];
+                let num = |code: i32| float(d, code).unwrap_or(0.0);
+                defs.push(PatternLine {
+                    angle: num(53),
+                    base: (num(43) * u, num(44) * u),
+                    offset: (num(45) * u, num(46) * u),
+                    dashes: d
+                        .iter()
+                        .filter(|(c, _)| *c == 49)
+                        .filter_map(|(_, v)| v.trim().parse::<f64>().ok())
+                        .filter(|v| v.is_finite())
+                        .map(|v| v * u)
+                        .collect(),
+                });
+                i = j;
+            }
+        }
+        // a user-defined pattern has an angle and a spacing and no definition lines
+        let (rotation, scale) = if defs.is_empty() && kind == 0.0 {
+            defs.push(PatternLine {
+                angle: rotation,
+                base: (0.0, 0.0),
+                offset: (0.0, scale * u),
+                dashes: Vec::new(),
+            });
+            (0.0, 1.0)
+        } else {
+            (rotation, scale)
+        };
+        if defs.is_empty() || !(scale.is_finite() && scale > 0.0) {
+            return Ok(None);
+        }
+        let mut emitted = 0usize;
+        let mut too_dense = false;
+        let mut too_many = false;
+        'defs: for d in &defs {
+            let theta = (d.angle + rotation).to_radians();
+            let (dir, norm) = ((theta.cos(), theta.sin()), (-theta.sin(), theta.cos()));
+            let rot = rotation.to_radians();
+            let base = (d.base.0 * scale, d.base.1 * scale);
+            let pb = (
+                base.0 * rot.cos() - base.1 * rot.sin(),
+                base.0 * rot.sin() + base.1 * rot.cos(),
+            );
+            let (shift, spacing) = (d.offset.0 * scale, d.offset.1 * scale);
+            if spacing.is_nan() || spacing.abs() < MIN_HATCH_SPACING_MM {
+                too_dense = true;
+                continue;
+            }
+            let dashes: Vec<f64> = d.dashes.iter().map(|v| v * scale).collect();
+            let period: f64 = dashes.iter().map(|v| v.abs()).sum();
+            let along = |p: Pt, q: Pt| (p.0 - q.0) * dir.0 + (p.1 - q.1) * dir.1;
+            let across = |p: Pt, q: Pt| (p.0 - q.0) * norm.0 + (p.1 - q.1) * norm.1;
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for p in loops.iter().flatten() {
+                let c = across(*p, pb);
+                lo = lo.min(c);
+                hi = hi.max(c);
+            }
+            if !(lo.is_finite() && hi.is_finite()) {
+                continue;
+            }
+            let (k_a, k_b) = (lo / spacing, hi / spacing);
+            let (k_first, k_last) = (k_a.min(k_b).ceil(), k_a.max(k_b).floor());
+            if k_last < k_first {
+                continue;
+            }
+            if k_last - k_first + 1.0 > MAX_HATCH_LINES as f64 {
+                too_many = true;
+                continue;
+            }
+            let mut k = k_first as i64;
+            while k as f64 <= k_last {
+                let q = (
+                    pb.0 + k as f64 * (shift * dir.0 + spacing * norm.0),
+                    pb.1 + k as f64 * (shift * dir.1 + spacing * norm.1),
+                );
+                k += 1;
+                // where the line crosses the outlines, along the line
+                let mut ts: Vec<f64> = Vec::new();
+                for poly in loops {
+                    for (i, a) in poly.iter().enumerate() {
+                        let b = poly[(i + 1) % poly.len()];
+                        let (d1, d2) = (across(*a, q), across(b, q));
+                        if (d1 < 0.0) != (d2 < 0.0) {
+                            let s = d1 / (d1 - d2);
+                            let p = (a.0 + s * (b.0 - a.0), a.1 + s * (b.1 - a.1));
+                            ts.push(along(p, q));
+                        }
+                    }
+                }
+                ts.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+                for &[t0, t1] in ts.as_chunks::<2>().0 {
+                    if t1 - t0 < 1e-9 {
+                        continue;
+                    }
+                    let mut pieces: Vec<(f64, f64)> = Vec::new();
+                    if dashes.is_empty() || period < 1e-6 {
+                        pieces.push((t0, t1));
+                    } else {
+                        if (t1 - t0) / period > 100_000.0 {
+                            too_many = true;
+                            continue;
+                        }
+                        let mut m = (t0 / period).floor();
+                        while m * period < t1 {
+                            let mut pos = m * period;
+                            for len in &dashes {
+                                if *len > 0.0 {
+                                    let (a, b) = (pos.max(t0), (pos + len).min(t1));
+                                    if b - a > 1e-9 {
+                                        pieces.push((a, b));
+                                    }
+                                }
+                                pos += len.abs();
+                            }
+                            m += 1.0;
+                        }
+                    }
+                    for (a, b) in pieces {
+                        if emitted >= MAX_HATCH_STROKES {
+                            too_many = true;
+                            break 'defs;
+                        }
+                        let pts = vec![
+                            (q.0 + a * dir.0, q.1 + a * dir.1),
+                            (q.0 + b * dir.0, q.1 + b * dir.1),
+                        ];
+                        self.emit(layer, color, pts, false)?;
+                        emitted += 1;
+                    }
+                }
+            }
+        }
+        if too_dense {
+            self.col.warn(format!(
+                "a line of the fill pattern of a HATCH is closer to its neighbours than {MIN_HATCH_SPACING_MM} mm and was left out"
+            ));
+        }
+        if too_many {
+            self.col.warn(format!(
+                "the fill pattern of a HATCH has more than {MAX_HATCH_LINES} lines or {MAX_HATCH_STROKES} strokes, or dashes shorter than a hundred-thousandth of the line: what is over was left out"
+            ));
+        }
+        Ok((emitted > 0).then_some(emitted))
     }
 
     /// Puts a shape in the drawing, moved by the transform of the block that is being drawn.
@@ -975,6 +1197,12 @@ impl Reader<'_> {
         if verts.len() < 2 {
             return Ok(());
         }
+        let pts = self.poly_points(verts, closed);
+        self.emit(layer, color, pts, closed)
+    }
+
+    /// The points of a polyline with bulges (the arcs cut into straight pieces), closed or not.
+    fn poly_points(&self, verts: &[(f64, f64, f64)], closed: bool) -> Vec<Pt> {
         let (tol, max) = (self.tol(), self.max_seg());
         let mut pts: Vec<Pt> = vec![(verts[0].0, verts[0].1)];
         for w in verts.windows(2) {
@@ -996,7 +1224,7 @@ impl Reader<'_> {
                 max,
             ));
         }
-        self.emit(layer, color, pts, closed)
+        pts
     }
 
     fn old_vertex(&mut self, g: &[Group]) -> Result<(), String> {

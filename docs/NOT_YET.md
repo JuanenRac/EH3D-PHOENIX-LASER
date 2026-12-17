@@ -5,7 +5,7 @@ Good ideas that are not in the current version. Writing them here keeps anybody 
 | Idea | Why not yet | Revisit when |
 |---|---|---|
 | A real laser as the first proof | Nothing has been burnt; the proof needs a person at a machine with the emergency stop in reach | the owner has a laser ready for the first run |
-| The fill pattern of a hatch, and the dimensions of a DXF (counted and ignored) | The safe subset reads lines, arcs, circles, ellipses, splines, blocks and the outline of hatches and solids; the rest is skipped with a note | a drawing of the owner needs one of them |
+| The dimensions of a DXF (counted and ignored), a solid fill of a hatch and the double pattern | The safe subset reads lines, arcs, circles, ellipses, splines, blocks and the outline of hatches and solids, and the lines of a hatch pattern when `dxf_hatch_fill` is on; the rest is skipped with a note | a drawing of the owner needs one of them |
 | The power that follows the speed in the corners of a cut | The controllers have a dynamic power mode that does it, and the program writes for it | a controller without that mode is used |
 | Reading the marks with a real camera | The finding of the shift and the turn is tried on simulated pictures; a camera needs the vision tool of the suite | the vision tool gives a picture of the bed |
 | Rotary and other axes | The program writes for a flat bed; the rotary waits for the milestone of controllers and post-processors of the design sheet, which is not reached | the milestone is reached and the owner has a rotary |

@@ -177,3 +177,246 @@ fn damaged_hatches_never_panic_with_a_fixed_seed() {
         }
     }
 }
+
+// ---------------------------------------------------------------- the lines of the fill pattern (`[read] dxf_hatch_fill`)
+
+const SQUARE_PATH: &str =
+    "92\n7\n72\n0\n73\n1\n93\n4\n10\n0\n20\n0\n10\n10\n20\n0\n10\n10\n20\n10\n10\n0\n20\n10\n";
+const HOLE_PATH: &str =
+    "92\n23\n72\n0\n73\n1\n93\n4\n10\n4\n20\n4\n10\n6\n20\n4\n10\n6\n20\n6\n10\n4\n20\n6\n";
+
+/// A hatch of the paths given (`n` of them), solid or not, whose pattern is the text given (from the style `75` on).
+fn pattern_hatch(solid: u8, n: u8, paths: &str, pattern: &str) -> String {
+    format!(
+        "0\nHATCH\n8\nFILL\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n2\nANSI31\n70\n{solid}\n71\n0\n91\n{n}\n{paths}97\n0\n{pattern}98\n0\n"
+    )
+}
+
+fn read_filled(entities: &str) -> Drawing {
+    let opts = ReadOptions {
+        dxf_hatch_fill: true,
+        ..ReadOptions::default()
+    };
+    read_dxf(doc(entities).as_bytes(), &opts).unwrap()
+}
+
+fn strokes(d: &Drawing) -> Vec<&eh3d_phoenix_laser::vector::Shape> {
+    d.shapes.iter().filter(|s| !s.closed).collect()
+}
+
+/// A pattern of continuous lines at `angle` degrees that pass through (`bx`, `by`) and are `spacing` apart.
+fn plain_lines(angle: f64, bx: f64, by: f64, spacing: f64) -> String {
+    format!("75\n0\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n{angle}\n43\n{bx}\n44\n{by}\n45\n0\n46\n{spacing}\n79\n0\n")
+}
+
+#[test]
+fn the_lines_of_a_pattern_fill_the_outline_only_when_the_setting_is_on() {
+    let text = pattern_hatch(0, 1, SQUARE_PATH, &plain_lines(0.0, 0.0, 1.0, 2.0));
+    // off by default: only the outline, and the note says that the fill is not drawn
+    let off = read(&text);
+    assert_eq!(off.shapes.len(), 1);
+    assert!(off
+        .warnings
+        .iter()
+        .any(|w| w.contains("fill pattern is not")));
+    let on = read_filled(&text);
+    let lines = strokes(&on);
+    assert_eq!(on.shapes.len(), 1 + 5, "{:?}", on.warnings);
+    assert_eq!(lines.len(), 5);
+    // lines at y = 1, 3, 5, 7 and 9 from the left side to the right side
+    let mut ys: Vec<f64> = lines.iter().map(|s| s.pts[0].1).collect();
+    ys.sort_by(f64::total_cmp);
+    assert_eq!(ys, [1.0, 3.0, 5.0, 7.0, 9.0]);
+    for s in &lines {
+        assert_eq!(s.layer, "FILL");
+        assert!(
+            (s.pts[0].0 - 0.0).abs() < 1e-9 && (s.pts[1].0 - 10.0).abs() < 1e-9,
+            "{:?}",
+            s.pts
+        );
+        assert!((s.pts[0].1 - s.pts[1].1).abs() < 1e-9);
+    }
+    assert!(
+        on.warnings
+            .iter()
+            .any(|w| w.contains("5 line(s) of its fill pattern")),
+        "{:?}",
+        on.warnings
+    );
+}
+
+#[test]
+fn a_turned_pattern_dashes_a_hole_a_scale_and_a_user_defined_spacing_are_followed() {
+    // lines at 90 degrees through x = 1: vertical lines at x = 1, 3, 5, 7 and 9
+    let vertical = read_filled(&pattern_hatch(
+        0,
+        1,
+        SQUARE_PATH,
+        &plain_lines(90.0, 1.0, 0.0, 2.0),
+    ));
+    let mut xs: Vec<f64> = strokes(&vertical).iter().map(|s| s.pts[0].0).collect();
+    xs.sort_by(f64::total_cmp);
+    assert_eq!(xs, [1.0, 3.0, 5.0, 7.0, 9.0]);
+    // dashes of 3 mm and gaps of 1 mm: three dashes on each of the five lines, the last one cut at the outline
+    let dashed = "75\n0\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n0\n43\n0\n44\n1\n45\n0\n46\n2\n79\n2\n49\n3\n49\n-1\n";
+    let d = read_filled(&pattern_hatch(0, 1, SQUARE_PATH, dashed));
+    let dashes = strokes(&d);
+    assert_eq!(dashes.len(), 15, "{:?}", d.warnings);
+    let length = |s: &&eh3d_phoenix_laser::vector::Shape| (s.pts[1].0 - s.pts[0].0).abs();
+    assert_eq!(
+        dashes
+            .iter()
+            .filter(|s| (length(s) - 3.0).abs() < 1e-9)
+            .count(),
+        10
+    );
+    assert_eq!(
+        dashes
+            .iter()
+            .filter(|s| (length(s) - 2.0).abs() < 1e-9)
+            .count(),
+        5
+    );
+    // a hole: the line through the middle is cut in two
+    let hole = pattern_hatch(
+        0,
+        2,
+        &format!("{SQUARE_PATH}{HOLE_PATH}"),
+        &plain_lines(0.0, 0.0, 1.0, 2.0),
+    );
+    let d = read_filled(&hole);
+    assert_eq!(strokes(&d).len(), 6, "{:?}", d.warnings);
+    let middle: Vec<_> = strokes(&d)
+        .into_iter()
+        .filter(|s| (s.pts[0].1 - 5.0).abs() < 1e-9)
+        .collect();
+    assert_eq!(middle.len(), 2);
+    // the scale of the pattern multiplies the base and the spacing: the same five lines
+    let scaled =
+        "75\n0\n76\n1\n52\n0\n41\n2\n77\n0\n78\n1\n53\n0\n43\n0\n44\n0.5\n45\n0\n46\n1\n79\n0\n";
+    assert_eq!(
+        strokes(&read_filled(&pattern_hatch(0, 1, SQUARE_PATH, scaled))).len(),
+        5
+    );
+    // a user-defined pattern has an angle and a spacing and no lines of definition: 45 degrees and 3 mm
+    let user = "75\n0\n76\n0\n52\n45\n41\n3\n77\n0\n";
+    let d = read_filled(&pattern_hatch(0, 1, SQUARE_PATH, user));
+    assert_eq!(strokes(&d).len(), 5, "{:?}", d.warnings);
+    // a rotation of the whole pattern turns its lines
+    let turned =
+        "75\n0\n76\n1\n52\n90\n41\n1\n77\n0\n78\n1\n53\n0\n43\n0\n44\n0\n45\n0\n46\n2\n79\n0\n";
+    let d = read_filled(&pattern_hatch(0, 1, SQUARE_PATH, turned));
+    assert!(
+        strokes(&d)
+            .iter()
+            .all(|s| (s.pts[0].0 - s.pts[1].0).abs() < 1e-9),
+        "{:?}",
+        d.warnings
+    );
+}
+
+#[test]
+fn a_solid_fill_a_spacing_too_close_and_a_pattern_with_no_lines_draw_no_line_and_say_so() {
+    // a solid fill: the flag 70 is 1
+    let d = read_filled(&pattern_hatch(
+        1,
+        1,
+        SQUARE_PATH,
+        &plain_lines(0.0, 0.0, 1.0, 2.0),
+    ));
+    assert_eq!(d.shapes.len(), 1);
+    assert!(
+        d.warnings.iter().any(|w| w.contains("solid fill")),
+        "{:?}",
+        d.warnings
+    );
+    // lines closer than 0.05 mm
+    let d = read_filled(&pattern_hatch(
+        0,
+        1,
+        SQUARE_PATH,
+        &plain_lines(0.0, 0.0, 1.0, 0.01),
+    ));
+    assert_eq!(d.shapes.len(), 1);
+    assert!(
+        d.warnings
+            .iter()
+            .any(|w| w.contains("closer to its neighbours")),
+        "{:?}",
+        d.warnings
+    );
+    // a pattern with no line
+    let d = read_filled(&pattern_hatch(
+        0,
+        1,
+        SQUARE_PATH,
+        "75\n0\n76\n1\n52\n0\n41\n1\n77\n0\n78\n0\n",
+    ));
+    assert_eq!(d.shapes.len(), 1);
+    // a dense pattern (0.06 mm) still draws every line, one for each 0.06 mm of the 10 mm of the square
+    let d = read_filled(&pattern_hatch(
+        0,
+        1,
+        SQUARE_PATH,
+        &plain_lines(0.0, 0.0, 0.0, 0.06),
+    ));
+    assert!(
+        (150..=170).contains(&strokes(&d).len()),
+        "{}",
+        strokes(&d).len()
+    );
+    // the limit of shapes of the reader still holds over the lines
+    let opts = ReadOptions {
+        dxf_hatch_fill: true,
+        limits: eh3d_phoenix_laser::vector::Limits {
+            max_shapes: 3,
+            ..eh3d_phoenix_laser::vector::Limits::default()
+        },
+        ..ReadOptions::default()
+    };
+    let text = doc(&pattern_hatch(
+        0,
+        1,
+        SQUARE_PATH,
+        &plain_lines(0.0, 0.0, 1.0, 2.0),
+    ));
+    assert!(read_dxf(text.as_bytes(), &opts).is_err());
+}
+
+#[test]
+fn damaged_patterns_are_read_or_refused_and_never_stop_the_program() {
+    let mut rng = Rng(0x5eed_1a5e_0000_0077);
+    let source = pattern_hatch(0, 1, SQUARE_PATH, "75\n0\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n30\n43\n0\n44\n0\n45\n1\n46\n2\n79\n2\n49\n3\n49\n-1\n");
+    let lines: Vec<&str> = source.lines().collect();
+    let opts = ReadOptions {
+        dxf_hatch_fill: true,
+        ..ReadOptions::default()
+    };
+    for _ in 0..400 {
+        let mut l: Vec<String> = lines.iter().map(|s| (*s).to_string()).collect();
+        for _ in 0..1 + rng.below(4) {
+            if l.is_empty() {
+                break;
+            }
+            let i = rng.below(l.len());
+            match rng.below(4) {
+                0 => {
+                    l[i] = ["", "x", "-1", "1e999", "nan", "0", "99999999999", "1e-9"][rng.below(8)]
+                        .into()
+                }
+                1 => {
+                    l.remove(i);
+                }
+                2 => l.insert(i, (rng.next() % 100).to_string()),
+                _ => l.truncate(i.max(1)),
+            }
+        }
+        let text = doc(&format!("{}\n", l.join("\n")));
+        if let Ok(d) = read_dxf(text.as_bytes(), &opts) {
+            assert!(d
+                .shapes
+                .iter()
+                .all(|s| s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())));
+        }
+    }
+}

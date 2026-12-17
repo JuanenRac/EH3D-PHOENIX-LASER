@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real laser, a real material or a real server: the G-code is checked by the program's own reader, the server is a stand-in, and the pictures for the marks are simulated.
 
-The register has 231 requirements: 191 implemented, 36 prototype, 4 planned and 0 validated. By progress: 191 done, 36 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 233 requirements: 192 implemented, 37 prototype, 4 planned and 0 validated. By progress: 192 done, 37 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -62,7 +62,7 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-036 | A drawing goes from DXF to SVG and back without losing a shape. | implemented | done | host-test | `src/export::a_drawing_goes_from_dxf_to_svg_and_back_without_losing_a_shape` | - |
 | PLAS-037 | The same job twice gives the same program. | implemented | done | host-test | `tests/vector::the_same_job_twice_gives_the_same_program` | - |
 | PLAS-038 | Hostile drawings are refused without a panic. | implemented | done | host-test | `tests/vector::hostile_files_are_refused_without_a_panic` | - |
-| PLAS-039 | The outline of the hatches and the solids of a DXF is drawn. | prototype | partial | host-test | `tests/dxf_hatch::the_outline_of_a_hatch_with_a_polyline_path_is_drawn_and_its_fill_is_not` | The fill pattern of a hatch, an elliptic or spline edge, text and dimensions are skipped with a note; tried on drawings written here, not on a hatch made by a real drawing program. |
+| PLAS-039 | The outline of the hatches and the solids of a DXF is drawn. | prototype | partial | host-test | `tests/dxf_hatch::the_outline_of_a_hatch_with_a_polyline_path_is_drawn_and_its_fill_is_not` | A solid fill of a hatch, an elliptic or spline edge, text and dimensions are skipped with a note (the lines of a pattern are PLAS-232); tried on drawings written here, not on a hatch made by a real drawing program. |
 
 ## Text, codes, marks and the frame
 
@@ -280,3 +280,5 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-229 | A write to the controller is asked for twice and a setting of the beam or of the motion a third time, the controller has to be idle, the laser mode is 0 or 1 and the least power is not over the full power, and a value that the controller does not keep is an error with a code. | implemented | done | simulator | `tests/grblport::nothing_is_written_without_the_confirmations_and_nothing_leaves_when_one_is_missing` | - |
 | PLAS-230 | Only `$$`, `?` and `$N=V` are ever sent to a controller: no G-code, unlock, homing, reset or restore of the defaults, and a line with anything else is refused in one place. | implemented | done | host-test | `tests/grblport::only_the_list_the_state_and_one_setting_may_be_sent` | - |
 | PLAS-231 | The command `grbl` reads and writes on a controller in memory or on one with a network port, keeps the listing of a read in a file, and refuses what makes no sense before anything is asked of a controller. | implemented | done | simulator | `tests/grblport::the_command_reads_and_writes_on_a_controller_in_memory_and_asks_for_every_confirmation` | A serial port is not opened. |
+| PLAS-232 | With `dxf_hatch_fill` on, the lines of the fill pattern of a DXF `HATCH` are drawn inside its outline as strokes of its layer (angle, base point, spacing, dashes, rotation and scale of the pattern, holes by the even-odd rule, a user-defined pattern from its angle and spacing), and nothing is drawn with it off. | prototype | partial | host-test | `tests/dxf_hatch::the_lines_of_a_pattern_fill_the_outline_only_when_the_setting_is_on` | Tried on hatches written here, not on a hatch made by a real drawing program; every line is burnt. |
+| PLAS-233 | A solid fill, a spacing under 0.05 mm and a pattern with no line draw no line and say so, the limits of the reader hold over the lines, and damaged patterns never stop the program. | implemented | done | host-test | `tests/dxf_hatch::a_solid_fill_a_spacing_too_close_and_a_pattern_with_no_lines_draw_no_line_and_say_so` | - |

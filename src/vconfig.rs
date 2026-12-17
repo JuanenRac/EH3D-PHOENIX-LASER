@@ -1550,6 +1550,7 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("read", "tolerance_mm") => s.read.tolerance_mm = number(value)?,
         ("read", "dxf_unit_mm") => s.read.dxf_unit_mm = number(value)?,
         ("read", "lbrn2_flip_y") => s.read.lbrn2_flip_y = switch(value)?,
+        ("read", "dxf_hatch_fill") => s.read.dxf_hatch_fill = switch(value)?,
         ("read", "group_by") => {
             s.group_by = GroupBy::from_word(value)
                 .ok_or_else(|| format!("'{}' is not auto, layer or color", value.trim()))?

@@ -287,6 +287,13 @@ pub static ENTRIES: &[Entry] = &[
     },
     Entry {
         section: "read",
+        key: "dxf_hatch_fill",
+        kind: Kind::Switch,
+        default: "off",
+        safety: false,
+    },
+    Entry {
+        section: "read",
         key: "group_by",
         kind: Kind::Word,
         default: "auto",

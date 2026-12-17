@@ -306,6 +306,8 @@ pub struct ReadOptions {
     pub dxf_unit_mm: f64,
     /// Whether the y axis of an LBRN2 project points down like the one of an SVG (on) or up like the one of the machine (off). The direction was not confirmed with a real part.
     pub lbrn2_flip_y: bool,
+    /// Whether a `HATCH` of a DXF file that is filled with a pattern of lines (not solid) gets the lines of the pattern drawn inside its outline. Off by default: every line of a fill is burnt.
+    pub dxf_hatch_fill: bool,
 }
 
 impl Default for ReadOptions {
@@ -316,6 +318,7 @@ impl Default for ReadOptions {
             limits: Limits::default(),
             dxf_unit_mm: 1.0,
             lbrn2_flip_y: true,
+            dxf_hatch_fill: false,
         }
     }
 }
