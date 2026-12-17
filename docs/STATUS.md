@@ -20,13 +20,13 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 233 requirements: 192 implemented, 37 prototype, 4 planned and 0 validated. By progress: 192 done, 37 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 237 requirements: 196 implemented, 37 prototype, 4 planned and 0 validated. By progress: 196 done, 37 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
 * Which real laser is the first one, diode or CO2, and what its controller is.
 * Which way the y axis of an LBRN2 project points, to be settled with a real part (the setting `lbrn2_flip_y` holds the answer).
-* How the power should follow the speed in the corners of a cut.
+* How much the power should drop in the corners of a cut with constant power: the program only warns of corners over 30 degrees and nothing was burnt to measure it.
 
 ## What it needs from other repositories
 
@@ -36,7 +36,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## Known technical debt and omitted tests
 
-* 1368 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
+* 1381 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
 * Nothing has been burnt: the checks read the program as text and the server is a stand-in.
 * The window has not been looked at on a screen by a person.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol.

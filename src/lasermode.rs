@@ -49,6 +49,7 @@ impl LaserMode {
                 gcode: program.to_string(),
                 extra_mm: 0.0,
                 extra_seconds: 0.0,
+                corners: 0,
             }),
             LaserMode::Constant => constant(program, lead_mm),
         }
@@ -63,6 +64,44 @@ pub struct Written {
     pub extra_mm: f64,
     /// Their time at the feed of the burn they belong to (the rapid moves are not counted).
     pub extra_seconds: f64,
+    /// How many corners inside a burnt contour turn the head by more than [`SHARP_CORNER_DEG`] (only counted with `m3`; with `m4` the controller follows the speed and it is 0).
+    pub corners: usize,
+}
+
+/// The turn of the head, in degrees, from which a corner inside a burnt contour is counted as sharp for the warning of constant power.
+pub const SHARP_CORNER_DEG: f64 = 30.0;
+
+impl Written {
+    /// The warning that goes with the program when constant power burns more in sharp corners; `None` when there are none. It only warns: the program is written as it is.
+    pub fn corner_note(&self) -> Option<String> {
+        (self.corners > 0).then(|| {
+            format!(
+                "with constant power (M3) {} corner(s) of a burnt contour turn the head by more than {SHARP_CORNER_DEG:.0} degrees: the power does not follow the speed there, so they burn more; use dynamic power (laser_mode = m4) or try a scrap piece first",
+                self.corners
+            )
+        })
+    }
+}
+
+/// How many corners between two burns follow one another turning more than [`SHARP_CORNER_DEG`] (a burn that turns back on itself has its own run-up and is not counted).
+fn sharp_corners(lines: &[Line]) -> usize {
+    let limit = SHARP_CORNER_DEG.to_radians().cos();
+    let mut count = 0;
+    for (i, l) in lines.iter().enumerate() {
+        if !l.burns() || l.length() <= 0.0 {
+            continue;
+        }
+        if let Some(k) = neighbour(lines, i, 1) {
+            let next = &lines[k];
+            if next.burns() && next.length() > 0.0 {
+                let d = dot(next.direction(), l.direction());
+                if d < limit && d > -0.99 {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
 }
 
 /// One line of the program that is written again.
@@ -372,6 +411,7 @@ fn constant(program: &str, lead: f64) -> Result<Written, String> {
         gcode: out.text,
         extra_mm: out.extra_mm,
         extra_seconds: out.extra_seconds,
+        corners: sharp_corners(&lines),
     })
 }
 
@@ -393,6 +433,25 @@ mod tests {
         }
         assert_eq!(LaserMode::from_word(" M3 "), Some(LaserMode::Constant));
         assert_eq!(LaserMode::from_word("m5"), None);
+    }
+
+    #[test]
+    fn constant_power_warns_of_the_sharp_corners_and_dynamic_power_does_not() {
+        // the square turns three times inside its burn
+        let w = LaserMode::Constant.apply(SQUARE, 2.0).unwrap();
+        assert_eq!(w.corners, 3);
+        let note = w.corner_note().unwrap();
+        assert!(
+            note.contains("3 corner(s)") && note.contains("laser_mode = m4"),
+            "{note}"
+        );
+        // the warning does not change the program
+        assert_eq!(w.gcode, m3(SQUARE));
+        let d = LaserMode::Dynamic.apply(SQUARE, 2.0).unwrap();
+        assert_eq!((d.corners, d.corner_note()), (0, None));
+        // a straight line and a turn smaller than the limit are not corners
+        let gentle = "G21\nG90\nM4 S0\nF600\nG0 X0 Y0 S0\nG1 X10 Y0 S500\nG1 X20 Y1\nS0\nM5\nM2\n";
+        assert_eq!(LaserMode::Constant.apply(gentle, 2.0).unwrap().corners, 0);
     }
 
     #[test]

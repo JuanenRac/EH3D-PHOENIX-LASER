@@ -340,3 +340,128 @@ fn the_command_writes_a_laid_out_drawing_and_never_over_the_one_it_reads() {
     assert!(!r.status.success());
     assert!(fs::read_to_string(&input).unwrap().contains("id=\"a\""));
 }
+
+/// An L with a notch (a box of 40 x 40 mm whose notch is free) and a small square, far from where they will end up.
+fn l_and_square() -> Drawing {
+    let mut l = Shape::new(
+        "cut",
+        Some("#ff0000"),
+        vec![
+            (100.0, 100.0),
+            (140.0, 100.0),
+            (140.0, 110.0),
+            (110.0, 110.0),
+            (110.0, 140.0),
+            (100.0, 140.0),
+        ],
+        true,
+    );
+    l.id = "ell".to_string();
+    drawing(vec![l, rect("small", 500.0, 500.0, 8.0, 8.0)])
+}
+
+#[test]
+fn by_shape_a_small_part_goes_into_the_notch_of_a_part_that_the_boxes_cannot_share() {
+    use eh3d_phoenix_laser::nest::{nest_by_shape, verify_shapes};
+    let d = l_and_square();
+    let s = sheet(52.0, 52.0);
+    // by boxes the two parts do not fit a sheet of 52 mm
+    assert!(nest(&d, &s).unwrap_err().contains("do not fit"));
+    let made = nest_by_shape(&d, &s).unwrap();
+    assert_eq!((made.parts, made.turned), (2, 0));
+    assert_eq!(made.drawing.shapes.len(), d.shapes.len());
+    // nothing is lost, copied or made smaller: every stroke keeps its points' count and its size
+    for (a, b) in d.shapes.iter().zip(&made.drawing.shapes) {
+        assert_eq!(
+            (&a.id, a.pts.len(), a.closed),
+            (&b.id, b.pts.len(), b.closed)
+        );
+        let (la, ha) = bounds_of(a.pts.iter().copied()).unwrap();
+        let (lb, hb) = bounds_of(b.pts.iter().copied()).unwrap();
+        assert!(((ha.0 - la.0) - (hb.0 - lb.0)).abs() < 1e-9);
+        assert!(((ha.1 - la.1) - (hb.1 - lb.1)).abs() < 1e-9);
+    }
+    // the square lies in the notch, and the check of the layout passes on it
+    let (lo, hi) = box_of(&made.drawing, &["small"]);
+    let (ll, lh) = box_of(&made.drawing, &["ell"]);
+    assert!(lo.0 > ll.0 + 10.0 && lo.1 > ll.1 + 10.0 && hi.0 < lh.0 && hi.1 < lh.1);
+    verify_shapes(&made.drawing, &[0, 1], &s).unwrap();
+    // the same drawing gives the same layout
+    let again = nest_by_shape(&d, &s).unwrap();
+    assert_eq!(made.drawing.shapes[1].pts, again.drawing.shapes[1].pts);
+}
+
+#[test]
+fn by_shape_the_gap_the_sheet_and_the_turns_are_kept_and_what_cannot_be_laid_is_an_error() {
+    use eh3d_phoenix_laser::nest::{nest_by_shape, MAX_SHAPE_PARTS};
+    let s = sheet(52.0, 52.0);
+    // a gap that the notch cannot give leaves the square out: nothing is laid
+    let tight = NestSettings { gap_mm: 30.0, ..s };
+    assert!(nest_by_shape(&l_and_square(), &tight)
+        .unwrap_err()
+        .contains("do not fit"));
+    // a quarter turn lays a tall bar on a sheet that is wide and low
+    let bar = drawing(vec![rect("bar", 0.0, 0.0, 5.0, 40.0)]);
+    let low = sheet(60.0, 20.0);
+    assert!(nest_by_shape(&bar, &low).is_err());
+    let turned = nest_by_shape(
+        &bar,
+        &NestSettings {
+            rotate: Rotate::Quarter,
+            ..low
+        },
+    )
+    .unwrap();
+    assert_eq!(turned.turned, 1);
+    let (lo, hi) = box_of(&turned.drawing, &["bar"]);
+    assert!(((hi.0 - lo.0) - 40.0).abs() < 1e-9 && ((hi.1 - lo.1) - 5.0).abs() < 1e-9);
+    // a drawing with nothing, with a point that is not a number and with too many parts is an error
+    assert!(nest_by_shape(&drawing(Vec::new()), &s).is_err());
+    let mut nan = rect("n", 0.0, 0.0, 5.0, 5.0);
+    nan.pts[0].0 = f64::NAN;
+    assert!(nest_by_shape(&drawing(vec![nan]), &s).is_err());
+    let many: Vec<Shape> = (0..=MAX_SHAPE_PARTS)
+        .map(|i| rect(&format!("p{i}"), (i * 10) as f64, 0.0, 5.0, 5.0))
+        .collect();
+    assert!(nest_by_shape(&drawing(many), &sheet(10_000.0, 100.0))
+        .unwrap_err()
+        .contains("nesting by shape takes at most"));
+}
+
+#[test]
+fn the_command_lays_out_by_shape_and_refuses_another_word() {
+    let dir = std::env::temp_dir().join(format!("phoenix_nest_shape_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("in.svg");
+    let out = dir.join("out.svg");
+    fs::write(
+        &input,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">\
+         <path id=\"ell\" d=\"M10 10 L50 10 L50 20 L20 20 L20 50 L10 50 Z\" stroke=\"#ff0000\" fill=\"none\"/>\
+         <rect id=\"small\" x=\"70\" y=\"70\" width=\"8\" height=\"8\" stroke=\"#ff0000\" fill=\"none\"/></svg>",
+    )
+    .unwrap();
+    let run = |by: &str| {
+        Command::new(BIN)
+            .arg("nest")
+            .arg(&input)
+            .arg(&out)
+            .args([
+                "--sheet", "52,52", "--gap", "2", "--margin", "3", "--by", by,
+            ])
+            .output()
+            .unwrap()
+    };
+    let r = run("shape");
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    assert!(String::from_utf8_lossy(&r.stdout).contains("2 parts"));
+    assert!(String::from_utf8_lossy(&r.stderr).contains("outlines"));
+    // by boxes the same sheet is too small
+    let _ = fs::remove_file(&out);
+    let r = run("box");
+    assert!(!r.status.success() && !out.exists());
+    let r = run("circle");
+    assert!(!r.status.success());
+    assert!(String::from_utf8_lossy(&r.stderr).contains("box or shape"));
+    let _ = fs::remove_dir_all(&dir);
+}

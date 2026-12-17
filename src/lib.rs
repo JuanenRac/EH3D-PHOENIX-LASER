@@ -56,6 +56,7 @@ pub mod raster;
 pub mod register;
 pub mod repeat;
 pub mod report;
+pub mod rotary;
 pub mod safety;
 pub mod server;
 pub mod shot;

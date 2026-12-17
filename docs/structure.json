@@ -147,7 +147,7 @@
         {
           "name": "nest.rs",
           "desc": {
-            "en": "nesting: the parts of a drawing laid out on a sheet in rows of boxes",
+            "en": "nesting: the parts of a drawing laid out on a sheet in rows of boxes or by their outlines",
             "es": "colocación automática: las piezas de un dibujo en una plancha, en filas de cajas",
             "de": "Anordnen: die Teile einer Zeichnung in Reihen von Rahmen auf einer Platte",
             "fr": "placement automatique : les pièces d'un dessin sur une plaque, en rangées de boîtes",
@@ -155,6 +155,19 @@
             "ja": "自動配置：図面の部品を外枠の列にして板材に並べる",
             "zh": "自动排料：把图纸中的零件按外框成行排在板材上",
             "pt": "disposição automática: as peças de um desenho numa chapa, em filas de caixas"
+          }
+        },
+        {
+          "name": "rotary.rs",
+          "desc": {
+            "en": "the rotary: a program played on a simulated roller in place of the Y axis",
+            "es": "el rotativo: un programa reproducido en un rodillo simulado en lugar del eje Y",
+            "de": "die Rundachse: ein Programm auf einer simulierten Walze statt der Y-Achse",
+            "fr": "le rotatif : un programme joué sur un rouleau simulé à la place de l'axe Y",
+            "it": "il rotativo: un programma eseguito su un rullo simulato al posto dell'asse Y",
+            "ja": "ロータリー：Y 軸の代わりの模擬ローラーでプログラムを再生する",
+            "zh": "旋转轴：在代替 Y 轴的模拟滚轴上运行程序",
+            "pt": "o rotativo: um programa reproduzido num rolo simulado no lugar do eixo Y"
           }
         },
         {

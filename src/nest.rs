@@ -355,3 +355,370 @@ pub fn verify(
     }
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Nesting by shape
+// ---------------------------------------------------------------------------------------------
+
+/// The most parts that are laid out by their shapes (the search for a place is slower than the one of the boxes).
+pub const MAX_SHAPE_PARTS: usize = 150;
+/// The most steps of the search for a place, in tens of millions: a layout that needs more is refused and says so.
+const SHAPE_WORK_LIMIT: u64 = 60_000_000;
+
+/// The distance between two points.
+fn dist(a: Pt, b: Pt) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// The distance from a point to a segment.
+fn point_segment(p: Pt, a: Pt, b: Pt) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len2 = dx * dx + dy * dy;
+    if len2 <= 0.0 {
+        return dist(p, a);
+    }
+    let t = (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0);
+    dist(p, (a.0 + t * dx, a.1 + t * dy))
+}
+
+/// The side of `c` seen from the line `a` to `b`: positive, negative or 0.
+fn side(a: Pt, b: Pt, c: Pt) -> f64 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+/// The distance between two segments: 0 when they cross.
+fn segment_segment(a: Pt, b: Pt, c: Pt, d: Pt) -> f64 {
+    let (d1, d2, d3, d4) = (side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d));
+    if ((d1 > 0.0) != (d2 > 0.0))
+        && ((d3 > 0.0) != (d4 > 0.0))
+        && d1 != 0.0
+        && d2 != 0.0
+        && d3 != 0.0
+        && d4 != 0.0
+    {
+        return 0.0;
+    }
+    point_segment(a, c, d)
+        .min(point_segment(b, c, d))
+        .min(point_segment(c, a, b))
+        .min(point_segment(d, a, b))
+}
+
+/// The outline of a part as it lies on the sheet.
+#[derive(Debug, Clone)]
+struct Outline {
+    pts: Vec<Pt>,
+    closed: bool,
+    lo: Pt,
+    hi: Pt,
+}
+
+impl Outline {
+    fn new(pts: Vec<Pt>, closed: bool) -> Outline {
+        let (lo, hi) = bounds_of(pts.iter().copied()).unwrap_or(((0.0, 0.0), (0.0, 0.0)));
+        Outline {
+            pts,
+            closed,
+            lo,
+            hi,
+        }
+    }
+
+    /// The outline moved by `by`.
+    fn moved(&self, by: Pt) -> Outline {
+        Outline {
+            pts: self.pts.iter().map(|p| (p.0 + by.0, p.1 + by.1)).collect(),
+            closed: self.closed,
+            lo: (self.lo.0 + by.0, self.lo.1 + by.1),
+            hi: (self.hi.0 + by.0, self.hi.1 + by.1),
+        }
+    }
+
+    /// The segments of the outline (the last one back to the first for a closed one).
+    fn segments(&self) -> impl Iterator<Item = (Pt, Pt)> + '_ {
+        let n = self.pts.len();
+        let count = if self.closed && n > 2 {
+            n
+        } else {
+            n.saturating_sub(1)
+        };
+        (0..count).map(move |i| (self.pts[i], self.pts[(i + 1) % n]))
+    }
+}
+
+/// Whether two outlines are closer than `gap` (or cross, or one lies inside the other).
+fn too_close(a: &Outline, b: &Outline, gap: f64) -> bool {
+    let tol = 1e-9;
+    if a.hi.0 + gap <= b.lo.0 + tol
+        || b.hi.0 + gap <= a.lo.0 + tol
+        || a.hi.1 + gap <= b.lo.1 + tol
+        || b.hi.1 + gap <= a.lo.1 + tol
+    {
+        return false;
+    }
+    for (p, q) in a.segments() {
+        for (r, s) in b.segments() {
+            if segment_segment(p, q, r, s) < gap - tol {
+                return true;
+            }
+        }
+    }
+    (a.closed && a.pts.len() > 2 && b.pts.first().is_some_and(|p| inside(&a.pts, *p)))
+        || (b.closed && b.pts.len() > 2 && a.pts.first().is_some_and(|p| inside(&b.pts, *p)))
+}
+
+/// The area of a closed outline (0 for an open one).
+fn area_of(o: &Outline) -> f64 {
+    if !o.closed || o.pts.len() < 3 {
+        return 0.0;
+    }
+    let n = o.pts.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (o.pts[i], o.pts[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum::<f64>()
+        .abs()
+        / 2.0
+}
+
+/// A point turned a quarter turn in a box that is `w` wide (the same turn as the one of the boxes).
+fn quarter(p: Pt, w: f64) -> Pt {
+    (p.1, w - p.0)
+}
+
+/// Lays the parts of `drawing` out on the sheet by their shapes: each part (its outline, the closed stroke that holds the rest of it, or its own stroke when it is open) is put at the place
+/// nearest to the lower left corner of the sheet where its outline is at least `gap_mm` from the outlines already laid, trying the quarter turns when `rotate` is `Quarter`. A part is never
+/// put into the hole of another one (only the outline is looked at), and the holes, islands and engravings of a part move with it. It never copies, drops or shrinks a part, and what it
+/// gives is checked again before it is returned. At most [`MAX_SHAPE_PARTS`] parts; a layout that needs more search than the program allows is an error that says to use the boxes.
+pub fn nest_by_shape(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
+    s.validate()?;
+    if drawing.shapes.is_empty() || drawing.shapes.iter().all(|x| x.pts.is_empty()) {
+        return Err("the drawing has no shape to lay out".to_string());
+    }
+    if drawing
+        .shapes
+        .iter()
+        .any(|x| x.pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()))
+    {
+        return Err("a point of the drawing is not a number".to_string());
+    }
+    if drawing.shapes.len() > MAX_SHAPES {
+        return Err(format!(
+            "the drawing has {} strokes: nesting takes at most {MAX_SHAPES}",
+            drawing.shapes.len()
+        ));
+    }
+    let root = parts_of(&drawing.shapes);
+    let mut roots: Vec<usize> = root.clone();
+    roots.sort_unstable();
+    roots.dedup();
+    if roots.len() > MAX_SHAPE_PARTS {
+        return Err(format!(
+            "the drawing has {} parts: nesting by shape takes at most {MAX_SHAPE_PARTS} (nesting by box takes {MAX_PARTS})",
+            roots.len()
+        ));
+    }
+    let (inner_w, inner_h) = (
+        s.sheet_w_mm - 2.0 * s.margin_mm,
+        s.sheet_h_mm - 2.0 * s.margin_mm,
+    );
+    // the outline of each part, with its lower left corner at the origin, and the box of the whole part
+    struct Part {
+        root: usize,
+        outline: Outline,
+        whole: Box2,
+    }
+    let mut parts: Vec<Part> = Vec::new();
+    for r in &roots {
+        let pts = drawing
+            .shapes
+            .iter()
+            .zip(&root)
+            .filter(|(_, rr)| *rr == r)
+            .flat_map(|(sh, _)| sh.pts.iter().copied());
+        let Some((lo, hi)) = bounds_of(pts) else {
+            continue;
+        };
+        let sh = &drawing.shapes[*r];
+        let outline = Outline::new(
+            sh.pts.iter().map(|p| (p.0 - lo.0, p.1 - lo.1)).collect(),
+            sh.closed,
+        );
+        parts.push(Part {
+            root: *r,
+            outline,
+            whole: Box2 { lo, hi },
+        });
+    }
+    // the largest first: they are the hardest to place
+    parts.sort_by(|a, b| {
+        let (aa, ab) = (a.whole.w() * a.whole.h(), b.whole.w() * b.whole.h());
+        ab.partial_cmp(&aa)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.root.cmp(&b.root))
+    });
+    let turns: &[u8] = if s.rotate == Rotate::Quarter {
+        &[0, 1, 2, 3]
+    } else {
+        &[0]
+    };
+    // the step of the search: 1 mm, coarser on a big sheet so that the search stays short
+    let step = (inner_w.max(inner_h) / 150.0).max(1.0);
+    let mut work = 0u64;
+    let mut laid: Vec<Outline> = Vec::new();
+    // for each part, the turns it was given and where its box starts
+    let mut placed: Vec<(usize, u8, Pt)> = Vec::new();
+    let mut left_out = 0usize;
+    for part in &parts {
+        let mut best: Option<(f64, f64, u8, Outline)> = None;
+        for &k in turns {
+            // the outline and the box turned k quarter turns
+            let (mut pts, mut w, mut h) =
+                (part.outline.pts.clone(), part.whole.w(), part.whole.h());
+            for _ in 0..k {
+                pts = pts.iter().map(|p| quarter(*p, w)).collect();
+                std::mem::swap(&mut w, &mut h);
+            }
+            if w > inner_w + 1e-9 || h > inner_h + 1e-9 {
+                continue;
+            }
+            let turned = Outline::new(pts, part.outline.closed);
+            let (max_x, max_y) = (inner_w - w, inner_h - h);
+            let mut y = 0.0f64;
+            'rows: loop {
+                let mut x = 0.0f64;
+                loop {
+                    if best.as_ref().is_some_and(|b| (b.1, b.0) <= (y, x)) {
+                        break 'rows;
+                    }
+                    let at = turned.moved((s.margin_mm + x, s.margin_mm + y));
+                    work += laid.len() as u64 + 1;
+                    if work > SHAPE_WORK_LIMIT {
+                        return Err("the layout by shape needs more search than the program allows: lay the parts out by their boxes (--by box) or on a bigger step".to_string());
+                    }
+                    if !laid.iter().any(|o| too_close(&at, o, s.gap_mm)) {
+                        best = Some((x, y, k, at));
+                        break 'rows;
+                    }
+                    if x >= max_x - 1e-9 {
+                        break;
+                    }
+                    x = (x + step).min(max_x);
+                }
+                if y >= max_y - 1e-9 {
+                    break;
+                }
+                y = (y + step).min(max_y);
+            }
+        }
+        match best {
+            Some((x, y, k, at)) => {
+                placed.push((part.root, k, (s.margin_mm + x, s.margin_mm + y)));
+                laid.push(at);
+            }
+            None => left_out += 1,
+        }
+    }
+    if left_out > 0 {
+        return Err(format!(
+            "{left_out} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
+            parts.len(),
+            s.sheet_w_mm,
+            s.sheet_h_mm,
+            s.gap_mm,
+            s.margin_mm
+        ));
+    }
+    // the move of each part: out of its box, turned, into its place
+    let mut out = drawing.clone();
+    out.page_height_mm = None;
+    for sh in &mut out.shapes {
+        sh.pts.clear();
+    }
+    let mut turned_parts = 0usize;
+    for (r, k, to) in &placed {
+        let part = parts.iter().find(|p| p.root == *r);
+        let Some(part) = part else { continue };
+        if *k != 0 {
+            turned_parts += 1;
+        }
+        for (i, (src, rr)) in drawing.shapes.iter().zip(&root).enumerate() {
+            if rr != r {
+                continue;
+            }
+            out.shapes[i].pts = src
+                .pts
+                .iter()
+                .map(|p| {
+                    let mut q = (p.0 - part.whole.lo.0, p.1 - part.whole.lo.1);
+                    let (mut w, mut h) = (part.whole.w(), part.whole.h());
+                    for _ in 0..*k {
+                        q = quarter(q, w);
+                        std::mem::swap(&mut w, &mut h);
+                    }
+                    (to.0 + q.0, to.1 + q.1)
+                })
+                .collect();
+        }
+    }
+    verify_shapes(&out, &placed.iter().map(|p| p.0).collect::<Vec<_>>(), s)?;
+    let outlines: Vec<Outline> = placed
+        .iter()
+        .map(|(r, _, _)| Outline::new(out.shapes[*r].pts.clone(), out.shapes[*r].closed))
+        .collect();
+    let used = bounds_of(
+        placed
+            .iter()
+            .flat_map(|(r, _, _)| {
+                out.shapes
+                    .iter()
+                    .zip(&root)
+                    .filter(move |(_, rr)| *rr == r)
+                    .flat_map(|(sh, _)| sh.pts.iter().copied())
+            })
+            .collect::<Vec<_>>()
+            .into_iter(),
+    )
+    .map_or((0.0, 0.0), |(_, hi)| (hi.0, hi.1));
+    let covered: f64 = outlines.iter().map(area_of).sum();
+    Ok(Nested {
+        drawing: out,
+        parts: placed.len(),
+        turned: turned_parts,
+        used_mm: used,
+        fill: covered / (s.sheet_w_mm * s.sheet_h_mm),
+    })
+}
+
+/// The check of a layout by shape: no point is outside the sheet less its margin and no two outlines of parts (`roots` are their strokes) are closer than the gap.
+pub fn verify_shapes(drawing: &Drawing, roots: &[usize], s: &NestSettings) -> Result<(), String> {
+    let eps = 1e-6;
+    for sh in &drawing.shapes {
+        for p in &sh.pts {
+            if !(p.0.is_finite() && p.1.is_finite())
+                || p.0 < s.margin_mm - eps
+                || p.1 < s.margin_mm - eps
+                || p.0 > s.sheet_w_mm - s.margin_mm + eps
+                || p.1 > s.sheet_h_mm - s.margin_mm + eps
+            {
+                return Err(
+                    "a point of the layout is outside of the sheet less its margin".to_string(),
+                );
+            }
+        }
+    }
+    let outlines: Vec<Outline> = roots
+        .iter()
+        .map(|r| Outline::new(drawing.shapes[*r].pts.clone(), drawing.shapes[*r].closed))
+        .collect();
+    for (i, a) in outlines.iter().enumerate() {
+        for b in &outlines[i + 1..] {
+            if too_close(a, b, s.gap_mm) {
+                return Err("two parts are closer than the gap".to_string());
+            }
+        }
+    }
+    Ok(())
+}

@@ -1019,8 +1019,12 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
             gcode: out.g.clone(),
             extra_mm: 0.0,
             extra_seconds: 0.0,
+            corners: 0,
         }
     };
+    if let Some(note) = written.corner_note() {
+        notes.push(note);
+    }
     Ok(Plan {
         gcode: written.gcode,
         stats: Stats {
