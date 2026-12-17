@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button; the buttons of the panels use it too. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). Nothing changes for the user: the shared button is the same drawing, the same sizes and the same faint look for a button that is turned off.
+
 - **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
 
 ## [0.2.3] - Step and repeat in the window, its extra passes written into the settings file, tabs and a perforation sent to the server and a time limit for reading a drawing
