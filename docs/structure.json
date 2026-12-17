@@ -548,6 +548,19 @@
           }
         },
         {
+          "name": "picfmt.rs",
+          "desc": {
+            "en": "pictures in a BMP or a JPEG file, and the crop of a picture",
+            "es": "imágenes en un fichero BMP o JPEG, y el recorte de una imagen",
+            "de": "Bilder in einer BMP- oder JPEG-Datei und der Zuschnitt eines Bildes",
+            "fr": "images dans un fichier BMP ou JPEG, et le recadrage d'une image",
+            "it": "immagini in un file BMP o JPEG e il ritaglio di un'immagine",
+            "ja": "BMP や JPEG ファイルの画像と、画像の切り抜き",
+            "zh": "BMP 或 JPEG 文件中的图片，以及图片的裁剪",
+            "pt": "imagens num ficheiro BMP ou JPEG e o recorte de uma imagem"
+          }
+        },
+        {
           "name": "libedit.rs",
           "desc": {
             "en": "test results and other libraries into a library",

@@ -319,6 +319,98 @@ fn the_preview_shows_the_text_of_each_row_and_writes_nothing() {
 }
 
 #[test]
+fn the_text_of_a_project_that_names_a_column_gives_the_series_and_a_text_that_is_not_there_is_refused(
+) {
+    let s = Scratch::new("project-text");
+    let file = s.write("people.csv", THREE);
+    let project = s.write(
+        "plate.lbrn2",
+        "<LightBurnProject><Shape Type=\"Text\" CutIndex=\"0\" H=\"5\" Str=\"{name}-{row}\"><XForm>1 0 0 1 0 0</XForm></Shape><Shape Type=\"Text\" CutIndex=\"0\" H=\"5\" Str=\"SECOND\"><XForm>1 0 0 1 0 0</XForm></Shape></LightBurnProject>",
+    );
+    let (code, stdout, err) = run(&[
+        "text",
+        "--project-text",
+        &project,
+        "--csv",
+        &file,
+        "--preview",
+    ]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(
+        stdout.contains("row 1: ANA-1") && stdout.contains("row 3: CAL-3"),
+        "{stdout}"
+    );
+    assert!(
+        err.contains("font and the place of the project are not used"),
+        "{err}"
+    );
+    // the second text of the project
+    let (code, stdout, err) = run(&[
+        "text",
+        "--project-text",
+        &project,
+        "--text-number",
+        "2",
+        "--counter",
+        "1,1,2",
+        "--preview",
+    ]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(stdout.contains("SECOND"), "{stdout}");
+    // a text that is not there, both ways of giving a text, and a number without a project
+    for args in [
+        vec![
+            "text",
+            "--project-text",
+            &project,
+            "--text-number",
+            "3",
+            "--csv",
+            &file,
+            "--preview",
+        ],
+        vec![
+            "text",
+            "--project-text",
+            &project,
+            "--text-number",
+            "0",
+            "--csv",
+            &file,
+            "--preview",
+        ],
+        vec![
+            "text",
+            "--project-text",
+            &project,
+            "--text",
+            "X",
+            "--csv",
+            &file,
+            "--preview",
+        ],
+        vec![
+            "text",
+            "--text",
+            "X",
+            "--text-number",
+            "1",
+            "--csv",
+            &file,
+            "--preview",
+        ],
+        vec!["text", "--csv", &file, "--preview"],
+    ] {
+        let (code, _, _) = run(&args);
+        assert_ne!(code, Some(0), "{args:?}");
+    }
+    let none = s.write("none.lbrn2", "<LightBurnProject></LightBurnProject>");
+    let (code, _, err) = run(&["text", "--project-text", &none, "--csv", &file, "--preview"]);
+    assert_ne!(code, Some(0));
+    assert!(err.contains("has 0 text(s)"), "{err}");
+}
+
+#[test]
 fn one_row_that_cannot_be_burnt_stops_the_series_before_any_file_is_written() {
     let s = Scratch::new("refused");
     // a field that looks like a command is only text; here it holds characters the font has not, so the row is refused

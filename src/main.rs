@@ -62,7 +62,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
 
   phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
                 [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
@@ -85,7 +85,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
   phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser text OUT.nc --text TEXT [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -118,7 +118,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser [gui] [FILE]                     the window (a build with --features gui): with no arguments, with a file or with gui it opens; the commands above never open it
   phoenix-laser gui [FILE] --shot OUT.png [--size WxH] [--theme forge|dark|light] [--wait N] [--window NAME] [--lang CODE] [--replace]   a picture of the window (a build with --features gui)
 
-IMAGE is a PNG or a PGM file, or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
+IMAGE is a PNG, a PGM, a BMP or a JPEG file (a sequential one, grey or in colour), or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered; the gamma, the contrast and the brightness of the picture and the dither of its layer are used when neither the command line nor the material gives one). --crop LEFT,TOP,RIGHT,BOTTOM cuts a percent of each edge of the picture away before it is engraved (each from 0 to 90, the two of an axis at most 90 together). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
 The engraving is made of dots of --dot-mm on a side, so the image is scaled to --width-mm / --dot-mm dots wide.
 The tone options change the grey levels before the dots are made: --gamma (0.1 to 10, more than 1 lightens the middle greys), --contrast and --brightness (-100 to 100), --invert (black burns least) and --auto-level (the darkest level becomes black and the lightest white).
 DRAWING is an SVG, a DXF or an LBRN2 project file. cut follows the contours (the ones inside first), vector fills the closed shapes with lines and follows the open ones. Every layer (or colour, for an SVG) has its
@@ -135,7 +135,7 @@ split works out the program of cut (every layer as the settings say, kerf, tabs,
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
-text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it.
+text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it.
 qr burns DATA as a QR code of its own (versions 1 to 4, byte mode, with the level of error correction --ecc L, M, Q or H and the mask of the lowest penalty), filling each dark module with lines --line-mm apart (--invert fills the light ones instead, so the symbol is left bare in a burnt plate; --no-invert undoes invert = on of the settings; --border-modules N, only with --invert, also burns a border N modules wide around it, and the square counts as the symbol for --origin, the bed and max_size_mm; --overscan-mm runs the head up that far before each line and out past it with the laser off, and is refused when it would leave the bed): --mirror turns the symbol into its mirror image, to be burnt on the back of glass or acrylic; --module-mm is the side of a module and --origin X,Y the lower left corner; leave a light margin of four modules around the symbol on the material. --print also shows the symbol as text. Data of more than max_bytes bytes, a symbol that needs a version over max_version or is larger than max_size_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [qr] section of --config holds the usual values.
 barcode burns DATA as a Code 128 barcode of its own (the characters from space to ~ in set B, and a text of an even number of figures in set C, which is half as wide), filling each bar with lines along its height --line-mm apart: --module-mm is the width of the narrowest bar, --height-mm the height of the bars, --mirror burns its mirror image (for the back of glass or acrylic) and --origin X,Y is the lower left corner; leave a light margin of ten modules at each side on the material. A byte that is not a printable character, more than max_chars characters, a barcode wider than max_width_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [barcode] section of --config holds the usual values.
 marks burns positioning marks round the rectangle --size W,H whose lower left corner is --origin X,Y: an L at each corner, on the edges of the rectangle or --margin-mm outside of them, with arms --arm-mm long, and a cross in the middle with --centre-cross, so that the material can be put back in the same place. Unlike frame, which keeps the laser off, the marks are burnt, at a low power (--power, 10 % unless the file says another): a power or a speed over the limit, an arm longer than half a side of the rectangle the marks go round, or marks that would go outside of the bed (--bed X,Y or the machine of --config) are refused, never cut down; the [marks] section of --config holds the usual values.
@@ -565,6 +565,22 @@ fn say_note(note: &str) {
         "note: {}",
         eh3d_phoenix_laser::lang::localize_note(note, Lang::from_env())
     );
+}
+
+/// The letters of the `number`th text (from 1) of a project, as the text of a series: a text that names the columns of a CSV file in braces, as `{NAME}`, gives a program for each row.
+fn text_of_project(path: &str, number: u32, opts: &ReadOptions) -> Result<String, String> {
+    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
+    let project = read_project(&bytes, opts).map_err(|e| format!("{path}: {e}"))?;
+    let at = usize::try_from(number).unwrap_or(0);
+    at.checked_sub(1)
+        .and_then(|i| project.texts.get(i))
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "{path}: the project has {} text(s) and --text-number {number} is not one of them",
+                project.texts.len()
+            )
+        })
 }
 
 /// Reads an SVG, DXF or LBRN2 file, with the limit on its size that the settings give.
@@ -1238,7 +1254,28 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
     let mut machine = settings.machine;
     let mut t = settings.text;
     let read_options = settings.read;
-    let words = flag(&mut args, "--text")?.ok_or("text needs --text TEXT")?;
+    let text_given = flag(&mut args, "--text")?;
+    let project_text = flag(&mut args, "--project-text")?;
+    let text_number = flag(&mut args, "--text-number")?
+        .map(|v| whole(&v, "--text-number"))
+        .transpose()?;
+    if text_number.is_some() && project_text.is_none() {
+        return Err("--text-number is for --project-text".into());
+    }
+    let words = match (text_given, project_text) {
+        (Some(_), Some(_)) => {
+            return Err("--text and --project-text cannot be given together".into())
+        }
+        (Some(w), None) => w,
+        (None, Some(path)) => {
+            let found = text_of_project(&path, text_number.unwrap_or(1), &read_options)?;
+            say_note(
+                "the text of the project is used as it is written, with the places such as {NAME} that it holds: the font and the place of the project are not used",
+            );
+            found
+        }
+        (None, None) => return Err("text needs --text TEXT or --project-text PROJECT.lbrn2".into()),
+    };
     // a series: one program for each row of a CSV file or each value of a counter
     let csv_path = flag(&mut args, "--csv")?;
     let counter_spec = flag(&mut args, "--counter")?;
@@ -2724,13 +2761,27 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .transpose()?
                 .unwrap_or(material_threshold)
                 .clamp(0.0, 255.0) as u8;
-            let word = flag(&mut args, "--dither")?
-                .or_else(|| material.as_ref().and_then(|(m, _)| m.dither.clone()))
-                .unwrap_or_else(|| "fs".to_string());
-            let method = Method::from_word(&word, threshold).ok_or_else(|| {
+            let word_given = flag(&mut args, "--dither")?
+                .or_else(|| material.as_ref().and_then(|(m, _)| m.dither.clone()));
+            let word = word_given.clone().unwrap_or_else(|| "fs".to_string());
+            let mut method = Method::from_word(&word, threshold).ok_or_else(|| {
                 format!("--dither '{word}' is not fs, atkinson, threshold, bayer, jarvis, stucki, sierra, burkes, halftone or newsprint")
             })?;
-            let tone = take_tone(&mut args, tone_base)?;
+            let mut tone = take_tone(&mut args, tone_base)?;
+            // a share of each edge of the picture that is cut away before anything else is done to it, in percent: left, top, right, bottom
+            let crop = match flag(&mut args, "--crop")? {
+                Some(v) => {
+                    let c = list(&v, "--crop")?;
+                    if c.len() != 4 {
+                        return Err(
+                            "--crop needs LEFT,TOP,RIGHT,BOTTOM, each a percent from 0 to 90"
+                                .into(),
+                        );
+                    }
+                    Some((c[0], c[1], c[2], c[3]))
+                }
+                None => None,
+            };
             let dry_run = switch(&mut args, "--dry-run");
             let needed = if dry_run { 1 } else { 2 };
             if args.len() < needed {
@@ -2783,9 +2834,56 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                         m.check_limits(Some(p.power_percent), Some(p.feed_mm_min))?;
                     }
                 }
+                // the gamma, the contrast and the brightness of the picture, when the command line and the material leave the tone as the settings file has it
+                if tone == tone_base && !pic.tone.is_identity() {
+                    tone = pic.tone;
+                    eprintln!(
+                        "note: the gamma, the contrast and the brightness of the picture of the project are used, as the command line gives none: check them for this machine"
+                    );
+                }
+                // the dither of the layer of the picture, when neither the command line nor the material names one
+                if word_given.is_none() {
+                    if let Some(w) = project
+                        .cut_settings
+                        .iter()
+                        .find(|c| c.label() == pic.layer)
+                        .and_then(|c| c.text_value("ditherMode"))
+                    {
+                        match Method::from_word(w, threshold) {
+                            Some(m) => {
+                                method = m;
+                                eprintln!("note: the dither of the layer of the picture ({w}) is used, as neither the command line nor the material names one");
+                            }
+                            None => eprintln!(
+                                "note: the dither of the layer of the picture is '{w}', which this program does not have: the default is used"
+                            ),
+                        }
+                    }
+                }
                 (pic.gray.clone(), Some((pic.width_mm, pic.height_mm)))
             } else {
-                (from_bytes(&bytes)?, None)
+                (
+                    eh3d_phoenix_laser::picfmt::from_any(
+                        &bytes,
+                        limits.read.limits.max_bitmap_pixels,
+                    )?,
+                    None,
+                )
+            };
+            let (img, project_size) = match crop {
+                Some((l, t, r, b)) => {
+                    let cropped = eh3d_phoenix_laser::picfmt::crop_percent(&img, l, t, r, b)?;
+                    // the size the project gives is the one of the whole picture: what is left of it is the share that is not cut away
+                    let scale = |s: (f64, f64)| {
+                        (
+                            s.0 * cropped.w as f64 / img.w as f64,
+                            s.1 * cropped.h as f64 / img.h as f64,
+                        )
+                    };
+                    let size = project_size.map(scale);
+                    (cropped, size)
+                }
+                None => (img, project_size),
             };
             let width = width_given
                 .or(project_size.map(|s| s.0))

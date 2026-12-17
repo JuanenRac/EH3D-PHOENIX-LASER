@@ -46,6 +46,7 @@ pub mod offset;
 pub mod order;
 pub mod panels;
 pub mod pathlist;
+pub mod picfmt;
 pub mod presets;
 pub mod preview;
 pub mod qr;

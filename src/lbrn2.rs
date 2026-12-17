@@ -24,6 +24,7 @@
 
 use crate::flatten;
 use crate::lbrn2_pic::{self, Picture};
+use crate::tone::Tone;
 use crate::vartext::Counter;
 use crate::vconfig::{LayerMode, LayerParams};
 use crate::vector::{Collector, Drawing, Limits, Pt, ReadOptions, Source};
@@ -326,6 +327,15 @@ impl CutSetting {
             .filter(|v| v.is_finite())
     }
 
+    /// A value of the layer as the file wrote it (the word of a picture layer's `ditherMode`, say).
+    pub fn text_value(&self, key: &str) -> Option<&str> {
+        self.values
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.trim())
+            .filter(|v| !v.is_empty())
+    }
+
     /// The speed the file gives, in mm/s.
     pub fn speed_mm_s(&self) -> Option<f64> {
         self.value("speed")
@@ -475,6 +485,9 @@ pub struct Project {
     pub cut_settings: Vec<CutSetting>,
     /// The pictures, decoded and oriented, in the order of the file.
     pub pictures: Vec<Picture>,
+    /// The letters of the texts of the project, in the order of the file (at most 200, each of at most 4096 characters): a text may name the columns of a CSV file in braces, as `{NAME}`,
+    /// and `text --project-text` makes a series from it.
+    pub texts: Vec<String>,
     /// The counter of the variable text of the project, when it has one.
     pub variable_text: Option<VariableText>,
     /// What was found.
@@ -746,9 +759,40 @@ struct Reader<'a> {
     base: Mat,
     lim: Limits,
     pictures: Vec<Picture>,
+    texts: Vec<String>,
 }
 
+/// The most texts a project keeps the letters of, and the longest one, in characters.
+const MAX_TEXTS: usize = 200;
+const MAX_TEXT_CHARS: usize = 4096;
+
 impl Reader<'_> {
+    /// The gamma, the contrast and the brightness that a picture gives itself, as the tone curve of the program takes them; a value that the curve refuses is left out with a note.
+    fn picture_tone(&mut self, e: &Elem) -> Tone {
+        let mut tone = Tone::default();
+        if let Some(v) = e.number("Gamma") {
+            tone.gamma = v;
+        }
+        if let Some(v) = e.number("Contrast") {
+            tone.contrast = v;
+        }
+        if let Some(v) = e.number("Brightness") {
+            tone.brightness = v;
+        }
+        if tone.validate().is_err() {
+            self.col.warn(
+                "the gamma, the contrast or the brightness of a picture is outside of what the tone curve of the program takes and was not used",
+            );
+            return Tone::default();
+        }
+        if !tone.is_identity() {
+            self.col.warn(
+                "the gamma, the contrast and the brightness of a picture of the project are used when it is engraved: the scale of the contrast and of the brightness was not confirmed with a real part",
+            );
+        }
+        tone
+    }
+
     fn layer_of(&self, cut_index: Option<u32>) -> String {
         match cut_index {
             Some(i) => self
@@ -801,6 +845,14 @@ impl Reader<'_> {
                 "XForm" | "VertList" | "PrimList" | "Children" | "BackupPath"
             ) {
                 bump(&mut self.stats.unknown_parts, &k.name);
+            }
+        }
+        // the letters of a text are kept, so that a series can be made from them (the text may name the columns of a CSV file in braces)
+        if kind == "Text" {
+            if let Some(s) = e.attr("Str") {
+                if self.texts.len() < MAX_TEXTS && s.chars().count() <= MAX_TEXT_CHARS {
+                    self.texts.push(s.to_string());
+                }
             }
         }
         match kind.as_str() {
@@ -979,11 +1031,13 @@ impl Reader<'_> {
         match result {
             Ok((gray, width_mm, height_mm)) => {
                 self.stats.pictures += 1;
+                let tone = self.picture_tone(e);
                 self.pictures.push(Picture {
                     layer: layer.to_string(),
                     width_mm,
                     height_mm,
                     gray,
+                    tone,
                 });
             }
             Err(why) => {
@@ -1359,6 +1413,7 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
         },
         lim: limits,
         pictures: Vec::new(),
+        texts: Vec::new(),
     };
     let base = reader.base;
     reader.walk(&root.kids, &base)?;
@@ -1386,6 +1441,7 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
         );
     }
     let pictures = std::mem::take(&mut reader.pictures);
+    let texts = std::mem::take(&mut reader.texts);
     let drawing = reader.col.finish();
     Ok(Project {
         app_version: root.attr("AppVersion").unwrap_or("").to_string(),
@@ -1394,6 +1450,7 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
         mirror: (flag(root.attr("MirrorX")), flag(root.attr("MirrorY"))),
         cut_settings: cuts,
         pictures,
+        texts,
         variable_text: read_variable_text(&root),
         stats,
         drawing,

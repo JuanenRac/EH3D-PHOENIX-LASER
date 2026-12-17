@@ -8,9 +8,11 @@
 //! The pictures of an LBRN2 project (`Shape` of type `Bitmap`): the `Data` attribute holds the picture as base64 text, and in every real project that has one it is a PNG. The text is
 //! decoded within the limits of `[limits]` (its length, the pixels the picture claims before anything is allocated, and how many pictures there are), the PNG is read by the reader of
 //! pictures of the suite (a PGM too), and the picture is turned and mirrored as the transform of the shape places it, so that its first row is the top of the picture as it will be seen
-//! on the machine. A picture that is rotated by something other than a quarter turn, that is of another format (a JPEG, say) or that is over a limit is refused with a stable code that
+//! on the machine. A BMP and a sequential JPEG are read too (see [`crate::picfmt`]). A picture that is rotated by something other than a quarter turn, that is of another format (a GIF, a
+//! progressive JPEG, say) or that is over a limit is refused with a stable code that
 //! says why, and nothing of it is engraved.
 
+use crate::tone::Tone;
 use crate::vector::Limits;
 use eh3d_image::Gray;
 
@@ -38,6 +40,9 @@ pub struct Picture {
     pub height_mm: f64,
     /// The grey levels, turned and mirrored so that the first row is the top as it will be seen on the machine.
     pub gray: Gray,
+    /// The gamma, the contrast and the brightness the project gives the picture (`Gamma`, `Contrast` and `Brightness`), as the tone curve of the program takes them; the identity when the
+    /// project gives none or gives a value the curve refuses.
+    pub tone: Tone,
 }
 
 fn sextet(c: u8) -> Option<u8> {
@@ -122,9 +127,13 @@ pub fn decode_picture(data: &str, lim: &Limits) -> Result<Gray, String> {
         let g = eh3d_image::from_pgm(&bytes).map_err(|e| format!("{CODE_DATA}: {e}"))?;
         claimed(g.w as u64, g.h as u64)?;
         g
+    } else if bytes.starts_with(b"BM") {
+        crate::picfmt::from_bmp(&bytes, lim.max_bitmap_pixels)?
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        crate::picfmt::from_jpeg(&bytes, lim.max_bitmap_pixels)?
     } else {
         return Err(format!(
-            "{CODE_FORMAT}: the picture is not a PNG or a PGM (a JPEG or any other format is not read)"
+            "{CODE_FORMAT}: the picture is not a PNG, a PGM, a BMP or a JPEG (any other format is not read)"
         ));
     };
     Ok(gray)
