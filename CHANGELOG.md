@@ -38,6 +38,7 @@ All notable changes to this project are documented here.
 
 - **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button; the buttons of the panels use it too. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). Nothing changes for the user: the shared button is the same drawing, the same sizes and the same faint look for a button that is turned off.
 - The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
+- **The lints are the same block in every Rust repository of the suite:** `[workspace.lints.rust]` refuses unsafe code and `[workspace.lints.clippy]` denies the default groups plus `dbg_macro`, `todo` and `unimplemented`; every package takes the block with `[lints] workspace = true`.
 
 - **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
 
