@@ -101,16 +101,16 @@ fn what_cannot_be_split_is_refused_and_nothing_is_written() {
     let input = s.write("rect.dxf", RECTANGLE_DXF);
     let out = s.path("job.nc");
     let (code, _, err) = run(&["split", &input, &out]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("needs --zone"), "{err}");
     let (code, _, err) = run(&["split", &input, &out, "--zone", "25"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("--zone needs W,H"), "{err}");
     let (code, _, err) = run(&["split", &input, &out, "--zone", "50,50"]);
     assert_eq!(code, Some(1));
     assert!(err.contains("nothing to split"), "{err}");
     let (code, _, err) = run(&["split", &input, &out, "--zone", "0.5,5"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("must be from"), "{err}");
     let (code, _, err) = run(&["split", &input, &out, "--zone", "1,1"]);
     assert_eq!(code, Some(1));
@@ -119,7 +119,7 @@ fn what_cannot_be_split_is_refused_and_nothing_is_written() {
     assert_eq!(code, Some(1));
     assert!(err.contains("an output file"), "{err}");
     let (code, _, err) = run(&["split", &input, &out, "--zone", "25,25", "--nope"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("unknown option"), "{err}");
     assert!(!PathBuf::from(s.path("job-r1c1.nc")).exists());
     // a zone that would be written over the drawing it is made from

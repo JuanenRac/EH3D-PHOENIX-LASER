@@ -160,7 +160,7 @@ fn what_the_command_cannot_do_is_refused_and_the_files_stay_as_they_were() {
     let input = s.write("sq.dxf", &text);
     let out = s.path("o.dxf");
     let (code, _, err) = run(&["outline", &input, &out]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("needs --offset"), "{err}");
     let (code, _, err) = run(&["outline", &input, &input, "--offset", "1"]);
     assert_eq!(code, Some(1));
@@ -176,7 +176,7 @@ fn what_the_command_cannot_do_is_refused_and_the_files_stay_as_they_were() {
     assert_eq!(code, Some(1));
     assert!(err.contains("--name"), "{err}");
     let (code, _, err) = run(&["outline", &input, &out, "--offset", "1", "extra"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("unexpected argument"), "{err}");
     // a drawing with open lines only has nothing to go round
     let open = s.write(

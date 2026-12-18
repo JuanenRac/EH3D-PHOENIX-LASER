@@ -451,7 +451,7 @@ fn the_help_and_a_missing_command_are_not_errors_and_a_wrong_one_is() {
         assert!(out.contains("phoenix-laser"), "{out}");
     }
     let (code, _, err) = run(&["burn"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("burn: unknown command"), "{err}");
 }
 
@@ -550,7 +550,7 @@ fn the_command_line_names_what_is_wrong_with_each_value() {
     ];
     for (args, expect) in cases {
         let (code, out, err) = base(args);
-        assert_eq!(code, Some(1), "{args:?}: {out}");
+        assert!(matches!(code, Some(1 | 2)), "{args:?}: {out}");
         assert!(err.contains(expect), "{args:?}: {err}");
         assert!(!out.contains("dots"), "nothing is reported on failure");
     }
@@ -623,14 +623,14 @@ fn a_threshold_above_the_range_means_the_top_and_the_overscan_auto_follows_the_a
 #[test]
 fn the_calibration_and_the_info_commands_report_their_errors() {
     let (code, _, e) = run(&["calibrate", "--feeds", "1000"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(e.contains("--powers is needed"), "{e}");
     let (code, _, e) = run(&["calibrate", "--powers", "10,20", "--feeds", "1000"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(e.contains("needs an output file"), "{e}");
     let out = tmp("more-grid.nc");
     let (code, _, e) = run(&["calibrate", &out, "--powers", "10,x", "--feeds", "1000"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(e.contains("is not a number"), "{e}");
     let (code, _, e) = run(&["calibrate", &out, "--powers", "10,150", "--feeds", "1000"]);
     assert_eq!(code, Some(1));

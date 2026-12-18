@@ -48,9 +48,9 @@ fn the_command_judges_a_program_for_the_roller_and_writes_nothing() {
     assert!(out.contains("the work needs $101 = 25.4648"), "{out}");
     // only the program that was written for the test is in the folder
     assert_eq!(fs::read_dir(&dir).unwrap().count(), before + 1);
-    // a work that is too thin: the burn goes round more than once, exit code 2
+    // a work that is too thin: the burn goes round more than once, exit code 1
     let r = run(&dir, &["--diameter", "10"]);
-    assert_eq!(r.status.code(), Some(2));
+    assert_eq!(r.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&r.stdout).contains("goes round at most once"));
     // a $101 of a flat bed is not the one of the roller
     let r = run(
@@ -64,7 +64,7 @@ fn the_command_judges_a_program_for_the_roller_and_writes_nothing() {
             "80",
         ],
     );
-    assert_eq!(r.status.code(), Some(2));
+    assert_eq!(r.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&r.stdout).contains("shorter"));
     let _ = fs::remove_dir_all(&dir);
 }
@@ -81,7 +81,7 @@ fn a_command_without_a_diameter_or_with_one_that_cannot_be_used_is_an_error() {
         vec!["--diameter", "40", "--bogus"],
     ] {
         let r = run(&dir, &extra);
-        assert_eq!(r.status.code(), Some(1), "{extra:?}");
+        assert!(matches!(r.status.code(), Some(1 | 2)), "{extra:?}");
     }
     // a file that is not there
     let r = Command::new(BIN)

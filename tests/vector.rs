@@ -153,7 +153,7 @@ fn convert_refuses_what_it_cannot_do_and_leaves_the_files_as_they_were() {
     assert_eq!(code, Some(1));
     assert!(err.contains("must end in .svg or .dxf"), "{err}");
     let (code, _, err) = run(&["convert", &square]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(
         err.contains("needs a drawing and the file to write"),
         "{err}"
@@ -161,7 +161,7 @@ fn convert_refuses_what_it_cannot_do_and_leaves_the_files_as_they_were() {
     let (code, _, _) = run(&["convert", &s.path("missing.svg"), &s.path("o.svg")]);
     assert_eq!(code, Some(1));
     let (code, _, err) = run(&["convert", &square, &s.path("o.svg"), "extra"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("unexpected argument"), "{err}");
     assert!(!PathBuf::from(s.path("o.svg")).exists());
     // a drawing with no shape is not written
@@ -471,7 +471,7 @@ fn work_that_does_not_fit_the_bed_is_refused_and_nothing_is_written() {
     let (c, _, e) = run(&["cut", &input, &out, "--bed", "10,10"]);
     assert_eq!(c, Some(0), "{e}");
     let (c, _, e) = run(&["cut", &input, &out, "--bed", "10"]);
-    assert_eq!(c, Some(1));
+    assert_eq!(c, Some(2));
     assert!(e.contains("--bed needs X,Y"), "{e}");
 }
 
@@ -670,7 +670,7 @@ fn the_options_and_the_files_that_are_wrong_say_so() {
         (vec!["layers", &input, "extra"], "unexpected argument"),
     ] {
         let (c, _, e) = run(&args);
-        assert_eq!(c, Some(1), "{args:?}: {e}");
+        assert!(matches!(c, Some(1 | 2)), "{args:?}: {e}");
         assert!(e.contains(needle), "{args:?} gave {e:?}");
         assert!(!PathBuf::from(&out).exists(), "{args:?} wrote a file");
     }

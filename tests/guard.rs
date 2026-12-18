@@ -174,8 +174,8 @@ fn the_report_is_written_in_the_language_asked_for_and_ends_with_the_exit_code_o
         "{err}"
     );
     assert_eq!(run(&["report", &s.path("none.nc")]).0, Some(1));
-    assert_eq!(run(&["report", &program, "extra"]).0, Some(1));
-    assert_eq!(run(&["report"]).0, Some(1));
+    assert_eq!(run(&["report", &program, "extra"]).0, Some(2));
+    assert_eq!(run(&["report"]).0, Some(2));
 }
 
 #[test]
@@ -238,10 +238,10 @@ fn settings_lists_every_setting_as_text_or_json_and_takes_nothing_else() {
         text.lines().count() - 1
     );
     let (code, _, err) = run(&["settings", "--yaml"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("unknown option"), "{err}");
     let (code, _, err) = run(&["settings", "machine"]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("unexpected argument"), "{err}");
 }
 
@@ -251,7 +251,7 @@ fn a_file_with_a_zone_that_forbids_nothing_is_refused_with_its_reason() {
     let program = s.write("p.nc", PROGRAM);
     let bad = s.write("bad.cfg", "[zone empty]\nx_mm = 1\n");
     let (code, _, err) = run(&["verify", &program, "--config", &bad]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert!(err.contains("width_mm"), "{err}");
 }
 
