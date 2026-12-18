@@ -923,6 +923,19 @@
             "zh": "窗口：作业日志，为已计算的程序记一行",
             "pt": "janela: o diário de trabalhos, uma linha para o programa calculado"
           }
+        },
+        {
+          "name": "winnest.rs",
+          "desc": {
+            "en": "window: nesting, the parts of the open drawing laid out on a sheet",
+            "es": "ventana: anidado, las piezas del dibujo abierto colocadas en una plancha",
+            "de": "Fenster: Verschachteln, die Teile der offenen Zeichnung auf einer Platte",
+            "fr": "fenêtre : imbrication, les pièces du dessin ouvert placées sur une plaque",
+            "it": "finestra: disposizione, i pezzi del disegno aperto su un foglio",
+            "ja": "ウィンドウ：ネスト（開いている図面の部品を板材に配置）",
+            "zh": "窗口：排料，把已打开图纸的零件排到板材上",
+            "pt": "janela: aninhamento, as peças do desenho aberto numa chapa"
+          }
         }
       ]
     },

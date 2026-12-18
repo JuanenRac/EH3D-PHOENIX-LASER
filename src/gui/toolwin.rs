@@ -25,6 +25,7 @@ pub(super) struct Tools {
     pub(super) presets: bool,
     pub(super) live: bool,
     pub(super) journal: bool,
+    pub(super) nest: bool,
 }
 
 impl Tools {
@@ -34,6 +35,7 @@ impl Tools {
             Tool::Presets => self.presets = true,
             Tool::Live => self.live = true,
             Tool::Journal => self.journal = true,
+            Tool::Nest => self.nest = true,
         }
     }
 }
@@ -75,6 +77,76 @@ impl App {
             .default_width(620.0)
             .show(ctx, |ui| self.journal_body(ui));
         self.tools.journal = open;
+        let mut open = self.tools.nest;
+        egui::Window::new(T_NEST.get(vl))
+            .id(egui::Id::unique("tool-nest"))
+            .open(&mut open)
+            .default_width(460.0)
+            .show(ctx, |ui| self.nest_body(ui));
+        self.tools.nest = open;
+    }
+
+    fn nest_body(&mut self, ui: &mut egui::Ui) {
+        let vl = view_lang(self.win.lang);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if self.win.vector.is_none() {
+                ui.label(RichText::new(W_NEST_NO_DRAWING.get(vl)).color(DIM));
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(W_SHEET.get(vl));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.win.nest_pane.sheet_w).desired_width(60.0),
+                );
+                ui.label("x");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.win.nest_pane.sheet_h).desired_width(60.0),
+                );
+                ui.label("mm");
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(W_GAP.get(vl));
+                ui.add(egui::TextEdit::singleline(&mut self.win.nest_pane.gap).desired_width(50.0));
+                ui.label(W_MARGIN.get(vl));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.win.nest_pane.margin).desired_width(50.0),
+                );
+                ui.label("mm");
+            });
+            ui.checkbox(&mut self.win.nest_pane.quarter, W_QUARTER.get(vl));
+            ui.checkbox(&mut self.win.nest_pane.by_shape, W_BY_SHAPE.get(vl));
+            ui.label(RichText::new(W_NEST_KERF.get(vl)).color(DIM).small());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(W_FILE.get(vl));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.win.nest_pane.file_text)
+                        .desired_width(300.0),
+                );
+            });
+            let ready =
+                self.win.vector.is_some() && !self.win.nest_pane.file_text.trim().is_empty();
+            let lay = ui
+                .add_enabled_ui(ready, |ui| {
+                    panel_button(ui, Glyph::Nest, Tint::Blue, W_NEST_RUN.get(vl))
+                })
+                .inner;
+            if lay {
+                self.win.nest_run();
+            }
+            if self.win.nest_pane.written.is_some() {
+                let open = panel_button(ui, Glyph::OpenFile, Tint::Amber, W_NEST_OPEN.get(vl));
+                if open {
+                    self.win.nest_open_result();
+                }
+            }
+            if let Some(message) = &self.win.nest_pane.message {
+                let colour = if self.win.nest_pane.refused {
+                    DANGER
+                } else {
+                    OK
+                };
+                ui.label(RichText::new(message.as_str()).color(colour));
+            }
+        });
     }
 
     fn presets_body(&mut self, ui: &mut egui::Ui) {
@@ -550,7 +622,94 @@ const T_JOURNAL: Word = Text8([
     "ジョブの記録",
 ]);
 
+const T_NEST: Word = Text8([
+    "Nest the parts",
+    "Anidar las piezas",
+    "Disponi i pezzi",
+    "Teile verschachteln",
+    "Imbriquer les pièces",
+    "Aninhar as peças",
+    "零件排料",
+    "部品のネスト",
+]);
+
 // the words of the windows
+const W_NEST_NO_DRAWING: Word = Text8([
+    "Open a drawing (SVG, DXF or a project) to lay its parts out.",
+    "Abre un dibujo (SVG, DXF o un proyecto) para colocar sus piezas.",
+    "Apri un disegno (SVG, DXF o un progetto) per disporne i pezzi.",
+    "Öffne eine Zeichnung (SVG, DXF oder ein Projekt), um ihre Teile anzuordnen.",
+    "Ouvrez un dessin (SVG, DXF ou un projet) pour en placer les pièces.",
+    "Abra um desenho (SVG, DXF ou um projeto) para dispor as suas peças.",
+    "请先打开图纸（SVG、DXF 或项目）再排料。",
+    "部品を配置するには図面（SVG、DXF、プロジェクト）を開いてください。",
+]);
+const W_SHEET: Word = Text8([
+    "Sheet", "Plancha", "Foglio", "Platte", "Plaque", "Chapa", "板材", "板材",
+]);
+const W_GAP: Word = Text8([
+    "Gap",
+    "Separación",
+    "Distanza",
+    "Abstand",
+    "Écart",
+    "Afastamento",
+    "间距",
+    "間隔",
+]);
+const W_MARGIN: Word = Text8([
+    "Margin", "Margen", "Margine", "Rand", "Marge", "Margem", "边距", "余白",
+]);
+const W_QUARTER: Word = Text8([
+    "Parts may be turned a quarter turn",
+    "Las piezas pueden girar un cuarto de vuelta",
+    "I pezzi possono ruotare di un quarto di giro",
+    "Teile dürfen um eine Vierteldrehung gedreht werden",
+    "Les pièces peuvent pivoter d'un quart de tour",
+    "As peças podem rodar um quarto de volta",
+    "零件可旋转 90 度",
+    "部品を90度回転してよい",
+]);
+const W_BY_SHAPE: Word = Text8([
+    "By outlines (never into the hole of another part), not by boxes",
+    "Por contornos (nunca dentro del agujero de otra pieza), no por cajas",
+    "Per contorni (mai nel foro di un altro pezzo), non per riquadri",
+    "Nach Konturen (nie in das Loch eines anderen Teils), nicht nach Rahmen",
+    "Par contours (jamais dans le trou d'une autre pièce), pas par boîtes",
+    "Por contornos (nunca dentro do furo de outra peça), não por caixas",
+    "按外形排料（不会放进其他零件的孔内），而非按外框",
+    "輪郭で配置（他の部品の穴には入れない）。外枠では配置しません",
+]);
+const W_NEST_KERF: Word = Text8([
+    "The gap has to be more than the kerf of every layer, or neighbours cut into each other.",
+    "La separación debe ser mayor que el ancho de corte de cada capa, o las vecinas se cortan entre sí.",
+    "La distanza deve superare il taglio di ogni livello, o i pezzi vicini si tagliano a vicenda.",
+    "Der Abstand muss größer als die Schnittbreite jeder Ebene sein, sonst schneiden sich Nachbarn an.",
+    "L'écart doit dépasser la largeur de coupe de chaque calque, sinon les voisines se coupent.",
+    "O afastamento tem de ser maior do que a largura de corte de cada camada, ou as vizinhas cortam-se.",
+    "间距必须大于每个图层的切缝宽度，否则相邻零件会互相切到。",
+    "間隔は各レイヤーの切り幅より大きくしてください。そうしないと隣の部品を切ってしまいます。",
+]);
+const W_NEST_RUN: Word = Text8([
+    "Lay out and write",
+    "Colocar y escribir",
+    "Disponi e scrivi",
+    "Anordnen und schreiben",
+    "Placer et écrire",
+    "Dispor e escrever",
+    "排料并写入",
+    "配置して書き出す",
+]);
+const W_NEST_OPEN: Word = Text8([
+    "Open the result",
+    "Abrir el resultado",
+    "Apri il risultato",
+    "Ergebnis öffnen",
+    "Ouvrir le résultat",
+    "Abrir o resultado",
+    "打开结果",
+    "結果を開く",
+]);
 const W_FILE: Word = Text8([
     "File",
     "Archivo",
@@ -975,6 +1134,16 @@ mod tests {
         T_PRESETS,
         T_LIVE,
         T_JOURNAL,
+        T_NEST,
+        W_NEST_NO_DRAWING,
+        W_SHEET,
+        W_GAP,
+        W_MARGIN,
+        W_QUARTER,
+        W_BY_SHAPE,
+        W_NEST_KERF,
+        W_NEST_RUN,
+        W_NEST_OPEN,
         W_FILE,
         W_LOAD,
         W_SAVE,
@@ -1034,10 +1203,10 @@ mod tests {
 
     #[test]
     fn every_tool_opens_its_own_window_and_only_that_one() {
-        for tool in [Tool::Presets, Tool::Live, Tool::Journal] {
+        for tool in [Tool::Presets, Tool::Live, Tool::Journal, Tool::Nest] {
             let mut t = Tools::default();
             t.open(tool);
-            let open = [t.presets, t.live, t.journal];
+            let open = [t.presets, t.live, t.journal, t.nest];
             assert_eq!(open.iter().filter(|o| **o).count(), 1, "{tool:?}");
         }
     }

@@ -78,6 +78,7 @@ pub mod viewport;
 pub mod window;
 pub mod winjournal;
 pub mod winlive;
+pub mod winnest;
 pub mod winobjects;
 pub mod winpresets;
 pub mod winshop;

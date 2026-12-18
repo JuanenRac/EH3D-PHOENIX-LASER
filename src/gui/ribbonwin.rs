@@ -48,6 +48,7 @@ impl App {
             view: self.ribbon.view,
             has_work: self.win.has_work(),
             has_done: self.win.done.is_some(),
+            has_drawing: self.win.vector.is_some(),
             has_suite: self.win.suite.file.is_some(),
             can_compute: self.win.can_compute(),
             can_export: self.win.can_export(),

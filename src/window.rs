@@ -42,6 +42,7 @@ use crate::verify;
 use crate::viewport::Viewport;
 use crate::winjournal::JournalPane;
 use crate::winlive::LivePane;
+use crate::winnest::NestPane;
 use crate::winobjects::ObjectsPane;
 use crate::winpresets::PresetsPane;
 use crate::winshop::Shop;
@@ -1546,6 +1547,8 @@ pub struct Window {
     pub live_pane: LivePane,
     /// The journal of the jobs (`winjournal`).
     pub journal_pane: JournalPane,
+    /// The layout of the parts of the drawing on a sheet (`winnest`).
+    pub nest_pane: NestPane,
 }
 
 impl Window {
@@ -1610,6 +1613,7 @@ impl Window {
             presets_pane: PresetsPane::default(),
             live_pane: LivePane::default(),
             journal_pane: JournalPane::default(),
+            nest_pane: NestPane::default(),
         }
     }
 

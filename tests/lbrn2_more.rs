@@ -298,10 +298,10 @@ fn the_limits_of_a_picture_refuse_it_before_it_is_unpacked() {
 
 #[test]
 fn a_picture_in_another_format_or_damaged_is_left_out_with_a_code_and_the_rest_is_read() {
-    // a picture of a kind that is not read (a GIF) and a JPEG of a kind that is not read (progressive) are of a format that is not read; a JPEG that stops short is damaged
+    // a picture of a kind that is not read (a GIF) and a JPEG of a kind that is not read (arithmetic) are of a format that is not read; a JPEG that stops short is damaged
     let gif = base64(b"GIF89a\x01\x00\x01\x00\x00\x00\x00");
-    let progressive = base64(&[
-        0xff, 0xd8, 0xff, 0xc2, 0, 11, 8, 0, 16, 0, 16, 1, 1, 0x11, 0,
+    let arithmetic = base64(&[
+        0xff, 0xd8, 0xff, 0xc9, 0, 11, 8, 0, 16, 0, 16, 1, 1, 0x11, 0,
     ]);
     let jpeg_cut = base64(&[
         0xff, 0xd8, 0xff, 0xe0, 0, 16, b'J', b'F', b'I', b'F', 0, 1, 1,
@@ -311,7 +311,7 @@ fn a_picture_in_another_format_or_damaged_is_left_out_with_a_code_and_the_rest_i
     let not_text = "AB$D";
     for (data, code) in [
         (gif.as_str(), CODE_FORMAT),
-        (progressive.as_str(), CODE_FORMAT),
+        (arithmetic.as_str(), CODE_FORMAT),
         (jpeg_cut.as_str(), CODE_DATA),
         (cut_short.as_str(), CODE_DATA),
         (not_text, CODE_DATA),

@@ -7,8 +7,9 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The shared reader of pictures (`eh3d-image`) reads a PGM and a PNG. A picture inside a project, or given to `engrave`, can also be a BMP or a JPEG, so this module reads those two into
 //! grey levels, written from the public description of the formats and nothing else. A BMP is read when it is not compressed (1, 4, 8, 24 or 32 bits); a JPEG is read when it is of the
-//! sequential kind (baseline or extended, 8 bits, grey or three components, one scan) and only its luminance is kept. Progressive and arithmetic JPEGs, the BMP that is run-length
-//! coded, a picture of several scans and a CMYK picture are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
+//! sequential kind (baseline or extended, 8 bits, grey or three components, one scan) or of the progressive kind (spectral selection and successive approximation, at most 256 scans) and only
+//! its luminance is kept. Arithmetic and lossless JPEGs, the BMP that is run-length
+//! coded, a sequential picture of several scans and a CMYK picture are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
 //! and the size is read from the header before anything is allocated. Nothing here ever reads outside of the bytes it is given.
 
 use crate::lbrn2_pic::{CODE_DATA, CODE_FORMAT, CODE_PIXELS};
@@ -436,6 +437,7 @@ pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     let mut dc_tables: [Option<Huffman>; 4] = [None, None, None, None];
     let mut ac_tables: [Option<Huffman>; 4] = [None, None, None, None];
     let mut frame: Option<(usize, usize, Vec<Component>)> = None;
+    let mut prog: Option<Progressive> = None;
     let mut restart = 0usize;
     let mut at = 2usize;
     loop {
@@ -448,6 +450,9 @@ pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         };
         at += 2;
         if marker == 0xD9 {
+            if let Some(st) = prog.as_ref().filter(|s| s.scans > 0) {
+                return st.finish(&quant, &zz);
+            }
             return Err(damaged("the JPEG ends without a scan"));
         }
         if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
@@ -525,8 +530,8 @@ pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                 }
                 restart = usize::from(u16::from_be_bytes([seg[0], seg[1]]));
             }
-            0xC0 | 0xC1 => {
-                if frame.is_some() {
+            0xC0..=0xC2 => {
+                if frame.is_some() || prog.is_some() {
                     return Err(refused("the JPEG has more than one frame"));
                 }
                 if seg.len() < 6 || seg[0] != 8 {
@@ -558,12 +563,25 @@ pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                         ac: 0,
                     });
                 }
-                frame = Some((w, h, comps));
+                if marker == 0xC2 {
+                    prog = Some(Progressive::new(w, h, comps));
+                } else {
+                    frame = Some((w, h, comps));
+                }
             }
-            0xC2 | 0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
+            0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
                 return Err(refused(
-                    "the JPEG is progressive, lossless or arithmetic, which is not read",
+                    "the JPEG is lossless or arithmetic, which is not read",
                 ));
+            }
+            0xDA if prog.is_some() => {
+                let st = prog
+                    .as_mut()
+                    .ok_or_else(|| damaged("the JPEG has no frame"))?;
+                let used =
+                    progressive_scan(st, seg, &bytes[at..], restart, &dc_tables, &ac_tables, &zz)?;
+                // the next marker comes after the entropy-coded bytes
+                at += used;
             }
             0xDA => {
                 let Some((w, h, mut comps)) = frame.take() else {
@@ -606,6 +624,370 @@ pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             _ => {}
         }
     }
+}
+
+/// The most scans a progressive JPEG may have (a real one has about ten; a bound against a file that repeats a scan for ever).
+const MAX_PROGRESSIVE_SCANS: usize = 256;
+
+/// A progressive JPEG while its scans are read: the coefficients of the blocks of the luminance, which every scan adds bits to. The chroma is read (its bits have to be passed) and thrown away.
+struct Progressive {
+    w: usize,
+    h: usize,
+    comps: Vec<Component>,
+    hmax: usize,
+    vmax: usize,
+    coefs: Vec<i32>,
+    row_blocks: usize,
+    col_blocks: usize,
+    scans: usize,
+}
+
+impl Progressive {
+    fn new(w: usize, h: usize, comps: Vec<Component>) -> Progressive {
+        let hmax = comps.iter().map(|c| c.h).max().unwrap_or(1);
+        let vmax = comps.iter().map(|c| c.v).max().unwrap_or(1);
+        let (mcus_x, mcus_y) = (w.div_ceil(8 * hmax), h.div_ceil(8 * vmax));
+        let (row_blocks, col_blocks) = (mcus_x * comps[0].h, mcus_y * comps[0].v);
+        Progressive {
+            w,
+            h,
+            hmax,
+            vmax,
+            coefs: vec![0; row_blocks * col_blocks * 64],
+            row_blocks,
+            col_blocks,
+            comps,
+            scans: 0,
+        }
+    }
+
+    /// Turns the coefficients into the grey levels of the picture.
+    fn finish(&self, quant: &[Option<[i32; 64]>; 4], zz: &[usize; 64]) -> Result<Gray, String> {
+        let luma = &self.comps[0];
+        let q = quant[luma.tq]
+            .as_ref()
+            .ok_or_else(|| damaged("the JPEG uses a table of quantization it does not have"))?;
+        let (plane_w, plane_h) = (self.row_blocks * 8, self.col_blocks * 8);
+        let mut plane = vec![0u8; plane_w * plane_h];
+        let cos = cosines();
+        for by in 0..self.col_blocks {
+            for bx in 0..self.row_blocks {
+                let at = (by * self.row_blocks + bx) * 64;
+                let mut coef = [0i32; 64];
+                for (k, &place) in zz.iter().enumerate() {
+                    coef[place] = self.coefs[at + place].wrapping_mul(q[k]);
+                }
+                let mut out = [0u8; 64];
+                idct(&coef, &cos, &mut out);
+                for y in 0..8 {
+                    let row = (by * 8 + y) * plane_w + bx * 8;
+                    plane[row..row + 8].copy_from_slice(&out[y * 8..y * 8 + 8]);
+                }
+            }
+        }
+        let mut grey = Vec::with_capacity(self.w * self.h);
+        for y in 0..self.h {
+            let sy = (y * luma.v / self.vmax).min(plane_h - 1);
+            for x in 0..self.w {
+                let sx = (x * luma.h / self.hmax).min(plane_w - 1);
+                grey.push(plane[sy * plane_w + sx]);
+            }
+        }
+        Gray::new(self.w, self.h, grey)
+    }
+}
+
+/// What one scan of a progressive JPEG asks for: the band of the zigzag it carries and the bits of the values it carries (`ah` = 0 for the first time, else a refinement).
+#[derive(Clone, Copy)]
+struct Band {
+    ss: usize,
+    se: usize,
+    ah: u32,
+    al: u32,
+}
+
+/// The tables and the state a block of a scan is read with.
+struct ScanState<'a> {
+    band: Band,
+    dc: Option<&'a Huffman>,
+    ac: Option<&'a Huffman>,
+    zz: &'a [usize; 64],
+}
+
+/// Reads one block of a scan of a progressive JPEG into `coef` (the values in their place in the block, not yet multiplied by the quantization table).
+fn progressive_block(
+    bits: &mut Bits,
+    coef: &mut [i32],
+    s: &ScanState,
+    pred: &mut i32,
+    eobrun: &mut u32,
+) -> Result<(), String> {
+    let Band { ss, se, ah, al } = s.band;
+    if ss == 0 {
+        if ah == 0 {
+            let dc = s.dc.ok_or_else(|| {
+                damaged("the JPEG uses a table of Huffman codes it does not have")
+            })?;
+            let n = u32::from(bits.decode(dc)?);
+            if n > 15 {
+                return Err(damaged("a difference of the JPEG is too long"));
+            }
+            *pred = pred.wrapping_add(extend(bits.receive(n), n));
+            coef[0] = pred.wrapping_shl(al);
+        } else if bits.bit() == 1 {
+            coef[0] |= 1 << al;
+        }
+        return Ok(());
+    }
+    let ac =
+        s.ac.ok_or_else(|| damaged("the JPEG uses a table of Huffman codes it does not have"))?;
+    if ah == 0 {
+        if *eobrun > 0 {
+            *eobrun -= 1;
+            return Ok(());
+        }
+        let mut k = ss;
+        while k <= se {
+            let rs = bits.decode(ac)?;
+            let (r, n) = (usize::from(rs >> 4), u32::from(rs & 15));
+            if n == 0 {
+                if r < 15 {
+                    *eobrun = (1u32 << r) - 1;
+                    if r > 0 {
+                        *eobrun += bits.receive(r as u32) as u32;
+                    }
+                    break;
+                }
+                k += 16;
+                continue;
+            }
+            k += r;
+            if k > se {
+                return Err(damaged("a block of the JPEG has too many values"));
+            }
+            coef[s.zz[k]] = extend(bits.receive(n), n).wrapping_shl(al);
+            k += 1;
+        }
+        return Ok(());
+    }
+    // the refinement of the values of a band: one more bit for the values that are known, and the new values that are +1 or -1 at this bit
+    let (p1, m1) = (1i32 << al, -1i32 << al);
+    let mut k = ss;
+    if *eobrun == 0 {
+        while k <= se {
+            let rs = bits.decode(ac)?;
+            let (mut r, n) = (i32::from(rs >> 4), u32::from(rs & 15));
+            let mut value = 0;
+            if n != 0 {
+                if n != 1 {
+                    return Err(damaged(
+                        "a value of a refinement of the JPEG is not one bit",
+                    ));
+                }
+                value = if bits.bit() == 1 { p1 } else { m1 };
+            } else if r != 15 {
+                *eobrun = 1u32 << r;
+                if r > 0 {
+                    *eobrun += bits.receive(r as u32) as u32;
+                }
+                break;
+            }
+            while k <= se {
+                let c = &mut coef[s.zz[k]];
+                if *c != 0 {
+                    if bits.bit() == 1 && (*c & p1) == 0 {
+                        *c += if *c >= 0 { p1 } else { m1 };
+                    }
+                } else {
+                    r -= 1;
+                    if r < 0 {
+                        break;
+                    }
+                }
+                k += 1;
+            }
+            if value != 0 && k <= se {
+                coef[s.zz[k]] = value;
+            }
+            k += 1;
+        }
+    }
+    if *eobrun > 0 {
+        while k <= se {
+            let c = &mut coef[s.zz[k]];
+            if *c != 0 && bits.bit() == 1 && (*c & p1) == 0 {
+                *c += if *c >= 0 { p1 } else { m1 };
+            }
+            k += 1;
+        }
+        *eobrun -= 1;
+    }
+    Ok(())
+}
+
+/// Reads one scan of a progressive JPEG (`header` is what follows the length of its marker, `data` what follows the header) into the coefficients, and tells how many bytes of `data` the scan took
+/// (up to the next marker).
+fn progressive_scan(
+    st: &mut Progressive,
+    header: &[u8],
+    data: &[u8],
+    restart: usize,
+    dc_tables: &[Option<Huffman>; 4],
+    ac_tables: &[Option<Huffman>; 4],
+    zz: &[usize; 64],
+) -> Result<usize, String> {
+    st.scans += 1;
+    if st.scans > MAX_PROGRESSIVE_SCANS {
+        return Err(refused("the JPEG has too many scans"));
+    }
+    let n = usize::from(
+        *header
+            .first()
+            .ok_or_else(|| damaged("the scan is cut short"))?,
+    );
+    if n == 0 || n > st.comps.len() || header.len() < 1 + 2 * n + 3 {
+        return Err(damaged("the scan is cut short"));
+    }
+    // the components of the scan, with their tables
+    let mut sel: Vec<(usize, usize, usize)> = Vec::new();
+    for i in 0..n {
+        let (id, tables) = (header[1 + 2 * i], header[2 + 2 * i]);
+        let ci = st
+            .comps
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or_else(|| damaged("the scan names a component that is not there"))?;
+        if sel.iter().any(|(c, _, _)| *c == ci) {
+            return Err(damaged("the scan names a component twice"));
+        }
+        let (dc, ac) = (usize::from(tables >> 4), usize::from(tables & 15));
+        if dc > 3 || ac > 3 {
+            return Err(damaged("the scan names a table that is not there"));
+        }
+        sel.push((ci, dc, ac));
+    }
+    let p = &header[1 + 2 * n..];
+    let band = Band {
+        ss: usize::from(p[0]),
+        se: usize::from(p[1]),
+        ah: u32::from(p[2] >> 4),
+        al: u32::from(p[2] & 15),
+    };
+    if band.ss > band.se
+        || band.se > 63
+        || band.al > 13
+        || (band.ss == 0 && band.se != 0)
+        || (band.ss > 0 && n != 1)
+        || (band.ah != 0 && band.ah != band.al + 1)
+    {
+        return Err(damaged(
+            "a scan of the JPEG asks for what the format does not have",
+        ));
+    }
+    // where the bytes of the scan end: at the first marker that is not a stuffed zero or a restart
+    let mut end = 0usize;
+    while end + 1 < data.len() {
+        if data[end] == 0xFF
+            && data[end + 1] != 0
+            && !(0xD0..=0xD7).contains(&data[end + 1])
+            && data[end + 1] != 0xFF
+        {
+            break;
+        }
+        end += 1;
+    }
+    if end + 1 >= data.len() {
+        end = data.len();
+    }
+    // only the luminance is kept: a scan of one chroma component has nothing to give
+    if n == 1 && sel[0].0 != 0 {
+        return Ok(end);
+    }
+    let mut bits = Bits {
+        data: &data[..end],
+        at: 0,
+        acc: 0,
+        have: 0,
+        hit_marker: false,
+    };
+    let mut pred = vec![0i32; st.comps.len()];
+    let mut eobrun = 0u32;
+    let mut counted = 0usize;
+    let state = |dc: usize, ac: usize| ScanState {
+        band,
+        dc: dc_tables[dc].as_ref(),
+        ac: ac_tables[ac].as_ref(),
+        zz,
+    };
+    if n > 1 {
+        // the blocks of every component, MCU by MCU
+        let luma = (st.comps[0].h, st.comps[0].v);
+        let mcus_x = st.w.div_ceil(8 * st.hmax);
+        let mcus_y = st.h.div_ceil(8 * st.vmax);
+        for my in 0..mcus_y {
+            for mx in 0..mcus_x {
+                if restart > 0 && counted > 0 && counted.is_multiple_of(restart) {
+                    bits.restart()?;
+                    pred.iter_mut().for_each(|v| *v = 0);
+                }
+                counted += 1;
+                for &(ci, dc, ac) in &sel {
+                    let (ch, cv) = (st.comps[ci].h, st.comps[ci].v);
+                    let s = state(dc, ac);
+                    for by in 0..cv {
+                        for bx in 0..ch {
+                            if ci == 0 {
+                                let at =
+                                    ((my * luma.1 + by) * st.row_blocks + mx * luma.0 + bx) * 64;
+                                progressive_block(
+                                    &mut bits,
+                                    &mut st.coefs[at..at + 64],
+                                    &s,
+                                    &mut pred[ci],
+                                    &mut eobrun,
+                                )?;
+                            } else {
+                                let mut scratch = [0i32; 64];
+                                progressive_block(
+                                    &mut bits,
+                                    &mut scratch,
+                                    &s,
+                                    &mut pred[ci],
+                                    &mut eobrun,
+                                )?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        // one component alone: its own blocks, row by row, as many as its size needs
+        let (ci, dc, ac) = sel[0];
+        let c = &st.comps[ci];
+        let bw = (st.w * c.h).div_ceil(st.hmax).div_ceil(8);
+        let bh = (st.h * c.v).div_ceil(st.vmax).div_ceil(8);
+        let s = state(dc, ac);
+        for by in 0..bh {
+            for bx in 0..bw {
+                if restart > 0 && counted > 0 && counted.is_multiple_of(restart) {
+                    bits.restart()?;
+                    pred.iter_mut().for_each(|v| *v = 0);
+                    eobrun = 0;
+                }
+                counted += 1;
+                let at = (by * st.row_blocks + bx) * 64;
+                progressive_block(
+                    &mut bits,
+                    &mut st.coefs[at..at + 64],
+                    &s,
+                    &mut pred[ci],
+                    &mut eobrun,
+                )?;
+            }
+        }
+    }
+    Ok(end)
 }
 
 #[allow(clippy::too_many_arguments)]

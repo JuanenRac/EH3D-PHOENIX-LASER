@@ -80,6 +80,8 @@ pub enum Tool {
     Live,
     /// The journal of the jobs.
     Journal,
+    /// The parts of the drawing laid out on a sheet.
+    Nest,
 }
 
 /// What a button does.
@@ -155,6 +157,8 @@ pub struct Facts {
     pub has_work: bool,
     /// There is a program that was worked out.
     pub has_done: bool,
+    /// There is a drawing open (a file of shapes, not a picture).
+    pub has_drawing: bool,
     /// The window works on a project file of the suite.
     pub has_suite: bool,
     pub can_compute: bool,
@@ -176,6 +180,7 @@ impl Default for Facts {
             view: View::Prepare,
             has_work: false,
             has_done: false,
+            has_drawing: false,
             has_suite: false,
             can_compute: false,
             can_export: false,
@@ -354,6 +359,9 @@ fn prepare_groups(f: &Facts) -> Vec<Group> {
     let mut work =
         vec![big(W_MODE, Glyph::Mode, Tint::Accent, Act::NotYet).list(mode_entries(&MODES))];
     work.extend(make_items(f));
+    if f.has_drawing {
+        work.push(big(W_NEST, Glyph::Nest, Tint::Blue, Act::Tool(Tool::Nest)).hint(W_NEST_HINT));
+    }
     let materials = vec![
         big(
             W_LIBRARY,
@@ -569,14 +577,14 @@ pub const NOT_YET: [Word; 4] = [
         "シリアルポート経由のコントローラー設定（grbl コマンドはネットワークポートを使います）",
     ]),
     Text8([
-        "Nesting from the window, and nesting into the holes of parts (the command nest lays boxes or outlines out)",
-        "Colocación automática desde la ventana y dentro de los agujeros de las piezas (el comando nest coloca cajas o contornos)",
-        "Disposizione automatica dalla finestra e dentro i fori dei pezzi (il comando nest dispone riquadri o contorni)",
-        "Automatisches Anordnen im Fenster und in den Löchern von Teilen (der Befehl nest ordnet Rahmen oder Konturen an)",
-        "Placement automatique depuis la fenêtre et dans les trous des pièces (la commande nest place des boîtes ou des contours)",
-        "Disposição automática a partir da janela e dentro dos furos das peças (o comando nest dispõe caixas ou contornos)",
-        "在窗口中排料以及把零件排进其他零件的孔内（nest 命令按外框或外形排料）",
-        "ウィンドウからの自動配置と部品の穴の中への配置（nest コマンドは外枠または輪郭で配置します）",
+        "Nesting a part into the hole of another part (nesting by outlines never puts one inside a hole)",
+        "Colocar una pieza dentro del agujero de otra (el anidado por contornos nunca pone una dentro de un agujero)",
+        "Mettere un pezzo nel foro di un altro (la disposizione per contorni non ne mette mai uno in un foro)",
+        "Ein Teil in das Loch eines anderen Teils legen (das Anordnen nach Konturen legt nie eines in ein Loch)",
+        "Placer une pièce dans le trou d'une autre (le placement par contours n'en met jamais une dans un trou)",
+        "Colocar uma peça no furo de outra (a disposição por contornos nunca põe uma dentro de um furo)",
+        "把零件排进另一零件的孔内（按外形排料从不把零件放进孔里）",
+        "部品を別の部品の穴の中に配置する（輪郭での配置は穴の中には置きません）",
     ]),
     Text8([
         "A rotary written for an A axis, and other axes (the command rotary only plays a program on a simulated roller)",
@@ -973,6 +981,26 @@ const W_LAYERS: Word = Text8([
     "图层",
     "レイヤー",
 ]);
+const W_NEST: Word = Text8([
+    "Nest",
+    "Anidar",
+    "Disponi",
+    "Verschachteln",
+    "Imbriquer",
+    "Aninhar",
+    "排料",
+    "ネスト",
+]);
+const W_NEST_HINT: Word = Text8([
+    "Lay the parts of the drawing out on a sheet and write the result to a file",
+    "Colocar las piezas del dibujo en una plancha y escribir el resultado en un archivo",
+    "Disporre i pezzi del disegno su un foglio e scrivere il risultato in un file",
+    "Die Teile der Zeichnung auf einer Platte anordnen und das Ergebnis in eine Datei schreiben",
+    "Placer les pièces du dessin sur une plaque et écrire le résultat dans un fichier",
+    "Dispor as peças do desenho numa chapa e escrever o resultado num ficheiro",
+    "把图纸中的零件排到一块板材上,并把结果写入文件",
+    "図面の部品を板材に配置し、結果をファイルに書き出す",
+]);
 const W_JOURNAL: Word = C_JOURNAL;
 const W_JOURNAL_HINT: Word = Text8([
     "A line for each job that a person says was burnt, with the check of the program",
@@ -1197,6 +1225,23 @@ mod tests {
         assert!(has(View::Run, Tool::Live));
         assert!(has(View::Run, Tool::Journal));
         assert!(has(View::Review, Tool::Journal));
+    }
+
+    #[test]
+    fn the_nest_button_is_there_only_when_a_drawing_is_open() {
+        let nest = |view: View, has_drawing: bool| {
+            acts(&groups(&Facts {
+                view,
+                has_drawing,
+                ..Facts::default()
+            }))
+            .contains(&Act::Tool(Tool::Nest))
+        };
+        assert!(nest(View::Prepare, true));
+        assert!(!nest(View::Prepare, false));
+        for view in [View::Review, View::Run, View::Machine] {
+            assert!(!nest(view, true), "{view:?}");
+        }
     }
 
     #[test]

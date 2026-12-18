@@ -371,14 +371,14 @@ fn a_jpeg_of_three_components_with_the_chroma_at_half_the_size_gives_its_luminan
 }
 
 #[test]
-fn a_jpeg_that_is_progressive_too_big_or_without_its_tables_is_refused_with_its_code() {
+fn a_jpeg_that_is_arithmetic_too_big_or_without_its_tables_is_refused_with_its_code() {
     let file = jpeg(16, 16, &pattern, false, 0);
     let mut progressive = file.clone();
     let at = progressive
         .windows(2)
         .position(|p| p == [0xFF, 0xC0])
         .unwrap();
-    progressive[at + 1] = 0xC2;
+    progressive[at + 1] = 0xC9;
     let e = from_jpeg(&progressive, LIMIT).unwrap_err();
     assert!(e.starts_with("PHOENIX-LASER-LBRN2-BITMAP-FORMAT"), "{e}");
     let e = from_jpeg(&file, 100).unwrap_err();
