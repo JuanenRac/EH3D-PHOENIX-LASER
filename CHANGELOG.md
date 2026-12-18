@@ -37,6 +37,7 @@ All notable changes to this project are documented here.
 - **The warning about `laser_mode` of a vector job is told only to a server that says nothing of it:** the note that a server ignores `laser_mode = m3` and writes its program with M4 was added to every vector job that asked for `m3`, although the server takes it in the releases that also answer for the adjustment of a job that runs. It is now added only when the machine of the server says nothing of the live adjustment (an older server), and a server that does say something is not warned. The test that named the note was changed to say so.
 
 - **The button of the ribbon is the shared one of `eh3d-dock` (`ribbon_button`):** the copy of its drawing in `src/gui/ribbonui.rs` is removed, so the programs of the suite draw the same button; the buttons of the panels use it too. The sibling `EH3D-COMMON` is now taken at `v0.4.8` in the workflows (and in the workflow that takes the pictures of the window). Nothing changes for the user: the shared button is the same drawing, the same sizes and the same faint look for a button that is turned off.
+- The workflows build against the current EH3D-COMMON and EH3D-CORE-LIBS, and the third-party notices list the crates the build now uses.
 
 - **The link of the README files to the CNC program works (fix):** they pointed to a repository that does not exist; they point to EH3D-PHOENIX-CNC.
 
