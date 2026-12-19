@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The third-party notices list every dependency of this version again.
+
 - **The settings of a controller can be read and written through a serial port (feature `serial`, off by default):** `phoenix-laser grbl read|write|laser-mode --serial PORT --confirm-open` and `grbl ports` (which opens none). Three things are needed and none opens anything on its own: a build with the feature `serial` (the crate `serialport`, MPL-2.0, without libudev), `serial = on` in the new `[grbl]` section of the settings (with `serial_baud`, 115200, and `serial_settle_ms`, 2000; an `.eh3d` project cannot turn it on) and `--confirm-open`, because many boards restart when their port is opened. The same lines as before are the only ones that leave (`$$`, `?` and `$N=V`), with the same confirmations to write; no movement and no beam command is sent. The four new messages are in the eight languages (without a review by a native speaker). Tried on bytes in memory and on a port that does not exist only: no real serial port or controller was opened.
 
 - **The question of the state of a controller is sent as GRBL reads it, and what a controller says on its own is passed over:** `?` now goes as one byte with no end of line (with one, a real GRBL also answers `ok` for the empty line, and that `ok` would have ended the next list of settings before it started), and the banner of a restart, the `[MSG:...]` messages and status reports out of place are not taken as part of an answer; a line of more than 256 bytes and an answer that does not end in time are errors. Network ports and serial ports share it.
