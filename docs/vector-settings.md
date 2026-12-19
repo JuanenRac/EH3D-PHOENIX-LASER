@@ -291,7 +291,7 @@ With a saved answer to `$$` that lists `$12` (the tolerance at which the control
 
 ### `[grbl]`: the serial port of a controller
 
-The command `grbl` reaches a controller through a network port (`--address`) or a simulator (`--simulator`). A serial port (`--serial PORT`) needs a build with the feature `serial` (`cargo build --release --features gui,serial`), `serial = on` here and `--confirm-open` at every use, because many boards restart when their port is opened. The settings of an `.eh3d` project cannot turn it on.
+The command `grbl` reaches a controller through a network port (`--address`) or a simulator (`--simulator`). A serial port (`--serial PORT`) needs a build with the feature `serial` (the released packages have it; from source, `cargo build --release --features gui,serial`), `serial = on` here and `--confirm-open` at every use, because many boards restart when their port is opened. The settings of an `.eh3d` project cannot turn it on.
 
 | Key | Default | Meaning |
 |---|---|---|

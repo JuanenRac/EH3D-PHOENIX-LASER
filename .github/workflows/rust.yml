@@ -60,6 +60,9 @@ jobs:
       # the serial port is off by default: it is linted and tested on its own, and no test opens a port that exists
       - name: Lints of the serial port
         run: cargo clippy --all-targets --features serial -- -D warnings
+      # the combination of the released packages (release-binaries.yml)
+      - name: Clippy of the released packages
+        run: cargo clippy --all-targets --features gui,serial -- -D warnings
       - name: Lints without the common database of materials
         run: cargo clippy --all-targets --no-default-features -- -D warnings
       - name: Tests
@@ -68,7 +71,7 @@ jobs:
         run: cargo test --features serial --test grblport
       # the tests of the window draw it with no screen
       - name: Tests of the window
-        run: cargo test --all-targets --features gui
+        run: cargo test --all-targets --features gui,serial
 
       - name: Every dependency is in the third-party notices
         if: runner.os == 'Linux'

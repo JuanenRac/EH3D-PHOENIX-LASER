@@ -124,7 +124,7 @@ jobs:
         env:
           MATRIX_TARGET: ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --features gui --target ${MATRIX_TARGET}
+        run: cargo build --release --features gui,serial --target ${MATRIX_TARGET}
         working-directory: EH3D-PHOENIX-LASER
         shell: bash
         env:

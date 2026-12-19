@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The released packages can open a serial port:** they are built with the feature `serial`. It stays off: `grbl` opens a port only with `[grbl] serial = on` and `--confirm-open` at every use. CI tests the combination of the packages (`gui,serial`) on Linux and Windows. No real port or controller was tried.
+
 - The third-party notices list every dependency of this version again.
 
 - **The settings of a controller can be read and written through a serial port (feature `serial`, off by default):** `phoenix-laser grbl read|write|laser-mode --serial PORT --confirm-open` and `grbl ports` (which opens none). Three things are needed and none opens anything on its own: a build with the feature `serial` (the crate `serialport`, MPL-2.0, without libudev), `serial = on` in the new `[grbl]` section of the settings (with `serial_baud`, 115200, and `serial_settle_ms`, 2000; an `.eh3d` project cannot turn it on) and `--confirm-open`, because many boards restart when their port is opened. The same lines as before are the only ones that leave (`$$`, `?` and `$N=V`), with the same confirmations to write; no movement and no beam command is sent. The four new messages are in the eight languages (without a review by a native speaker). Tried on bytes in memory and on a port that does not exist only: no real serial port or controller was opened.
