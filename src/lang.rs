@@ -98,6 +98,15 @@ pub fn localize_note(note: &str, lang: Lang) -> String {
     if let Some(said) = crate::objwords::localize(note, lang) {
         return said;
     }
+    for serial in [
+        Msg::SerialNotBuilt,
+        Msg::SerialSwitchedOff,
+        Msg::SerialNeedsConfirm,
+    ] {
+        if note == serial.tr(Lang::En) {
+            return serial.tr(lang).to_string();
+        }
+    }
     if note.starts_with(SVG_NO_SIZE_HEAD) {
         let mm = note
             .split(" read as ")
@@ -450,10 +459,14 @@ pub enum Msg {
     ObjectsApply,
     ObjectsRemove,
     ObjectsClamp,
+    SerialNotBuilt,
+    SerialSwitchedOff,
+    SerialNeedsConfirm,
+    SerialOpening,
 }
 
 impl Msg {
-    pub const ALL: [Msg; 334] = [
+    pub const ALL: [Msg; 338] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -788,6 +801,10 @@ impl Msg {
         Msg::ObjectsApply,
         Msg::ObjectsRemove,
         Msg::ObjectsClamp,
+        Msg::SerialNotBuilt,
+        Msg::SerialSwitchedOff,
+        Msg::SerialNeedsConfirm,
+        Msg::SerialOpening,
     ];
 
     /// The words in the order English, Spanish, German, French, Italian, Japanese, Chinese, Portuguese.
@@ -4027,6 +4044,46 @@ impl Msg {
                 "図面の寸法（DIMENSION）{0} 件を無視しました：寸法は切断も彫刻もしません",
                 "已忽略图纸中的 {0} 个尺寸标注（DIMENSION）：标注永远不会被切割或雕刻",
                 "Foram ignoradas {0} cotas (DIMENSION) do desenho: uma cota nunca é cortada nem gravada",
+            ],
+            Msg::SerialNotBuilt => [
+                "a serial port needs a build of the program with the feature serial",
+                "Un puerto serie necesita una compilación del programa con la característica serial",
+                "Eine serielle Schnittstelle braucht eine Version des Programms mit dem Merkmal serial",
+                "Un port série demande une compilation du programme avec la fonctionnalité serial",
+                "Una porta seriale richiede una compilazione del programma con la funzione serial",
+                "シリアルポートには、serial 機能を有効にしてビルドしたプログラムが必要です",
+                "使用串口需要带 serial 功能编译的程序",
+                "Uma porta série necessita de uma compilação do programa com a funcionalidade serial",
+            ],
+            Msg::SerialSwitchedOff => [
+                "a serial port needs serial = on in the [grbl] section of the settings file (--config); it is off by default",
+                "Un puerto serie necesita serial = on en la sección [grbl] del fichero de ajustes (--config); de serie está apagado",
+                "Eine serielle Schnittstelle braucht serial = on im Abschnitt [grbl] der Einstellungsdatei (--config); sie ist ab Werk aus",
+                "Un port série demande serial = on dans la section [grbl] du fichier de réglages (--config) ; il est désactivé par défaut",
+                "Una porta seriale richiede serial = on nella sezione [grbl] del file di impostazioni (--config); è disattivata in modo predefinito",
+                "シリアルポートには、設定ファイル（--config）の [grbl] セクションに serial = on が必要です。初期状態はオフです",
+                "使用串口需要在设置文件（--config）的 [grbl] 段中写 serial = on；默认关闭",
+                "Uma porta série necessita de serial = on na secção [grbl] do ficheiro de definições (--config); vem desligada por omissão",
+            ],
+            Msg::SerialNeedsConfirm => [
+                "opening a serial port may restart the controller, so it needs --confirm-open",
+                "Abrir un puerto serie puede reiniciar el controlador, por eso necesita --confirm-open",
+                "Das Öffnen einer seriellen Schnittstelle kann die Steuerung neu starten, deshalb braucht es --confirm-open",
+                "L'ouverture d'un port série peut redémarrer le contrôleur, elle demande donc --confirm-open",
+                "L'apertura di una porta seriale può riavviare il controllore, perciò richiede --confirm-open",
+                "シリアルポートを開くとコントローラが再起動することがあるため、--confirm-open が必要です",
+                "打开串口可能会使控制器重启，因此需要 --confirm-open",
+                "Abrir uma porta série pode reiniciar o controlador, por isso necessita de --confirm-open",
+            ],
+            Msg::SerialOpening => [
+                "Opening the serial port: the controller may restart. No movement and no beam command is sent.",
+                "Abriendo el puerto serie: el controlador puede reiniciarse. No se envía ninguna orden de movimiento ni de haz.",
+                "Die serielle Schnittstelle wird geöffnet: die Steuerung kann neu starten. Es wird kein Bewegungs- und kein Strahlbefehl gesendet.",
+                "Ouverture du port série : le contrôleur peut redémarrer. Aucune commande de mouvement ni de faisceau n'est envoyée.",
+                "Apertura della porta seriale: il controllore può riavviarsi. Non viene inviato alcun comando di movimento né del raggio.",
+                "シリアルポートを開きます。コントローラが再起動することがあります。移動やレーザー出射の命令は送りません。",
+                "正在打开串口：控制器可能会重启。不会发送任何运动或出光指令。",
+                "A abrir a porta série: o controlador pode reiniciar. Não é enviada nenhuma ordem de movimento nem de feixe.",
             ],
             Msg::SectionObjects => [
                 "Objects",

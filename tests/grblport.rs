@@ -8,10 +8,11 @@
 //! real controller.
 
 use eh3d_phoenix_laser::grblport::{
-    allowed, plan, value_text, write_line, Confirm, Link, Session, SimGrbl, TcpLink, CODE_VERIFY,
+    allowed, plan, value_text, write_line, Confirm, Link, Session, SimGrbl, StreamLink, TcpLink,
+    CODE_VERIFY,
 };
 use eh3d_phoenix_laser::grblset::Dump;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 
@@ -226,11 +227,21 @@ fn stand_in() -> (String, std::thread::JoinHandle<Vec<String>>) {
         let mut mode = 0;
         let mut seen = Vec::new();
         loop {
-            let mut line = String::new();
-            if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                return seen;
-            }
-            let line = line.trim().to_string();
+            // the question of the state is one byte with no end of line
+            let line = match reader.fill_buf() {
+                Ok([b'?', ..]) => {
+                    reader.consume(1);
+                    "?".to_string()
+                }
+                Ok([]) | Err(_) => return seen,
+                Ok(_) => {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        return seen;
+                    }
+                    line.trim().to_string()
+                }
+            };
             seen.push(line.clone());
             let answer = match line.as_str() {
                 "?" => "<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n".to_string(),
@@ -441,4 +452,148 @@ fn a_port_that_does_not_answer_or_is_not_there_is_an_error_after_the_time_limit(
     drop(listener);
     assert!(TcpLink::connect("127.0.0.1:1", Duration::from_millis(300)).is_err());
     assert!(TcpLink::connect("not an address", Duration::from_millis(300)).is_err());
+}
+
+/// A serial controller as it really talks: a banner of a restart, messages of its own, an `ok` for every line that ends and a status for a `?` byte. It is made of bytes in memory.
+#[derive(Default)]
+struct Wire {
+    said: std::collections::VecDeque<u8>,
+    typed: Vec<u8>,
+    got: Vec<u8>,
+    mode: u8,
+}
+
+impl Wire {
+    fn say(&mut self, text: &str) {
+        self.said.extend(text.bytes());
+    }
+}
+
+impl Read for Wire {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        if self.said.is_empty() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        let n = out.len().min(self.said.len());
+        for (to, byte) in out.iter_mut().zip(self.said.drain(..n)) {
+            *to = byte;
+        }
+        Ok(n)
+    }
+}
+
+impl Write for Wire {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        for &b in bytes {
+            self.got.push(b);
+            match b {
+                b'?' => self.say("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\r\n"),
+                b'\n' => {
+                    let line =
+                        String::from_utf8_lossy(&std::mem::take(&mut self.typed)).to_string();
+                    let answer = match line.as_str() {
+                        "$$" => format!(
+                            "[MSG:'$H'|'$X' to unlock]\r\n$30=1000\r\n$31=0\r\n<Idle|MPos:0,0,0>\r\n$32={}\r\nok\r\n",
+                            self.mode
+                        ),
+                        "$32=1" => {
+                            self.mode = 1;
+                            "ok\r\n".to_string()
+                        }
+                        _ => "ok\r\n".to_string(),
+                    };
+                    self.say(&answer);
+                }
+                _ => self.typed.push(b),
+            }
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_banner_and_the_messages_of_a_serial_controller_are_passed_over_and_the_state_is_one_byte() {
+    let mut wire = Wire::default();
+    wire.say("\r\nGrbl 1.1h ['$' for help]\r\n");
+    let mut s = Session::new(StreamLink::over(wire, Duration::from_secs(5)));
+    assert_eq!(s.state().unwrap(), "Idle");
+    assert_eq!(s.read().unwrap().get(32), Some(0.0));
+    s.laser_mode(true, BOTH).unwrap();
+    assert_eq!(s.read().unwrap().get(32), Some(1.0));
+}
+
+#[test]
+fn an_endless_line_a_silent_controller_and_endless_chatter_are_errors() {
+    for said in ["x".repeat(4000), String::new(), "[MSG:a]\r\n".repeat(700)] {
+        let mut wire = Wire::default();
+        wire.say(&said);
+        // the answer to `$$` comes after what was already waiting, so only the chatter before it is seen
+        struct Mute(Wire);
+        impl Read for Mute {
+            fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+                self.0.read(out)
+            }
+        }
+        impl Write for Mute {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut link = StreamLink::over(Mute(wire), Duration::from_secs(5));
+        assert!(link.exchange("$$").is_err(), "{}", said.len());
+    }
+}
+
+#[test]
+fn the_serial_port_is_off_until_the_settings_say_otherwise() {
+    use eh3d_phoenix_laser::vconfig;
+    assert!(!vconfig::Settings::default().grbl.serial);
+    let on =
+        vconfig::parse("[grbl]\nserial = on\nserial_baud = 57600\nserial_settle_ms = 0\n").unwrap();
+    assert!(on.grbl.serial && on.grbl.serial_baud == 57600 && on.grbl.serial_settle_ms == 0);
+    assert!(vconfig::parse("[grbl]\nserial_baud = 1200\n").is_err());
+    assert!(vconfig::parse("[grbl]\nserial_settle_ms = 60000\n").is_err());
+    // a project never turns it on
+    let kept = eh3d_phoenix_laser::suitewin::keep_my_limits(&vconfig::Settings::default(), on);
+    assert!(!kept.grbl.serial);
+}
+
+#[test]
+fn the_command_opens_no_serial_port_without_the_feature_the_setting_and_the_confirmation() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("grbl_serial_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let on = dir.join("on.cfg");
+    std::fs::write(&on, "[grbl]\nserial = on\nserial_settle_ms = 0\n").unwrap();
+    let on = on.to_str().unwrap();
+    // a port that does not exist: nothing real is ever opened
+    let port = "eh3d-test-no-such-port";
+    let run = |args: &[&str]| {
+        let o = grbl(args);
+        assert!(!o.status.success(), "{args:?}");
+        complained(&o)
+    };
+    let off = run(&["read", "--serial", port, "--confirm-open"]);
+    let unconfirmed = run(&["read", "--serial", port, "--config", on]);
+    let tried = run(&["read", "--serial", port, "--config", on, "--confirm-open"]);
+    if cfg!(feature = "serial") {
+        assert!(off.contains("serial = on"), "{off}");
+        assert!(unconfirmed.contains("--confirm-open"), "{unconfirmed}");
+        assert!(tried.contains("could not be opened"), "{tried}");
+    } else {
+        for said in [&off, &unconfirmed, &tried] {
+            assert!(said.contains("feature serial"), "{said}");
+        }
+    }
+    run(&["read", "--serial", port, "--simulator"]);
+    run(&["read", "--simulator", "--confirm-open"]);
+    run(&["ports", "--simulator"]);
 }

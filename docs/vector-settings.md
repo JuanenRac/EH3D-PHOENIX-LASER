@@ -289,6 +289,16 @@ The keys of `[verify]` are `overscan_mm`, `arc_tolerance_mm` and `s_max_mismatch
 
 With a saved answer to `$$` that lists `$12` (the tolerance at which the controller cuts an arc) and a program that has arcs, `verify --controller` and the report say it when `arc_tolerance_mm` is more than ten times coarser than `$12` (the check is rougher than what the machine cuts) and also when it is more than ten times finer (the machine may stray from the arc more than the check looked at). Exactly ten times either way is not said. Both are warnings in the eight languages and neither changes the program; a `$12` that is not listed or is 0 is not guessed.
 
+### `[grbl]`: the serial port of a controller
+
+The command `grbl` reaches a controller through a network port (`--address`) or a simulator (`--simulator`). A serial port (`--serial PORT`) needs a build with the feature `serial` (`cargo build --release --features gui,serial`), `serial = on` here and `--confirm-open` at every use, because many boards restart when their port is opened. The settings of an `.eh3d` project cannot turn it on.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `serial` | off | `on`: `grbl` may open a serial port, in a build with the feature `serial` |
+| `serial_baud` | 115200 | the speed of the port: 9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800 or 921600 |
+| `serial_settle_ms` | 2000 | how long (ms, from 0 to 10000) the program waits after opening the port for the controller to come back, before it throws away what the controller said and asks |
+
 ### `[send]`: what is held back before something goes to the server
 
 The laser plugin of the EH3D server is a simulator that refuses more than 40 % of full power until its own limit is changed, so a program, a vector job and a test fire are held here first to the lower of the limit of the machine (`max_power_percent` of `[machine]`) and this one, and the refusal says which limit it was. Nothing local uses it: the engraving, the cutting and the other commands keep the limit of the machine alone.

@@ -134,7 +134,7 @@ fn a_bmp_is_engraved_like_a_png() {
     ]);
     assert!(o.status.success(), "{}", err(&o));
     assert!(out(&o).contains("6 x 4 dots"), "{}", out(&o));
-    // a picture that is not of a format the program reads says so
+    // a picture that the program cannot read (a GIF with nothing in it) says so
     let gif = s.write("x.gif", b"GIF89a\x01\x00\x01\x00\x00\x00\x00");
     let o = run(&["engrave", &gif, "--dry-run", "--width-mm", "6"]);
     assert!(!o.status.success());

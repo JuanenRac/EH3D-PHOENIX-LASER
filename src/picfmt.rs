@@ -3,13 +3,12 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-// EH3D-PHOENIX-LASER - pictures in a BMP or a JPEG file.
+// EH3D-PHOENIX-LASER - pictures in a BMP, a GIF or a JPEG file.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
-//! The shared reader of pictures (`eh3d-image`) reads a PGM and a PNG. A picture inside a project, or given to `engrave`, can also be a BMP or a JPEG, so this module reads those two into
-//! grey levels, written from the public description of the formats and nothing else. A BMP is read when it is not compressed (1, 4, 8, 24 or 32 bits); a JPEG is read when it is of the
+//! The shared reader of pictures (`eh3d-image`) reads a PGM and a PNG. A picture inside a project, or given to `engrave`, can also be a BMP, a GIF or a JPEG, so this module reads those into
+//! grey levels, written from the public description of the formats and nothing else. A BMP is read when it is not compressed (1, 4, 8, 24 or 32 bits) or run-length coded (4 or 8 bits); of a GIF only the first picture is read; a JPEG; a JPEG is read when it is of the
 //! sequential kind (baseline or extended, 8 bits, grey or three components, one scan) or of the progressive kind (spectral selection and successive approximation, at most 256 scans) and only
-//! its luminance is kept. Arithmetic and lossless JPEGs, the BMP that is run-length
-//! coded, a sequential picture of several scans and a CMYK picture are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
+//! its luminance is kept. Arithmetic and lossless JPEGs, a BMP with its own masks, a sequential picture of several scans and a CMYK picture are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
 //! and the size is read from the header before anything is allocated. Nothing here ever reads outside of the bytes it is given.
 
 use crate::lbrn2_pic::{CODE_DATA, CODE_FORMAT, CODE_PIXELS};
@@ -21,6 +20,7 @@ pub enum Format {
     Png,
     Pgm,
     Bmp,
+    Gif,
     Jpeg,
     Other,
 }
@@ -33,6 +33,8 @@ pub fn sniff(bytes: &[u8]) -> Format {
         Format::Pgm
     } else if bytes.starts_with(b"BM") {
         Format::Bmp
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Format::Gif
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Format::Jpeg
     } else {
@@ -81,6 +83,7 @@ pub fn crop_percent(
 pub fn from_any(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     match sniff(bytes) {
         Format::Bmp => from_bmp(bytes, max_pixels),
+        Format::Gif => from_gif(bytes, max_pixels),
         Format::Jpeg => from_jpeg(bytes, max_pixels),
         _ => eh3d_image::from_bytes(bytes),
     }
@@ -125,7 +128,8 @@ fn luma(r: u8, g: u8, b: u8) -> u8 {
     ((u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 + 500) / 1000) as u8
 }
 
-/// Reads a BMP that is not compressed: 1, 4, 8, 24 or 32 bits, from the bottom or from the top. The alpha of a 32-bit picture is ignored.
+/// Reads a BMP: 1, 4, 8, 24 or 32 bits that are not compressed, from the bottom or from the top, or 4 and 8 bits that are run-length coded (from the bottom). The alpha of a 32-bit
+/// picture is ignored.
 pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     if !bytes.starts_with(b"BM") {
         return Err(damaged("the BMP has no signature"));
@@ -145,10 +149,14 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     if w <= 0 || h == 0 || h == i32::MIN {
         return Err(damaged("the BMP has no size"));
     }
-    if compression != 0 && !(compression == 3 && bpp == 32) {
+    let rle = (compression == 1 && bpp == 8) || (compression == 2 && bpp == 4);
+    if compression != 0 && !rle && !(compression == 3 && bpp == 32) {
         return Err(refused(
-            "the BMP is compressed (run-length coded or with its own masks), which is not read",
+            "the BMP is compressed in a way that is not read (its own masks, or a picture inside it)",
         ));
+    }
+    if rle && h < 0 {
+        return Err(damaged("a run-length coded BMP is stored from the bottom"));
     }
     if ![1, 4, 8, 24, 32].contains(&bpp) {
         return Err(refused(&format!("the BMP has {bpp} bits for each pixel")));
@@ -165,7 +173,7 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         .checked_mul(hh)
         .and_then(|n| n.checked_add(data_at))
         .ok_or_else(short)?;
-    if bytes.len() < need {
+    if !rle && bytes.len() < need {
         return Err(short());
     }
     let mut palette: Vec<u8> = Vec::new();
@@ -186,6 +194,10 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             palette.push(luma(r, g, b));
         }
     }
+    if rle {
+        let pixels = bytes.get(data_at..).ok_or_else(short)?;
+        return Gray::new(w, hh, rle_pixels(pixels, w, hh, bpp, &palette)?);
+    }
     let mut data = Vec::with_capacity(w * hh);
     for row in 0..hh {
         let y = if top_down { row } else { hh - 1 - row };
@@ -205,6 +217,242 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         }
     }
     Gray::new(w, hh, data)
+}
+
+/// The pixels of a run-length coded BMP (`BI_RLE8` or `BI_RLE4`), the first row at the top of the result. A pixel that the codes pass over is white, so that it burns nothing; a run that
+/// goes past the end of its row is cut there. Every code takes at least two bytes, so the file bounds the work.
+fn rle_pixels(
+    codes: &[u8],
+    w: usize,
+    h: usize,
+    bpp: usize,
+    palette: &[u8],
+) -> Result<Vec<u8>, String> {
+    let short = || damaged("the BMP is cut short");
+    let mut out = vec![255u8; w * h];
+    let (mut at, mut x, mut y) = (0usize, 0usize, 0usize);
+    let mut put = |x: usize, y: usize, index: u8| {
+        if x < w && y < h {
+            out[(h - 1 - y) * w + x] = palette_at(palette, index);
+        }
+    };
+    // which of the two halves of a byte the pixel `i` of a run is
+    let index = |byte: u8, i: usize| match bpp {
+        8 => byte,
+        _ if i.is_multiple_of(2) => byte >> 4,
+        _ => byte & 15,
+    };
+    loop {
+        let count = usize::from(*codes.get(at).ok_or_else(short)?);
+        let value = *codes.get(at + 1).ok_or_else(short)?;
+        at += 2;
+        if count > 0 {
+            for i in 0..count {
+                put(x.saturating_add(i), y, index(value, i));
+            }
+            x = x.saturating_add(count);
+            continue;
+        }
+        match value {
+            0 => {
+                x = 0;
+                y = y.saturating_add(1);
+            }
+            1 => return Ok(out),
+            2 => {
+                x = x.saturating_add(usize::from(*codes.get(at).ok_or_else(short)?));
+                y = y.saturating_add(usize::from(*codes.get(at + 1).ok_or_else(short)?));
+                at += 2;
+            }
+            n => {
+                let n = usize::from(n);
+                let length = if bpp == 8 { n } else { n.div_ceil(2) };
+                let block = codes.get(at..at + length).ok_or_else(short)?;
+                for i in 0..n {
+                    let byte = block[if bpp == 8 { i } else { i / 2 }];
+                    put(x.saturating_add(i), y, index(byte, i));
+                }
+                x = x.saturating_add(n);
+                // a block of literal pixels is padded to an even length
+                at += length + length % 2;
+            }
+        }
+    }
+}
+
+/// Reads the first picture of a GIF (87a or 89a, interlaced or not) on a white screen of the size the file gives. A transparent pixel is white; the other pictures of an animation are not
+/// read.
+pub fn from_gif(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
+    if sniff(bytes) != Format::Gif {
+        return Err(damaged("the GIF has no signature"));
+    }
+    let short = || damaged("the GIF is cut short");
+    let w = le16(bytes, 6).ok_or_else(short)? as usize;
+    let h = le16(bytes, 8).ok_or_else(short)? as usize;
+    claim(w, h, max_pixels)?;
+    let flags = *bytes.get(10).ok_or_else(short)?;
+    let mut at = 13usize;
+    let table = |at: &mut usize, flags: u8| -> Result<Vec<u8>, String> {
+        if flags & 0x80 == 0 {
+            return Ok(Vec::new());
+        }
+        let n = 2usize << (flags & 7);
+        let colors = bytes.get(*at..*at + n * 3).ok_or_else(short)?;
+        *at += n * 3;
+        Ok(colors
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| luma(r, g, b))
+            .collect())
+    };
+    let global = table(&mut at, flags)?;
+    let mut transparent: Option<u8> = None;
+    loop {
+        match *bytes.get(at).ok_or_else(short)? {
+            // an extension: only the one that names the transparent color of the next picture matters
+            0x21 => {
+                let label = *bytes.get(at + 1).ok_or_else(short)?;
+                at += 2;
+                if label == 0xF9 && bytes.get(at) == Some(&4) {
+                    let control = bytes.get(at + 1..at + 5).ok_or_else(short)?;
+                    transparent = (control[0] & 1 != 0).then_some(control[3]);
+                }
+                sub_blocks(bytes, &mut at, None)?;
+            }
+            0x2C => break,
+            0x3B => return Err(damaged("the GIF has no picture")),
+            _ => return Err(damaged("the GIF has a block that the format does not have")),
+        }
+    }
+    let left = le16(bytes, at + 1).ok_or_else(short)? as usize;
+    let top = le16(bytes, at + 3).ok_or_else(short)? as usize;
+    let iw = le16(bytes, at + 5).ok_or_else(short)? as usize;
+    let ih = le16(bytes, at + 7).ok_or_else(short)? as usize;
+    let local_flags = *bytes.get(at + 9).ok_or_else(short)?;
+    at += 10;
+    claim(iw, ih, max_pixels)?;
+    let local = table(&mut at, local_flags)?;
+    let palette = if local.is_empty() { &global } else { &local };
+    if palette.is_empty() {
+        return Err(damaged("the GIF has no colors"));
+    }
+    let min_code = u32::from(*bytes.get(at).ok_or_else(short)?);
+    at += 1;
+    let mut packed = Vec::new();
+    sub_blocks(bytes, &mut at, Some(&mut packed))?;
+    let indices = lzw(&packed, min_code, iw * ih)?;
+    let rows: Vec<usize> = if local_flags & 0x40 == 0 {
+        (0..ih).collect()
+    } else {
+        // the four passes of an interlaced picture
+        [(0, 8), (4, 8), (2, 4), (1, 2)]
+            .into_iter()
+            .flat_map(|(from, step)| (from..ih).step_by(step))
+            .collect()
+    };
+    let mut out = vec![255u8; w * h];
+    for (line, &row) in indices.chunks_exact(iw).zip(&rows) {
+        for (x, &i) in line.iter().enumerate() {
+            let (px, py) = (left + x, top + row);
+            if px < w && py < h && transparent != Some(i) {
+                out[py * w + px] = palette_at(palette, i);
+            }
+        }
+    }
+    Gray::new(w, h, out)
+}
+
+/// Walks the blocks of a GIF (a length and that many bytes, ended by a length of zero), keeping their bytes when `into` is given.
+fn sub_blocks(bytes: &[u8], at: &mut usize, mut into: Option<&mut Vec<u8>>) -> Result<(), String> {
+    let short = || damaged("the GIF is cut short");
+    loop {
+        let n = usize::from(*bytes.get(*at).ok_or_else(short)?);
+        *at += 1;
+        if n == 0 {
+            return Ok(());
+        }
+        let block = bytes.get(*at..*at + n).ok_or_else(short)?;
+        if let Some(out) = into.as_deref_mut() {
+            out.extend_from_slice(block);
+        }
+        *at += n;
+    }
+}
+
+/// The LZW of a GIF: exactly `want` indices, from codes of `min_code + 1` to 12 bits, the lowest bit first.
+fn lzw(packed: &[u8], min_code: u32, want: usize) -> Result<Vec<u8>, String> {
+    const TABLE: usize = 4096;
+    if !(2..=8).contains(&min_code) {
+        return Err(damaged(
+            "the GIF has a code size that the format does not have",
+        ));
+    }
+    let clear = 1usize << min_code;
+    let end = clear + 1;
+    // each code is the code before it and one more index
+    let mut prefix = vec![0u16; TABLE];
+    let mut suffix = vec![0u8; TABLE];
+    let mut first = vec![0u8; TABLE];
+    for i in 0..clear {
+        suffix[i] = i as u8;
+        first[i] = i as u8;
+    }
+    let (mut next, mut size) = (end + 1, min_code + 1);
+    let mut before: Option<usize> = None;
+    let (mut acc, mut bits, mut at) = (0u32, 0u32, 0usize);
+    let mut out = Vec::with_capacity(want);
+    let mut stack = Vec::with_capacity(TABLE);
+    while out.len() < want {
+        while bits < size {
+            let byte = *packed
+                .get(at)
+                .ok_or_else(|| damaged("the GIF has less data than pixels"))?;
+            acc |= u32::from(byte) << bits;
+            bits += 8;
+            at += 1;
+        }
+        let code = (acc & ((1 << size) - 1)) as usize;
+        acc >>= size;
+        bits -= size;
+        if code == clear {
+            next = end + 1;
+            size = min_code + 1;
+            before = None;
+            continue;
+        }
+        if code == end {
+            return Err(damaged("the GIF has less data than pixels"));
+        }
+        // a code may be the one that this very step defines, and nothing past it
+        if code > next || (code == next && before.is_none()) {
+            return Err(damaged("the GIF has a code that was never defined"));
+        }
+        if let Some(b) = before {
+            if next < TABLE {
+                prefix[next] = b as u16;
+                suffix[next] = first[if code == next { b } else { code }];
+                first[next] = first[b];
+                next += 1;
+                if next == (1 << size) && size < 12 {
+                    size += 1;
+                }
+            }
+        }
+        let mut c = code;
+        while c >= clear {
+            stack.push(suffix[c]);
+            c = usize::from(prefix[c]);
+        }
+        stack.push(c as u8);
+        while let Some(i) = stack.pop() {
+            if out.len() < want {
+                out.push(i);
+            }
+        }
+        before = Some(code);
+    }
+    Ok(out)
 }
 
 /// A color that the palette does not have is white (the paper), so that a damaged picture burns nothing.
@@ -1118,6 +1366,7 @@ mod tests {
         assert_eq!(sniff(b"BM...."), Format::Bmp);
         assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Format::Jpeg);
         assert_eq!(sniff(b"P5\n"), Format::Pgm);
-        assert_eq!(sniff(b"GIF89a"), Format::Other);
+        assert_eq!(sniff(b"GIF89a"), Format::Gif);
+        assert_eq!(sniff(b"GIF90a"), Format::Other);
     }
 }

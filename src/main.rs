@@ -29,7 +29,7 @@ use eh3d_phoenix_laser::grblset;
 use eh3d_phoenix_laser::guard::Zone;
 use eh3d_phoenix_laser::image::from_bytes;
 use eh3d_phoenix_laser::job;
-use eh3d_phoenix_laser::lang::Lang;
+use eh3d_phoenix_laser::lang::{Lang, Msg};
 use eh3d_phoenix_laser::lasermode::LaserMode;
 use eh3d_phoenix_laser::lbrn2::{read_lbrn2, read_project};
 use eh3d_phoenix_laser::materials::{self, Material};
@@ -83,7 +83,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N]
-  phoenix-laser grbl read|write|laser-mode on|off --address HOST:PORT | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
+  phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -136,7 +136,7 @@ outline joins the closed shapes of a drawing (all of them, or the ones of --laye
 repeat copies a drawing (an SVG, a DXF or an LBRN2 project) in a grid of --grid COLUMNSxROWS (from 1 to 100 a side, 2 to 400 copies) with a free --gap MM, or MMx,MMy, between the boxes of the copies (2 when not given), the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other drawing; the layers and colours are kept, nothing is arranged or turned, a grid larger than the bed of --config is said, and with a gap of 0 the edges that touch are burnt twice. It never writes over the drawing it reads.
 nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). By default it works on boxes, so it is not the tightest layout; with --by shape (at most 150 parts) each part is put at the place nearest to the lower left corner of the sheet where its outline is at least the gap from the others, also turned when --rotate quarter, and it is never put into the hole of another part; a sheet larger than the bed of --config is said. It never writes over the drawing it reads.
 rotary plays a program on a simulated roller or chuck that turns the work in place of the Y axis (X stays along the axis of the work) and writes nothing: --diameter MM (from 1 to 1000) of the work where it burns; --steps-per-rev N (the steps of the motor, the micro-steps and the gears for one turn of the roller) works out the $101 that the work needs (N over the circumference); --y-steps N (the $101 the controller has now, read it with grbl read) is compared with it; --max-rpm N is the most turns a minute the roller makes without losing steps. It says the circumference, the Y range, how far round the burns go, how many turns the roller makes and at most how many a minute, and fails (exit code 1) when the burns go round more than once, a move asks more turns a minute than --max-rpm, or the $101 given is more than half a percent from the one the work needs. The program is the one of a flat bed and is not changed, the controller is not touched (change $101 with grbl write, which asks three times) and nothing was tried on a real rotary.
-grbl reads the settings of a GRBL controller through its port (read: the list of $$, the state, what does not agree with the machine of --config, as the command controller says it, and --save FILE keeps the listing) and writes a few of them (write --set NUMBER=VALUE, once for each, and laser-mode on or off, which is $32=1 or $32=0), on a controller with a network port (--address HOST:PORT, --timeout S for every answer) or on a controller in memory (--simulator, which sends nothing anywhere). Only three kinds of line leave: $$, ? and $N=V; no G-code, unlock, homing, reset or restore of the defaults is ever sent. A write is asked for twice (--confirm-write), a setting of the beam or of the motion needs --confirm-dangerous as well, the controller has to say that it is Idle, the laser mode is 0 or 1, the least power cannot be over the full power, and what was written is read back from the controller and compared: a controller that said ok and did not keep a value ends with exit code 1. A serial port is not opened. Nothing of it was tried on a real controller.
+grbl reads the settings of a GRBL controller through its port (read: the list of $$, the state, what does not agree with the machine of --config, as the command controller says it, and --save FILE keeps the listing) and writes a few of them (write --set NUMBER=VALUE, once for each, and laser-mode on or off, which is $32=1 or $32=0), on a controller with a network port (--address HOST:PORT, --timeout S for every answer), on a serial port (--serial PORT, only in a build with the feature serial, with serial = on in [grbl] of --config and --confirm-open, because opening the port may restart the controller; ports lists the ports and opens none) or on a controller in memory (--simulator, which sends nothing anywhere). Only three kinds of line leave: $$, ? and $N=V; no G-code, unlock, homing, reset or restore of the defaults is ever sent. A write is asked for twice (--confirm-write), a setting of the beam or of the motion needs --confirm-dangerous as well, the controller has to say that it is Idle, the laser mode is 0 or 1, the least power cannot be over the full power, and what was written is read back from the controller and compared: a controller that said ok and did not keep a value ends with exit code 1. The serial port is off by default. Nothing of it was tried on a real controller.
 journal keeps a plain text file of what a person says was burnt: add notes one line with the time (UTC), the SHA-256 of the program, whether it passes the check of the machine of --config now, its file name and the --material, --who and --note given (nothing is taken from the computer but the time); list shows the lines, and check says whether this exact program is there, with exit code 1 when it is not. A line is not a proof that anything was burnt; a file that is not a journal or has a damaged line is refused and never written over.
 split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
@@ -1272,7 +1272,7 @@ fn rotary_job(mut args: Vec<String>) -> Result<(), String> {
 }
 
 /// `grbl`: reads the settings of a GRBL controller through its port, or writes a few of them (the laser mode of `$32` among them), on a controller in memory (`--simulator`) or one with a
-/// network port (`--address`). A write is asked for twice, and a setting of the beam or of the motion a third time.
+/// network port (`--address`) or a serial port (`--serial`, see [`serial_link`]). A write is asked for twice, and a setting of the beam or of the motion a third time.
 fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
     use eh3d_phoenix_laser::grblport::{Confirm, SimGrbl, TcpLink};
     let config = flag(&mut args, "--config")?;
@@ -1283,6 +1283,8 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
     take_profile(&mut args, &mut settings, config.is_some())?;
     let address = flag(&mut args, "--address")?;
     let simulator = switch(&mut args, "--simulator");
+    let serial = flag(&mut args, "--serial")?;
+    let confirm_open = switch(&mut args, "--confirm-open");
     let timeout = match flag(&mut args, "--timeout")? {
         Some(v) => num(&v, "--timeout")?,
         None => 5.0,
@@ -1311,6 +1313,16 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
         return Err("grbl needs read, write or laser-mode (see help)".into());
     }
     let sub = args.remove(0);
+    if sub == "ports" {
+        finish(&args, 0)?;
+        if address.is_some() || simulator || serial.is_some() || !wanted.is_empty() {
+            return Err("grbl ports takes no other option of a controller (see help)".into());
+        }
+        return serial_ports();
+    }
+    if confirm_open && serial.is_none() {
+        return Err("--confirm-open is for --serial".into());
+    }
     let words = match sub.as_str() {
         "read" | "write" => 0,
         "laser-mode" => 1,
@@ -1350,20 +1362,26 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
         arc_tolerance_mm: None,
     };
     let s_max_warns = settings.verify.s_max_mismatch_warns;
-    let (what, session) = match (address, simulator) {
-        (Some(_), true) => return Err("--address and --simulator cannot be given together".into()),
-        (None, false) => return Err(
-            "grbl needs --address HOST:PORT of a controller with a network port, or --simulator"
-                .into(),
-        ),
-        (None, true) => (
+    if usize::from(address.is_some()) + usize::from(serial.is_some()) + usize::from(simulator) > 1 {
+        return Err("--address, --serial and --simulator cannot be given together".into());
+    }
+    let limit = std::time::Duration::from_secs_f64(timeout);
+    let (what, session) = if let Some(a) = address {
+        let link = TcpLink::connect(&a, limit)?;
+        (format!("controller at {a}"), GrblLink::Tcp(link))
+    } else if let Some(port) = serial {
+        let link = serial_link(&port, &settings.grbl, confirm_open, limit)?;
+        (format!("controller on the serial port {port}"), link)
+    } else if simulator {
+        (
             "simulator in memory (nothing is sent to a controller)".to_string(),
             GrblLink::Sim(Box::new(SimGrbl::new())),
-        ),
-        (Some(a), false) => {
-            let link = TcpLink::connect(&a, std::time::Duration::from_secs_f64(timeout))?;
-            (format!("controller at {a}"), GrblLink::Tcp(link))
-        }
+        )
+    } else {
+        return Err(
+            "grbl needs --address HOST:PORT of a controller with a network port, --serial PORT, or --simulator"
+                .into(),
+        );
     };
     println!("{what}");
     let mut session = eh3d_phoenix_laser::grblport::Session::new(session);
@@ -1415,10 +1433,71 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 
-/// The two ways to a controller that the command `grbl` has.
+/// The link to the serial port that `--serial` names. It takes a build with the feature `serial`, `[grbl] serial = on` in the settings of the person and `--confirm-open`, and none of
+/// the three opens anything by itself.
+fn serial_link(
+    port: &str,
+    grbl: &vconfig::GrblSettings,
+    confirm_open: bool,
+    limit: std::time::Duration,
+) -> Result<GrblLink, String> {
+    if port.trim().is_empty() {
+        return Err("--serial needs the name of a port".into());
+    }
+    if !cfg!(feature = "serial") {
+        return Err(Msg::SerialNotBuilt.tr(Lang::En).into());
+    }
+    if !grbl.serial {
+        return Err(Msg::SerialSwitchedOff.tr(Lang::En).into());
+    }
+    if !confirm_open {
+        return Err(Msg::SerialNeedsConfirm.tr(Lang::En).into());
+    }
+    eprintln!("{}", Msg::SerialOpening.tr(Lang::from_env()));
+    open_serial(port, grbl, limit)
+}
+
+#[cfg(feature = "serial")]
+fn open_serial(
+    port: &str,
+    grbl: &vconfig::GrblSettings,
+    limit: std::time::Duration,
+) -> Result<GrblLink, String> {
+    let settle = std::time::Duration::from_millis(grbl.serial_settle_ms);
+    let link = eh3d_phoenix_laser::grblport::serial::open(port, grbl.serial_baud, limit, settle)?;
+    Ok(GrblLink::Serial(link))
+}
+
+#[cfg(not(feature = "serial"))]
+fn open_serial(
+    _port: &str,
+    _grbl: &vconfig::GrblSettings,
+    _limit: std::time::Duration,
+) -> Result<GrblLink, String> {
+    Err(Msg::SerialNotBuilt.tr(Lang::En).into())
+}
+
+/// `grbl ports`: the serial ports of the system; none is opened.
+fn serial_ports() -> Result<(), String> {
+    #[cfg(feature = "serial")]
+    {
+        let names = eh3d_phoenix_laser::grblport::serial::ports()?;
+        for name in &names {
+            println!("{name}");
+        }
+        println!("{} serial port(s)", names.len());
+        Ok(())
+    }
+    #[cfg(not(feature = "serial"))]
+    Err(Msg::SerialNotBuilt.tr(Lang::En).into())
+}
+
+/// The ways to a controller that the command `grbl` has.
 enum GrblLink {
     Sim(Box<eh3d_phoenix_laser::grblport::SimGrbl>),
     Tcp(eh3d_phoenix_laser::grblport::TcpLink),
+    #[cfg(feature = "serial")]
+    Serial(eh3d_phoenix_laser::grblport::serial::SerialLink),
 }
 
 impl eh3d_phoenix_laser::grblport::Link for GrblLink {
@@ -1426,6 +1505,8 @@ impl eh3d_phoenix_laser::grblport::Link for GrblLink {
         match self {
             GrblLink::Sim(s) => s.exchange(line),
             GrblLink::Tcp(t) => t.exchange(line),
+            #[cfg(feature = "serial")]
+            GrblLink::Serial(p) => p.exchange(line),
         }
     }
 }

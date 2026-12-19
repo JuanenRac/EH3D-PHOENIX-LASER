@@ -22,6 +22,8 @@ default = ["common-machining"]
 gui = ["dep:eframe", "dep:png", "eh3d-view/gui", "eh3d-dock/gui", "eh3d-attachpanel/gui"]
 # the starting points of the common database of materials (the family of workpieces of eh3d-materials), on by default; `--no-default-features` leaves them out
 common-machining = ["dep:eh3d-materials"]
+# the serial port of a controller for the command `grbl`, off by default: it also has to be switched on in the settings (`[grbl] serial`) and confirmed at every use
+serial = ["dep:serialport"]
 
 [dependencies]
 # the reader of PGM and PNG pictures, shared with the other programs that work from a picture
@@ -47,6 +49,9 @@ serde_json = "1"
 
 # the panel of the attachments of a project, shared by the programs: list, attach, link to a part, extract with a question and the viewer beside
 eh3d-attachpanel = { version = ">=0.0.1", path = "../EH3D-COMMON/crates/attachpanel" }
+
+# the serial port (feature `serial`); without its default features, so that the program needs no libudev on Linux
+serialport = { version = "4.10", default-features = false, optional = true }
 
 # the window
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts"], optional = true }

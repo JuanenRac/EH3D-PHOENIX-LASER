@@ -132,6 +132,7 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
     s.server = mine.server.clone();
     s.send = mine.send;
     s.journal = mine.journal.clone();
+    s.grbl = mine.grbl;
     s.panel = mine.panel.clone();
     s.interlocks = mine.interlocks;
     s.paths = mine.paths.clone();

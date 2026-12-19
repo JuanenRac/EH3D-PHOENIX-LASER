@@ -531,6 +531,27 @@ pub static ENTRIES: &[Entry] = &[
         safety: false,
     },
     Entry {
+        section: "grbl",
+        key: "serial",
+        kind: Kind::Switch,
+        default: "off",
+        safety: true,
+    },
+    Entry {
+        section: "grbl",
+        key: "serial_baud",
+        kind: Kind::Whole,
+        default: "115200",
+        safety: true,
+    },
+    Entry {
+        section: "grbl",
+        key: "serial_settle_ms",
+        kind: Kind::Whole,
+        default: "2000",
+        safety: true,
+    },
+    Entry {
         section: "journal",
         key: "auto",
         kind: Kind::Switch,

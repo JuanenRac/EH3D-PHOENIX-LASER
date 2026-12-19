@@ -918,6 +918,52 @@ impl SendSettings {
     }
 }
 
+/// The speeds a serial port of a controller can be opened at.
+pub const SERIAL_BAUDS: [u32; 9] = [
+    9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800, 921600,
+];
+/// The longest the program waits for a controller to come back after its serial port is opened (ms).
+pub const MAX_SERIAL_SETTLE_MS: u64 = 10_000;
+
+/// The way to a controller (`[grbl]`). A serial port is off unless the file of the person says otherwise, and an `.eh3d` project cannot turn it on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GrblSettings {
+    /// The command `grbl` may open a serial port (in a build that has the feature `serial`).
+    pub serial: bool,
+    /// The speed of the port.
+    pub serial_baud: u32,
+    /// How long (ms) the program waits after opening the port: many boards restart.
+    pub serial_settle_ms: u64,
+}
+
+impl Default for GrblSettings {
+    fn default() -> Self {
+        GrblSettings {
+            serial: false,
+            serial_baud: 115_200,
+            serial_settle_ms: 2000,
+        }
+    }
+}
+
+impl GrblSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        if !SERIAL_BAUDS.contains(&self.serial_baud) {
+            return Err(format!(
+                "grbl serial_baud is {}: it is one of {SERIAL_BAUDS:?}",
+                self.serial_baud
+            ));
+        }
+        if self.serial_settle_ms > MAX_SERIAL_SETTLE_MS {
+            return Err(format!(
+                "grbl serial_settle_ms is {}: it must be from 0 to {MAX_SERIAL_SETTLE_MS}",
+                self.serial_settle_ms
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The journal that is noted on its own when a program is written or sent (`[journal]`). Off unless the file says otherwise.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct JournalSettings {
@@ -1244,6 +1290,8 @@ pub struct Settings {
     pub send: SendSettings,
     /// The journal noted on its own after a program is written or sent (`[journal]`).
     pub journal: JournalSettings,
+    /// The way to a controller through its port (`[grbl]`).
+    pub grbl: GrblSettings,
     /// The rectangles of the bed a program must keep out of (`[zone NAME]`).
     pub zones: Vec<Zone>,
     /// The emergency stop, the enclosure and the air assist as the file says them (`[interlocks]`).
@@ -1298,6 +1346,7 @@ impl Default for Settings {
             server: ServerSettings::default(),
             send: SendSettings::default(),
             journal: JournalSettings::default(),
+            grbl: GrblSettings::default(),
             zones: Vec::new(),
             interlocks: Interlocks::default(),
             sublayers: Vec::new(),
@@ -1412,6 +1461,7 @@ impl Settings {
         self.server.validate()?;
         self.send.validate()?;
         self.journal.validate()?;
+        self.grbl.validate()?;
         self.job.validate()?;
         self.live.validate()?;
         if self.zones.len() > MAX_ZONES {
@@ -1609,6 +1659,12 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("tone", "invert") => s.tone.invert = switch(value)?,
         ("tone", "auto_level") => s.tone.auto_level = switch(value)?,
         ("send", "max_power_percent") => s.send.max_power_percent = number(value)?,
+        ("grbl", "serial") => s.grbl.serial = switch(value)?,
+        ("grbl", "serial_baud") => {
+            s.grbl.serial_baud = u32::try_from(whole(value)?)
+                .map_err(|_| "serial_baud is too large".to_string())?
+        }
+        ("grbl", "serial_settle_ms") => s.grbl.serial_settle_ms = whole(value)?,
         ("journal", "auto") => s.journal.auto = switch(value)?,
         ("journal", "file") => {
             let v = value.trim();
@@ -1997,7 +2053,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "grbl" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -2014,7 +2070,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }

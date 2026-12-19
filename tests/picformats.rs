@@ -89,8 +89,9 @@ fn a_bmp_with_a_palette_is_read_in_8_4_and_1_bits_and_from_the_top() {
 fn a_bmp_that_is_compressed_cut_short_too_big_or_without_a_size_is_refused_with_its_code() {
     let ok = bmp(2, 2, 24, 0, &[], &[vec![0; 6], vec![0; 6]]);
     assert!(from_bmp(&ok, LIMIT).is_ok());
-    let rle = bmp(2, 2, 8, 1, &[[0, 0, 0]], &[vec![0; 2], vec![0; 2]]);
-    let e = from_bmp(&rle, LIMIT).unwrap_err();
+    // a picture inside the BMP (compression 4) is not read
+    let other = bmp(2, 2, 8, 4, &[[0, 0, 0]], &[vec![0; 2], vec![0; 2]]);
+    let e = from_bmp(&other, LIMIT).unwrap_err();
     assert!(e.starts_with("PHOENIX-LASER-LBRN2-BITMAP-FORMAT"), "{e}");
     let e = from_bmp(&ok[..ok.len() - 3], LIMIT).unwrap_err();
     assert!(e.starts_with("PHOENIX-LASER-LBRN2-BITMAP-DATA"), "{e}");
@@ -523,4 +524,143 @@ fn a_damaged_jpeg_is_an_error_or_a_picture_and_never_a_panic() {
         damaged[at] = (next() & 0xFF) as u8;
         let _ = from_bmp(&damaged, 1_000_000);
     }
+}
+
+/// The codes of a GIF without compression gain: a clear code before every two pixels keeps the codes three bits wide.
+fn gif_codes(pixels: &[u8]) -> Vec<u8> {
+    let (mut out, mut acc, mut bits) = (Vec::new(), 0u32, 0u32);
+    let mut put = |code: u32, out: &mut Vec<u8>| {
+        acc |= code << bits;
+        bits += 3;
+        while bits >= 8 {
+            out.push((acc & 255) as u8);
+            acc >>= 8;
+            bits -= 8;
+        }
+    };
+    for pair in pixels.chunks(2) {
+        put(4, &mut out);
+        for &p in pair {
+            put(u32::from(p), &mut out);
+        }
+    }
+    put(5, &mut out);
+    put(0, &mut out);
+    put(0, &mut out);
+    out
+}
+
+/// A GIF of four greys (0, 85, 170, 255).
+fn gif(w: u8, h: u8, interlaced: bool, transparent: Option<u8>, codes: &[u8]) -> Vec<u8> {
+    let mut f = b"GIF89a".to_vec();
+    f.extend([w, 0, h, 0, 0x81, 0, 0]);
+    for v in [0u8, 85, 170, 255] {
+        f.extend([v, v, v]);
+    }
+    if let Some(t) = transparent {
+        f.extend([0x21, 0xF9, 4, 1, 0, 0, t, 0]);
+    }
+    f.extend([
+        0x2C,
+        0,
+        0,
+        0,
+        0,
+        w,
+        0,
+        h,
+        0,
+        if interlaced { 0x40 } else { 0 },
+        2,
+    ]);
+    f.push(codes.len() as u8);
+    f.extend_from_slice(codes);
+    f.extend([0, 0x3B]);
+    f
+}
+
+#[test]
+fn a_gif_is_read_interlaced_or_not_and_its_transparent_pixels_are_paper() {
+    let file = gif(2, 2, false, None, &gif_codes(&[0, 1, 2, 3]));
+    assert_eq!(sniff(&file), Format::Gif);
+    let g = from_any(&file, LIMIT).unwrap();
+    assert_eq!((g.w, g.h), (2, 2));
+    assert_eq!(g.data, [0, 85, 170, 255]);
+    let clear = gif(2, 2, false, Some(0), &gif_codes(&[0, 1, 0, 3]));
+    assert_eq!(from_any(&clear, LIMIT).unwrap().data, [255, 85, 255, 255]);
+    // the rows of an interlaced picture of one column are stored as 0, 4, 2, 1, 3
+    let tall = gif(1, 5, true, None, &gif_codes(&[0, 1, 2, 3, 1]));
+    assert_eq!(from_any(&tall, LIMIT).unwrap().data, [0, 255, 170, 85, 85]);
+}
+
+#[test]
+fn a_gif_that_repeats_codes_is_unpacked() {
+    // clear, 0, then the code this very step defines (6 = "00"), then 6 again: 0 00 00
+    let mut acc = 0u32;
+    for (k, code) in [4u32, 0, 6, 6].into_iter().enumerate() {
+        acc |= code << (3 * k);
+    }
+    let file = gif(5, 1, false, None, &acc.to_le_bytes()[..2]);
+    assert_eq!(from_any(&file, LIMIT).unwrap().data, [0; 5]);
+}
+
+#[test]
+fn a_gif_that_is_cut_short_too_big_or_wrong_is_refused_and_never_stops_the_program() {
+    let file = gif(2, 2, false, None, &gif_codes(&[0, 1, 2, 3]));
+    assert!(from_any(&file, 3)
+        .unwrap_err()
+        .starts_with("PHOENIX-LASER-LBRN2-BITMAP-PIXELS"));
+    for cut in 0..file.len() - 2 {
+        assert!(from_any(&file[..cut], LIMIT).is_err(), "{cut}");
+    }
+    for at in 0..file.len() {
+        for value in [0u8, 1, 7, 8, 12, 0x21, 0x2C, 0x7F, 0xFF] {
+            let mut damaged = file.clone();
+            damaged[at] = value;
+            let _ = from_any(&damaged, 1_000_000);
+        }
+    }
+    let undefined = gif(2, 2, false, None, &[0x3C, 0x00]);
+    assert!(from_any(&undefined, LIMIT).is_err());
+}
+
+/// A run-length coded BMP: the header of `bmp` followed by the codes as they are.
+fn coded(w: i32, h: i32, bpp: u16, compression: u32, palette: &[[u8; 3]], codes: &[u8]) -> Vec<u8> {
+    let mut file = bmp(w, h, bpp, compression, palette, &[]);
+    file.extend_from_slice(codes);
+    file
+}
+
+#[test]
+fn a_run_length_coded_bmp_is_read_and_what_it_passes_over_is_paper() {
+    let grey: Vec<[u8; 3]> = [0u8, 85, 170, 255].iter().map(|&v| [v, v, v]).collect();
+    // 4 x 2 at 8 bits: the bottom row is one pixel and three literal ones, the top row one pixel and the rest passed over
+    let codes = [1, 1, 0, 3, 2, 3, 0, 0, 0, 0, 1, 2, 0, 1];
+    let g = from_bmp(&coded(4, 2, 8, 1, &grey, &codes), LIMIT).unwrap();
+    assert_eq!(g.data, [170, 255, 255, 255, 85, 170, 255, 0]);
+    // a jump leaves paper behind it
+    let g = from_bmp(&coded(4, 1, 8, 1, &grey, &[0, 2, 2, 0, 2, 0, 0, 1]), LIMIT).unwrap();
+    assert_eq!(g.data, [255, 255, 0, 0]);
+    // 4 bits: a run alternates the two halves of its byte
+    let g = from_bmp(&coded(4, 1, 4, 2, &grey, &[4, 0x12, 0, 1]), LIMIT).unwrap();
+    assert_eq!(g.data, [85, 170, 85, 170]);
+    let file = coded(3, 1, 4, 2, &grey, &[0, 3, 0x01, 0x20, 0, 1]);
+    assert_eq!(from_bmp(&file, LIMIT).unwrap().data, [0, 85, 170]);
+    for cut in 0..file.len() - 1 {
+        assert!(from_bmp(&file[..cut], LIMIT).is_err(), "{cut}");
+    }
+    // runs and jumps far past the picture are cut, not an error of memory
+    let mut far = Vec::new();
+    for _ in 0..1000 {
+        far.extend([0, 2, 255, 255, 255, 1, 0, 0]);
+    }
+    far.extend([0, 1]);
+    assert_eq!(
+        from_bmp(&coded(2, 2, 8, 1, &grey, &far), LIMIT)
+            .unwrap()
+            .data,
+        [255; 4]
+    );
+    // from the top is not something a run-length coded BMP does
+    assert!(from_bmp(&coded(4, -1, 8, 1, &grey, &[0, 1]), LIMIT).is_err());
 }

@@ -6,7 +6,9 @@
 // EH3D-PHOENIX-LASER - reading and writing the settings of a GRBL controller through its port.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The settings of a GRBL controller (`$$`) can be read from a port and a few of them written (`$32=1` turns the laser mode on). The port is a [`Link`]: the controller in memory of the tests
-//! ([`SimGrbl`]) and a TCP connection to a controller that has a network port ([`TcpLink`]). A serial port is not opened: it needs the system's own calls and nothing here has them.
+//! ([`SimGrbl`]), a TCP connection to a controller that has a network port ([`TcpLink`]) and, only in a build with the feature `serial`, a serial port ([`serial`]). The protocol of the two real
+//! ones is the same ([`StreamLink`]): the question of the state is the single byte `?` with no end of line (GRBL answers a `?` that ends a line with a status and an `ok` for the empty line, and
+//! that `ok` would end the next answer before it starts), and the banner and the messages that a controller says on its own are passed over.
 //!
 //! The only lines that ever leave are `$$` (the list), `?` (the state) and `$N=V` (one setting): nothing here sends a G-code line, a unlock, a homing, a reset or a restore of the defaults,
 //! and every line is checked in one place before it goes. Nothing is written without being asked for twice (`confirm.write`), a setting that decides the beam or the motion needs a third
@@ -15,9 +17,9 @@
 
 use crate::grblset::{self, Dump, Weight};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The error of a write that the controller did not keep.
 pub const CODE_VERIFY: &str = "PHOENIX-LASER-GRBL-VERIFY";
@@ -25,6 +27,8 @@ pub const CODE_VERIFY: &str = "PHOENIX-LASER-GRBL-VERIFY";
 pub const MAX_CHANGES: usize = 32;
 /// The most lines an answer may have before it is given up.
 pub const MAX_ANSWER_LINES: usize = 600;
+/// The most bytes a line of an answer may have.
+pub const MAX_LINE_BYTES: u64 = 256;
 /// The highest number of a setting that can be written.
 pub const MAX_NUMBER: u32 = 255;
 
@@ -375,12 +379,91 @@ impl Link for SimGrbl {
     }
 }
 
-/// A controller with a network port, reached over TCP with a time limit on every read and write.
-pub struct TcpLink {
-    reader: BufReader<TcpStream>,
+/// A controller behind a stream of bytes (a network port or a serial port) whose reads give up after a while.
+pub struct StreamLink<S: Read + Write> {
+    reader: BufReader<S>,
+    /// The longest a whole answer may take.
+    limit: Duration,
 }
 
-impl TcpLink {
+impl<S: Read + Write> StreamLink<S> {
+    /// A link over a stream that already has its own time limit on every read and write; `timeout` also holds each whole answer.
+    pub fn over(stream: S, timeout: Duration) -> StreamLink<S> {
+        StreamLink {
+            reader: BufReader::new(stream),
+            limit: timeout,
+        }
+    }
+
+    /// One line of the answer, without its end, never longer than [`MAX_LINE_BYTES`].
+    fn line(&mut self) -> Result<String, String> {
+        let mut bytes = Vec::new();
+        let n = (&mut self.reader)
+            .take(MAX_LINE_BYTES)
+            .read_until(b'\n', &mut bytes)
+            .map_err(|e| format!("the controller did not answer in time: {e}"))?;
+        if bytes.last() == Some(&b'\n') {
+            return Ok(String::from_utf8_lossy(&bytes).trim().to_string());
+        }
+        if n as u64 >= MAX_LINE_BYTES {
+            Err("a line of the answer of the controller is too long".to_string())
+        } else {
+            Err("the controller closed the connection".to_string())
+        }
+    }
+}
+
+impl<S: Read + Write> Link for StreamLink<S> {
+    fn exchange(&mut self, line: &str) -> Result<Vec<String>, String> {
+        let state = line == "?";
+        let sent = if state {
+            line.to_string()
+        } else {
+            format!("{line}\n")
+        };
+        {
+            let stream = self.reader.get_mut();
+            stream
+                .write_all(sent.as_bytes())
+                .and_then(|()| stream.flush())
+                .map_err(|e| format!("the controller could not be written to: {e}"))?;
+        }
+        let started = Instant::now();
+        let mut out = Vec::new();
+        for _ in 0..MAX_ANSWER_LINES {
+            if started.elapsed() > self.limit {
+                return Err("the controller did not answer in time".to_string());
+            }
+            let l = self.line()?;
+            // the banner of a start and the messages that the controller says on its own are no part of an answer
+            if l.is_empty() || l.starts_with("Grbl ") || l.starts_with('[') {
+                continue;
+            }
+            let status = l.starts_with('<');
+            if state {
+                if status {
+                    out.push(l);
+                    return Ok(out);
+                }
+                continue;
+            }
+            if status {
+                continue;
+            }
+            let ends = l == "ok" || l.starts_with("error:");
+            out.push(l);
+            if ends {
+                return Ok(out);
+            }
+        }
+        Err("the answer of the controller is too long".to_string())
+    }
+}
+
+/// A controller with a network port, reached over TCP with a time limit on every read and write.
+pub type TcpLink = StreamLink<TcpStream>;
+
+impl StreamLink<TcpStream> {
     /// Connects to `host:port`; the time limit holds the connection and every answer.
     pub fn connect(address: &str, timeout: Duration) -> Result<TcpLink, String> {
         let addr = address
@@ -394,45 +477,43 @@ impl TcpLink {
             .set_read_timeout(Some(timeout))
             .and_then(|()| stream.set_write_timeout(Some(timeout)))
             .map_err(|e| format!("{address}: {e}"))?;
-        Ok(TcpLink {
-            reader: BufReader::new(stream),
-        })
+        Ok(StreamLink::over(stream, timeout))
     }
 }
 
-impl Link for TcpLink {
-    fn exchange(&mut self, line: &str) -> Result<Vec<String>, String> {
-        {
-            let stream = self.reader.get_mut();
-            stream
-                .write_all(format!("{line}\n").as_bytes())
-                .and_then(|()| stream.flush())
-                .map_err(|e| format!("the controller could not be written to: {e}"))?;
-        }
-        let mut out = Vec::new();
-        for _ in 0..MAX_ANSWER_LINES {
-            let mut text = String::new();
-            let n = self
-                .reader
-                .read_line(&mut text)
-                .map_err(|e| format!("the controller did not answer in time: {e}"))?;
-            if n == 0 {
-                return Err("the controller closed the connection".to_string());
-            }
-            let l = text.trim().to_string();
-            if l.is_empty() {
-                continue;
-            }
-            let ends = if line == "?" {
-                l.starts_with('<')
-            } else {
-                l == "ok" || l.starts_with("error:")
-            };
-            out.push(l);
-            if ends {
-                return Ok(out);
-            }
-        }
-        Err("the answer of the controller is too long".to_string())
+/// The serial port of a controller. Only in a build with the feature `serial`; the command line also asks for `[grbl] serial = on` and for `--confirm-open`.
+#[cfg(feature = "serial")]
+pub mod serial {
+    use super::StreamLink;
+    use serialport::{ClearBuffer, SerialPort};
+    use std::time::Duration;
+
+    /// A controller on a serial port.
+    pub type SerialLink = StreamLink<Box<dyn SerialPort>>;
+
+    /// Opens a serial port at 8 data bits, no parity and one stop bit. Many GRBL boards restart when their port is opened, so the call waits `settle` for the controller to come back and
+    /// throws away what it said meanwhile. Nothing is sent by opening.
+    pub fn open(
+        port: &str,
+        baud: u32,
+        timeout: Duration,
+        settle: Duration,
+    ) -> Result<SerialLink, String> {
+        let opened = serialport::new(port, baud)
+            .timeout(timeout)
+            .open()
+            .map_err(|e| format!("{port}: the serial port could not be opened: {e}"))?;
+        std::thread::sleep(settle);
+        opened
+            .clear(ClearBuffer::Input)
+            .map_err(|e| format!("{port}: {e}"))?;
+        Ok(StreamLink::over(opened, timeout))
+    }
+
+    /// The names of the serial ports the system lists. No port is opened.
+    pub fn ports() -> Result<Vec<String>, String> {
+        let list = serialport::available_ports()
+            .map_err(|e| format!("the serial ports could not be listed: {e}"))?;
+        Ok(list.into_iter().map(|p| p.port_name).collect())
     }
 }
