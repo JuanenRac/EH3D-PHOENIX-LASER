@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The README now starts with the name and e-mail of the author.
+
 - **The released packages can open a serial port:** they are built with the feature `serial`. It stays off: `grbl` opens a port only with `[grbl] serial = on` and `--confirm-open` at every use. CI tests the combination of the packages (`gui,serial`) on Linux and Windows. No real port or controller was tried.
 
 - The third-party notices list every dependency of this version again.
