@@ -892,6 +892,9 @@ struct Ctx {
     fill: Paint,
     /// The `color` in force, black when the file gives none.
     current: String,
+    /// The `font-size` and the `text-anchor` in force, as written, for the texts inside.
+    font_size: Option<String>,
+    anchor: Option<String>,
     layer: String,
     hidden: bool,
     /// The millimetres of a unit of the drawing.
@@ -935,6 +938,12 @@ impl Ctx {
         }
         if warn {
             col.warn("a paint server (a gradient or a pattern) is not supported: black is used");
+        }
+        if let Some(v) = prop(attrs, "font-size").filter(|v| v != "inherit") {
+            c.font_size = Some(v);
+        }
+        if let Some(v) = prop(attrs, "text-anchor").filter(|v| v != "inherit") {
+            c.anchor = Some(v);
         }
         if get(attrs, "inkscape:groupmode") == Some("layer") {
             if let Some(name) = get(attrs, "inkscape:label").or_else(|| get(attrs, "id")) {
@@ -1350,7 +1359,7 @@ impl<'a> Reader<'a> {
 
     /// A `text`: its letters are drawn with the font of strokes of the program (capitals and its own shapes), at the place of its first `x` and `y`, with a capital as high as 0.72 of
     /// `font-size` (16 pixels when it is not given), moved by `text-anchor` and under the transform of the element. That is a guess at the look of the text, not its font: the
-    /// positions of a `tspan`, its own size, `letter-spacing` and the size that a group gives are not read, and every difference is said in a note. A character that the font has not
+    /// positions of a `tspan`, its own size and `letter-spacing` are not read, and every difference is said in a note. A character that the font has not
     /// is left blank, and a text with nothing to draw is left out with a note.
     fn text_element(
         &mut self,
@@ -1373,7 +1382,10 @@ impl<'a> Reader<'a> {
                 .unwrap_or(0.0)
         };
         let (x, y) = (first("x"), first("y"));
-        let size = prop(attrs, "font-size")
+        // the size and the anchor of the text itself or of a group around it (`ctx` holds the nearest)
+        let size = ctx
+            .font_size
+            .clone()
             .and_then(|v| user_len(&[("font-size".to_string(), v)], "font-size", um))
             .filter(|s| *s > 0.0)
             .unwrap_or(16.0 * self.px_mm / um);
@@ -1389,7 +1401,7 @@ impl<'a> Reader<'a> {
                 return Ok(());
             }
         };
-        let shift = match prop(attrs, "text-anchor").as_deref() {
+        let shift = match ctx.anchor.as_deref() {
             Some("middle") => drawn.width / 2.0,
             Some("end") => drawn.width,
             _ => 0.0,
@@ -1854,6 +1866,8 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         hidden: false,
         user_mm: px_mm,
         current: "#000000".to_string(),
+        font_size: None,
+        anchor: None,
         inside: None,
     };
     let mut reader = Reader {

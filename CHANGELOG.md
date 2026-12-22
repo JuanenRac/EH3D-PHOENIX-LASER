@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The size and the anchor that a group gives to its SVG texts are used:** a `font-size` or a `text-anchor` set on a group (by attribute, `style` or a style rule) now reaches the `text` inside it, as a drawing program writes it; before, such a text came in at the default size of 16 pixels and anchored at its start. Tests in `tests/svg_css.rs`.
+
 - **`currentColor` of an SVG is the colour of the element:** a `stroke` or `fill` that says `currentColor`, as icon and drawing libraries write it, now takes the `color` in force (also from a style rule); before, it was passed over, so such shapes came in black and on the wrong layer, or were not drawn at all. Tests in `tests/svg_css.rs`.
 
 - **Hatches of a DXF with curved edges keep their outline:** the edges of a hatch that are arcs of an ellipse or splines are now drawn (the lines of a fill pattern are also cut against them); before, they were skipped and the outline came out with a straight chord in their place, or not at all. Tests in `tests/dxf_hatch.rs`, on hatches written for them, not on one made by a drawing program.

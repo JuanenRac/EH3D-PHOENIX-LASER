@@ -248,3 +248,17 @@ fn current_color_takes_the_color_of_the_element_that_is_drawn() {
     ));
     assert_eq!(colors(&ruled), ["#ff0000"]);
 }
+
+#[test]
+fn the_size_and_the_anchor_of_a_group_reach_the_texts_inside() {
+    let text = |body: &str| svg(body).shapes;
+    let own = text("<text x=\"50\" y=\"30\" font-size=\"8\" text-anchor=\"middle\">AB</text>");
+    let grouped = text("<g font-size=\"8\" style=\"text-anchor: middle\"><g><text x=\"50\" y=\"30\">AB</text></g></g>");
+    let ruled = text("<style>.t { font-size: 8px; text-anchor: middle }</style><g class=\"t\"><text x=\"50\" y=\"30\">AB</text></g>");
+    assert!(!own.is_empty());
+    assert_eq!(own, grouped);
+    assert_eq!(own, ruled);
+    // the element still wins over its group
+    let inner = text("<g font-size=\"20\" text-anchor=\"end\"><text x=\"50\" y=\"30\" font-size=\"8\" text-anchor=\"middle\">AB</text></g>");
+    assert_eq!(own, inner);
+}
