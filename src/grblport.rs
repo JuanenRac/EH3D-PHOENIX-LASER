@@ -230,6 +230,17 @@ impl<L: Link> Session<L> {
                     .to_string(),
             );
         }
+        // the checks below judge the values as they are sent: a value that the line cuts to six decimals (1e-7 is sent as 0) is judged as the 0 that the controller would be given
+        let wanted: Vec<(u32, f64)> = wanted
+            .iter()
+            .map(|&(n, v)| {
+                let sent = value_text(v)?;
+                sent.parse::<f64>()
+                    .map(|v| (n, v))
+                    .map_err(|e| format!("{sent}: {e}"))
+            })
+            .collect::<Result<_, String>>()?;
+        let wanted = &wanted[..];
         let state = self.state()?;
         if state != "Idle" {
             return Err(format!(

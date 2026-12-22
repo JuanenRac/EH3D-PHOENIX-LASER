@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The check of a program no longer passes work it cannot follow:** an arc in the plane G18 or G19 (which swings the head over a part of the bed that its two ends do not show), G28 or G30 with the laser on, and a burn that comes after the head was sent to a place that the controller keeps (G28, G30, or G53 on the line) or under a work offset from G55 to G59 now fail the check, like any other thing that cannot be judged. Travelling with the laser off, and G54, say nothing against the program; an absolute move that names both axes says where the head is again. Tests in `tests/gcode_edge_cases.rs`.
+
+- **A setting is judged as the line that writes it sends it:** `grbl write --set 30=0.0000001` passed the check that the full power is more than 0 and was then sent as `$30=0`; the values are now cut to what the line sends before any check is made.
+
+- **A live adjustment sent to a job that runs is held by the hottest layer of the job:** the percent reaches every layer, but the window worked out the limits of the machine and of the server from the layer that was chosen, so a raise that was right for a layer of 20 % could take a layer of 40 % over the limit. The power and the speed that the limits are worked from are now the highest of the layers.
+
 ### Changed
 
 - The README now starts with the name and e-mail of the author.

@@ -500,3 +500,37 @@ fn the_percents_that_go_to_the_server_are_cut_so_that_no_limit_is_passed() {
     let (p, s) = whole_percents(&made(Quantity::Power, 1.0), &made(Quantity::Speed, 900.0));
     assert_eq!((p, s), (10.0, 200.0));
 }
+
+const TWO_LAYERS: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><rect id=\"a\" x=\"1\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/><rect id=\"b\" x=\"20\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#0000ff\" fill=\"none\"/></svg>";
+
+#[test]
+fn a_raise_sent_to_the_job_is_held_by_the_hottest_layer_and_not_by_the_one_that_is_chosen() {
+    use eh3d_phoenix_laser::server::sim::LaserSim;
+    let dir = folder("live-layers");
+    let drawing = dir.join("layers.svg");
+    fs::write(&drawing, TWO_LAYERS).unwrap();
+    let mut w = Window::new(Lang::En);
+    assert!(w.open_vector(&drawing));
+    assert_eq!(w.rows.len(), 2);
+    w.settings.live.power_max_percent = 200.0;
+    w.settings.send.max_power_percent = 100.0;
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    w.set_layer_field(1, LayerField::Power, "40".to_string());
+    w.set_layer_field(1, LayerField::Speed, "1000".to_string());
+    set_box(&mut w, Key::MaxPower, "50");
+    let sim = LaserSim::new("op", "adm");
+    sim.allow_adjust(200.0, 100.0);
+    held_job(&mut w, &sim);
+    // the layer that is chosen burns at 20 %: twice that is under the limit of 50 %, but the percent reaches the layer of 40 % as well
+    w.live_pane.row = 0;
+    w.live_pane.power_text = "200".to_string();
+    assert!(w.live_confirm());
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    let (power, _) = sim.adjusted();
+    assert!(
+        power <= 125.0 && 40.0 * power / 100.0 <= 50.0 + 1e-9,
+        "{power}"
+    );
+}

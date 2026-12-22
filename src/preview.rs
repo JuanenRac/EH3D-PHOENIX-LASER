@@ -372,6 +372,10 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
     let mut plane = 17u32;
     let mut centre_absolute = false;
     let mut ended_by_word = false;
+    // an axis whose place the program no longer knows: G28, G30 and G53 take the head to a place of the controller, so the places that follow are only as good as the next absolute move
+    let mut lost = (false, false);
+    // G55 to G59 choose a work offset that the controller keeps and that this reading cannot see
+    let mut other_offset = false;
     // whether the spindle was turned on with M3: constant power, which stays on while the head stands
     let mut constant = false;
     // some writers begin a file with a byte order mark, which the controller throws away
@@ -481,6 +485,8 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
         let (mut set_origin, mut clear_origin) = (false, false);
         // G10 writes a table of the controller: its X and Y are not a move
         let mut table_line = false;
+        // G28 and G30 go to a place the controller keeps; G53 moves in the coordinates of the machine on this line
+        let (mut jump_line, mut machine_line) = (false, false);
         for &(letter, v) in &ws {
             let code = v.round() as i64;
             match letter {
@@ -516,14 +522,21 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                         &mut p.faults,
                         format!("line {line}: G28.1 and G30.1 write a position that the controller keeps for every job after this one"),
                     ),
-                    280 | 300 | 530 => note(
-                        &mut p.notes,
-                        format!("line {line}: G28, G30 and G53 move in the coordinates of the machine: the places in this report are the ones the program writes"),
-                    ),
-                    540..=593 => note(
-                        &mut p.notes,
-                        format!("line {line}: G54 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
-                    ),
+                    280 | 300 | 530 => {
+                        jump_line |= v * 10.0 < 500.0;
+                        machine_line |= (v * 10.0).round() as i64 == 530;
+                        note(
+                            &mut p.notes,
+                            format!("line {line}: G28, G30 and G53 move in the coordinates of the machine: the places in this report are the ones the program writes"),
+                        );
+                    }
+                    540..=593 => {
+                        other_offset = (v * 10.0).round() as i64 != 540;
+                        note(
+                            &mut p.notes,
+                            format!("line {line}: G54 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
+                        );
+                    }
                     _ => {}
                 },
                 'M' => match code {
@@ -574,6 +587,12 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
             }
             feed = (f * unit).max(0.0);
         }
+        if jump_line && spindle && s > 0.0 {
+            fault(
+                &mut p.faults,
+                format!("line {line}: G28 or G30 takes the head to a place the controller keeps with the laser on (M3 or M4 with S above 0), a way that this check cannot follow"),
+            );
+        }
         // M3 keeps the beam on at the same power while nothing moves
         let held = spindle && constant && s > 0.0;
         if held && dwell {
@@ -620,6 +639,11 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                 offset.1 += y - v * unit;
                 y = v * unit;
             }
+        }
+        // an absolute move that names an axis says where the head is on it again
+        if absolute && !jump_line && !machine_line && !table_line {
+            lost.0 &= nx.is_none();
+            lost.1 &= ny.is_none();
         }
         let is_arc = matches!(motion, Some(2 | 3)) && !set_origin;
         let has_centre = ci.is_some() || cj.is_some() || radius.is_some();
@@ -668,9 +692,10 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                         arc_points((x, y), (tx, ty), c, clockwise, tolerance)
                     }
                     Some(_) => {
-                        note(
-                            &mut p.notes,
-                            format!("line {line}: an arc outside of the XY plane (G18 or G19) is drawn as a straight line to its end"),
+                        // the arc swings the head over a part of the bed that its ends do not show, so what it does cannot be judged
+                        fault(
+                            &mut p.faults,
+                            format!("line {line}: an arc outside of the XY plane (G18 or G19) swings the head where its ends do not show, so the work cannot be judged"),
                         );
                         vec![(tx, ty)]
                     }
@@ -707,6 +732,12 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                             format!("line {line}: a burning move has no feed (F)"),
                         );
                     }
+                    if burning && (machine_line || other_offset || lost.0 || lost.1) {
+                        fault(
+                            &mut p.faults,
+                            format!("line {line}: the laser burns where this check cannot see the head: after G28, G30 or G53 (the place of the head is not known), with G53 on the line or with a work offset from G55 to G59"),
+                        );
+                    }
                     p.moves.push(Move {
                         from: (x + offset.0, y + offset.1),
                         to: (to.0 + offset.0, to.1 + offset.1),
@@ -736,12 +767,19 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
             y = ty;
             ended_by_word = false;
         }
+        if jump_line {
+            lost = (true, true);
+        } else if machine_line {
+            lost.0 |= nx.is_some();
+            lost.1 |= ny.is_some();
+        }
         if ended_here {
             // the controller goes back to its usual modes at the end of a program
             ended_by_word = true;
             (spindle, constant) = (false, false);
             (absolute, centre_absolute) = (true, false);
             (motion, plane) = (Some(1), 17);
+            other_offset = false;
         }
     }
     // the end is M2 or M30 after the last move, or the spindle off

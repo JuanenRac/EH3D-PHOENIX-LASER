@@ -145,10 +145,26 @@ impl Window {
             .ok_or_else(|| format!("the {what} percent '{}' is not a number", text.trim()))
     }
 
+    /// The power and the speed that the limits are worked from when the percents go to a job that runs: they reach every layer of the job, so the highest power and the highest speed of the
+    /// layers count, and not those of the layer that is chosen (a layer of 20 % is no reason to let a layer of 45 % go over the limit of the machine).
+    pub fn live_programmed_for_job(&self) -> Result<(f64, f64), String> {
+        let (mut power, mut speed) = self.live_programmed()?;
+        for row in &self.rows {
+            let p = self.layer_params(row).map_err(|e| e.text(self.lang))?;
+            power = power.max(p.power_percent);
+            speed = speed.max(p.speed_mm_min);
+        }
+        Ok((power, speed))
+    }
+
     /// What the limits make of the percents that are typed, for the layer that is chosen.
     pub fn live_view(&self) -> Result<LiveView, String> {
+        let programmed = self.live_programmed()?;
+        self.live_view_from(programmed)
+    }
+
+    fn live_view_from(&self, (power, speed): (f64, f64)) -> Result<LiveView, String> {
         let s = self.live_settings()?;
-        let (power, speed) = self.live_programmed()?;
         let pane = &self.live_pane;
         let power = Window::live_percent(&pane.power_text, "power")
             .and_then(|asked| live::power(&s, Target::Program, power, asked));
@@ -234,7 +250,10 @@ impl Window {
             );
             return false;
         }
-        let view = match self.live_view() {
+        let view = match self
+            .live_programmed_for_job()
+            .and_then(|programmed| self.live_view_from(programmed))
+        {
             Ok(v) => v,
             Err(e) => {
                 self.live_pane.note = Some(e);
