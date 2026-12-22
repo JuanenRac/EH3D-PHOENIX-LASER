@@ -53,7 +53,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Kern | 🟡 | wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG- und DXF-Zeichnungen und schneidet oder graviert sie ebenenweise (geordnete Konturen, Strahlbreite, Stege, Durchgänge, Schraffur) sowie ein Testraster Leistung gegen Vorschub; auf einem Computer mit normalen und beschädigten Eingaben getestet, nicht mit einer Sammlung echter Dateien. |
 | Kommandozeile | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) führt dieselben Funktionen wie die Bibliothek aus und gibt das Ergebnis aus; jeder Fehler kommt als Meldung und mit einem Exit-Code ungleich null zurück. |
 | Tests | 🟡 | 1408 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen und beschädigten Eingaben. |
-| Sicherheit | 🟡 | Reines sicheres Rust (`forbid(unsafe_code)`): nichts gerät bei den übergebenen Dateien in Panik und ein schlechter Wert ist ein Fehler mit Begründung; keine unabhängige Prüfung. |
+| Sicherheit | 🟡 | Reines sicheres Rust (`forbid(unsafe_code)`): nichts gerät bei den übergebenen Dateien in Panik und ein schlechter Wert ist ein Fehler mit Begründung. |
 | Fenster | 🟠 | Geschrieben (egui, `--features gui`) als Panel-Rahmen der Suite: ein Bild oder eine SVG-, DXF- oder LBRN2-Zeichnung öffnen oder ablegen, den Weg des Lasers sehen (der Schnitt in einer Farbe, der Leerweg abgeschwächt), die Ebenentabelle bearbeiten, die Modi für Text, QR-Code, Strichcode, Marken, Rahmen und Fokus, ein Kalibrierraster, Zoom und Verschieben, die Zeit schätzen, prüfen, Bericht, an den Server senden, exportieren; die Logik ist getestet, aber das Fenster wurde von keiner Person auf einem Bildschirm angesehen. |
 | Echte Hardware | 🔴 | Nicht erprobt: nichts davon wurde an einer Maschine ausgeführt. |
 | Dokumentation | 🟡 | README in acht Sprachen, das Changelog und die zwei aus `docs/` gezeichneten Bilder. |
@@ -187,7 +187,7 @@ Diese Bilder nimmt das Programm selbst mit `--shot` auf (siehe Schnellstart).
 | Die Ausgabedatei, über die Zeichnung oder die Einstellungen gewählt, aus denen sie entsteht | wird abgelehnt, im Fenster und in den Befehlen |
 | Ein an einen Server gesendetes Programm, ein Token, das gesehen werden könnte, oder eine Maschine, die angehalten und wieder gestartet wurde | das Programm wird vor dem Senden gegen die Grenzen der Maschine geprüft und eines, das durchfällt, wird nicht gesendet; das Token wird nie ausgegeben (nicht in einer Meldung, nicht in einem `Debug`), kommt aus der Einstellungsdatei oder der Umgebung und läuft im Klartext über einfaches HTTP, gilt also für ein vertrauenswürdiges Netz oder einen Tunnel (das Programm sagt es, wenn die Adresse öffentlich ist); der Halt ist der Not-Halt, der die Maschine verriegelt, bis ein Administrator sie freigibt, und einer verriegelten Maschine wird kein Programm gesendet |
 
-**Was nicht abgesichert ist:** Ein fehlerfrei erzeugtes Ergebnis ist kein geprüftes Ergebnis. Nichts hier kennt die Grenzen einer Maschine, und das Programm hatte keine unabhängige Prüfung. Eine Schwachstelle bitte privat melden (siehe [SECURITY.md](SECURITY.md)).
+**Was nicht abgesichert ist:** Ein fehlerfrei erzeugtes Ergebnis ist kein geprüftes Ergebnis. Nichts hier kennt die Grenzen einer Maschine. Eine Schwachstelle bitte privat melden (siehe [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Schnittstellen
 
@@ -446,7 +446,7 @@ EH3D-PHOENIX-LASER/
 
 **Bekannte Grenzen heute**
 
-* Es wurde nicht an einer Maschine und nicht mit einer Sammlung echter Dateien erprobt und hatte keine unabhängige Prüfung: nichts wurde gebrannt, die Prüfungen lesen das Programm als Text und der Server ist ein Ersatz.
+* Es wurde nicht an einer Maschine und nicht mit einer Sammlung echter Dateien erprobt: nichts wurde gebrannt, die Prüfungen lesen das Programm als Text und der Server ist ein Ersatz.
 * Der Leser für LBRN2-Projekte wurde an zwölf echten Projekten eines Laserherstellers gemessen und an nichts sonst: Bilder in einem Projekt, Formen eines Typs, der nicht darunter war, die Richtung der y-Achse und die abgerundete Ecke eines Rechtecks sind nicht bestätigt.
 * Eine Zeichnung wird in einer sicheren Teilmenge gelesen (kein `use` einer anderen Datei, kein Text, keine Verläufe oder Stile mit Selektoren; keine Schraffuren, kein Text und keine Bemaßungen in einer DXF); eine Kontur, die schmaler als der Strahl ist, wird nicht geschnitten, und das Programm sagt es; der Laser ist der eines GRBL-Controllers mit `M4`/`M3`.
 * Der QR-Code und der Strichcode werden von eigenen Lesern des Programms zurückgelesen; kein Scanner hat ein gebranntes Symbol gelesen, und das Fenster wurde von keiner Person auf einem Bildschirm angesehen.

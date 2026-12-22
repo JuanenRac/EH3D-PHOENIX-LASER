@@ -53,7 +53,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Cœur | 🟡 | transforme une image en points par tramage et écrit le G-code d'un laser qui brûle ligne par ligne avec une puissance dynamique et un dépassement, lit des dessins SVG et DXF et les découpe ou les grave par calque (contours ordonnés, largeur du faisceau, ponts, passes, hachures), et une grille d'essai puissance contre avance ; testé sur un ordinateur avec des entrées normales et abîmées, pas avec une collection de fichiers réels. |
 | Ligne de commande | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) exécute les mêmes fonctions que la bibliothèque et affiche le résultat ; chaque erreur revient sous forme de message et d'un code de sortie non nul. |
 | Tests | 🟡 | 1408 tests passent (`cargo test`), avec des cas normaux, des cas limites et des entrées abîmées. |
-| Sécurité | 🟡 | Rust sûr et simple (`forbid(unsafe_code)`) : rien ne panique sur les fichiers reçus et une mauvaise valeur est une erreur avec sa raison ; pas de revue indépendante. |
+| Sécurité | 🟡 | Rust sûr et simple (`forbid(unsafe_code)`) : rien ne panique sur les fichiers reçus et une mauvaise valeur est une erreur avec sa raison. |
 | Fenêtre | 🟠 | Écrite (egui, `--features gui`) comme le cadre de panneaux de la suite : ouvrir ou déposer une image ou un dessin SVG, DXF ou LBRN2, voir le trajet du laser (la découpe d'une couleur, le déplacement atténué), modifier le tableau des calques, les modes texte, code QR, code-barres, repères, cadre et focale, une grille d'étalonnage, zoom et déplacement, estimer la durée, vérifier, rapport, envoyer au serveur, exporter ; sa logique est testée, mais elle n'a pas été vue sur un écran par une personne. |
 | Matériel réel | 🔴 | Non essayé : rien ici n'a été exécuté sur une machine. |
 | Documentation | 🟡 | README en huit langues, le journal des modifications et les deux images dessinées depuis `docs/`. |
@@ -187,7 +187,7 @@ Ces images sont prises par le programme lui-même avec `--shot` (voir Démarrage
 | Le fichier de sortie choisi sur le dessin ou sur les réglages dont il provient | refusé, dans la fenêtre et dans les commandes |
 | Un programme envoyé à un serveur, un jeton qui pourrait être vu, ou une machine arrêtée puis relancée | le programme est vérifié contre les limites de la machine avant de partir et un programme qui échoue n'est pas envoyé ; le jeton n'est jamais imprimé (ni dans un message ni dans un `Debug`), vient du fichier de réglages ou de l'environnement et circule en clair sur du HTTP simple, donc pour un réseau de confiance ou un tunnel (le programme le dit quand l'adresse est publique) ; l'arrêt est l'arrêt d'urgence, qui verrouille la machine jusqu'à ce qu'un administrateur la libère, et on n'envoie aucun programme à une machine verrouillée |
 
-**Ce qui n'est pas défendu :** un résultat produit sans erreur n'est pas un résultat vérifié. Rien ici ne connaît les limites d'une machine et le programme n'a pas eu de revue indépendante. Signalez une vulnérabilité en privé (voir [SECURITY.md](SECURITY.md)).
+**Ce qui n'est pas défendu :** un résultat produit sans erreur n'est pas un résultat vérifié. Rien ici ne connaît les limites d'une machine. Signalez une vulnérabilité en privé (voir [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -446,7 +446,7 @@ EH3D-PHOENIX-LASER/
 
 **Limites connues aujourd'hui**
 
-* Il n'a pas été essayé sur une machine ni avec une collection de fichiers réels et n'a pas eu de revue indépendante : rien n'a été brûlé, les vérifications lisent le programme comme du texte et le serveur est un double.
+* Il n'a pas été essayé sur une machine ni avec une collection de fichiers réels : rien n'a été brûlé, les vérifications lisent le programme comme du texte et le serveur est un double.
 * Le lecteur de projets LBRN2 a été mesuré sur douze projets réels d'un fabricant de lasers et rien d'autre : les images dans un projet, les formes d'un type absent de ces projets, le sens de l'axe y et le coin arrondi d'un rectangle ne sont pas confirmés.
 * Un dessin est lu dans un sous-ensemble sûr (pas de `use` d'un autre fichier, de texte, de dégradés ni de styles à sélecteurs ; pas de hachures, de texte ni de cotes dans un DXF) ; un contour plus étroit que le faisceau n'est pas découpé et le programme le dit ; le laser est celui d'un contrôleur GRBL avec `M4`/`M3`.
 * Le code QR et le code-barres sont relus par des lecteurs propres au programme ; aucun lecteur optique n'a lu un symbole brûlé, et la fenêtre n'a pas été vue sur un écran par une personne.

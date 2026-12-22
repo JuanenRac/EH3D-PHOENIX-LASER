@@ -53,7 +53,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 | Nucleo | 🟡 | trasforma un'immagine in punti con la retinatura e scrive il G-code di un laser che brucia riga per riga con potenza dinamica ed extracorsa, legge disegni SVG e DXF e li taglia o li incide per livello (contorni ordinati, larghezza del fascio, ponticelli, passate, tratteggio), e una griglia di prova potenza contro avanzamento; provato su un computer con input normali e danneggiati, non con una raccolta di file reali. |
 | Riga di comando | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) esegue le stesse funzioni della libreria e stampa il risultato; ogni errore torna come messaggio e codice di uscita diverso da zero. |
 | Test | 🟡 | 1408 test passano (`cargo test`), con casi normali, casi limite e input danneggiati. |
-| Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo; nessuna revisione indipendente. |
+| Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo. |
 | Finestra | 🟠 | Scritta (egui, `--features gui`) come telaio di pannelli della suite: aprire o trascinare un'immagine o un disegno SVG, DXF o LBRN2, vedere il percorso del laser (il taglio in un colore, lo spostamento attenuato), modificare la tabella dei livelli, le modalità testo, codice QR, codice a barre, segni, cornice e fuoco, una griglia di calibrazione, zoom e spostamento, stimare il tempo, controllare, rapporto, inviare al server, esportare; la sua logica è testata, ma non è stata vista su uno schermo da una persona. |
 | Hardware reale | 🔴 | Non provato: nulla di questo è stato eseguito su una macchina. |
 | Documentazione | 🟡 | README in otto lingue, il changelog e le due immagini disegnate da `docs/`. |
@@ -187,7 +187,7 @@ Queste immagini sono scattate dal programma stesso con `--shot` (vedi Avvio rapi
 | Il file di uscita scelto sopra il disegno o le impostazioni da cui deriva | rifiutato, nella finestra e nei comandi |
 | Un programma inviato a un server, un token che potrebbe essere visto, o una macchina fermata e poi riavviata | il programma viene verificato rispetto ai limiti della macchina prima di partire e uno che non passa non viene inviato; il token non viene mai stampato (né in un messaggio né in un `Debug`), viene dal file delle impostazioni o dall'ambiente e viaggia in chiaro su HTTP semplice, quindi è per una rete fidata o un tunnel (il programma lo dice quando l'indirizzo è pubblico); l'arresto è quello di emergenza, che blocca la macchina finché un amministratore non la sblocca, e a una macchina bloccata non si invia alcun programma |
 
-**Cosa non è difeso:** un risultato prodotto senza errori non è un risultato verificato. Nulla qui conosce i limiti di una macchina e il programma non ha avuto revisione indipendente. Segnalate una vulnerabilità in privato (vedi [SECURITY.md](SECURITY.md)).
+**Cosa non è difeso:** un risultato prodotto senza errori non è un risultato verificato. Nulla qui conosce i limiti di una macchina. Segnalate una vulnerabilità in privato (vedi [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfacce
 
@@ -446,7 +446,7 @@ EH3D-PHOENIX-LASER/
 
 **Limiti noti oggi**
 
-* Non è stato provato su una macchina né con una raccolta di file reali e non ha avuto revisione indipendente: nulla è stato bruciato, i controlli leggono il programma come testo e il server è un sostituto.
+* Non è stato provato su una macchina né con una raccolta di file reali: nulla è stato bruciato, i controlli leggono il programma come testo e il server è un sostituto.
 * Il lettore dei progetti LBRN2 è stato misurato su dodici progetti reali di un produttore di laser e su nient'altro: le immagini dentro un progetto, le forme di un tipo assente da quei progetti, il verso dell'asse y e l'angolo arrotondato di un rettangolo non sono confermati.
 * Un disegno viene letto in un sottoinsieme sicuro (niente `use` di un altro file, testo, sfumature o stili con selettori; niente tratteggi, testo o quote in un DXF); un contorno più stretto del fascio non viene tagliato e il programma lo dice; il laser è quello di un controller GRBL con `M4`/`M3`.
 * Il codice QR e il codice a barre sono riletti da lettori propri del programma; nessuno scanner ha letto un simbolo bruciato, e la finestra non è stata vista su uno schermo da una persona.

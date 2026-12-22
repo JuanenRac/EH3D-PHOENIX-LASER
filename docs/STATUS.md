@@ -40,4 +40,3 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 * Nothing has been burnt: the checks read the program as text and the server is a stand-in.
 * The window has not been looked at on a screen by a person.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol.
-* The program has had no independent review.

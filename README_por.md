@@ -53,7 +53,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 | Núcleo | 🟡 | converte uma imagem em pontos por tramagem e escreve o G-code de um laser que queima linha a linha com potência dinâmica e sobrecurso, lê desenhos SVG e DXF e corta-os ou grava-os por camada (contornos ordenados, largura do feixe, pontes, passagens, hachura), e uma grelha de teste de potência contra avanço; testado num computador com entradas normais e danificadas, não com uma coleção de ficheiros reais. |
 | Linha de comandos | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) executa as mesmas funções que a biblioteca e imprime o resultado; cada erro volta como mensagem e código de saída diferente de zero. |
 | Testes | 🟡 | 1408 testes passam (`cargo test`), com casos normais, casos-limite e entradas danificadas. |
-| Segurança | 🟡 | Rust seguro e simples (`forbid(unsafe_code)`): nada entra em pânico com os ficheiros recebidos e um valor mau é um erro com o seu motivo; sem revisão independente. |
+| Segurança | 🟡 | Rust seguro e simples (`forbid(unsafe_code)`): nada entra em pânico com os ficheiros recebidos e um valor mau é um erro com o seu motivo. |
 | Janela | 🟠 | Escrita (egui, `--features gui`) como a moldura de painéis da suite: abrir ou largar uma imagem ou um desenho SVG, DXF ou LBRN2, ver o percurso do laser (o corte numa cor, a deslocação atenuada), editar a tabela de camadas, os modos de texto, código QR, código de barras, marcas, moldura e foco, uma grelha de calibração, zoom e deslocamento, estimar o tempo, verificar, relatório, enviar para o servidor, exportar; a sua lógica está testada, mas a janela não foi vista por uma pessoa num ecrã. |
 | Hardware real | 🔴 | Não experimentado: nada disto foi executado numa máquina. |
 | Documentação | 🟡 | README em oito idiomas, o registo de alterações e as duas imagens desenhadas a partir de `docs/`. |
@@ -187,7 +187,7 @@ Estas imagens são tiradas pelo próprio programa com `--shot` (ver Início ráp
 | O ficheiro de saída escolhido por cima do desenho ou das definições de que provém | recusado, na janela e nos comandos |
 | Um programa enviado para um servidor, um token que poderia ser visto, ou uma máquina que foi parada e voltou a arrancar | o programa é verificado contra os limites da máquina antes de sair e um que falhe não é enviado; o token nunca é impresso (nem numa mensagem nem num `Debug`), vem do ficheiro de definições ou do ambiente e viaja em claro por HTTP simples, por isso é para uma rede de confiança ou um túnel (o programa diz-o quando o endereço é público); a paragem é a de emergência, que bloqueia a máquina até um administrador a libertar, e a uma máquina bloqueada não se envia nenhum programa |
 
-**O que não é defendido:** um resultado produzido sem erros não é um resultado verificado. Nada aqui conhece os limites de uma máquina e o programa não teve revisão independente. Comunique uma vulnerabilidade em privado (ver [SECURITY.md](SECURITY.md)).
+**O que não é defendido:** um resultado produzido sem erros não é um resultado verificado. Nada aqui conhece os limites de uma máquina. Comunique uma vulnerabilidade em privado (ver [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -446,7 +446,7 @@ EH3D-PHOENIX-LASER/
 
 **Limites conhecidos hoje**
 
-* Não foi experimentado numa máquina nem com uma coleção de ficheiros reais e não teve revisão independente: nada foi queimado, as verificações leem o programa como texto e o servidor é um substituto.
+* Não foi experimentado numa máquina nem com uma coleção de ficheiros reais: nada foi queimado, as verificações leem o programa como texto e o servidor é um substituto.
 * O leitor de projetos LBRN2 foi medido com doze projetos reais de um fabricante de lasers e com mais nada: as imagens dentro de um projeto, as formas de um tipo que não estava entre eles, o sentido do eixo y e o canto arredondado de um retângulo não estão confirmados.
 * Um desenho é lido num subconjunto seguro (sem `use` de outro ficheiro, texto, gradientes nem estilos com seletores; sem hachuras, texto nem cotas num DXF); um contorno mais estreito do que o feixe não é cortado e o programa di-lo; o laser é o de um controlador GRBL com `M4`/`M3`.
 * O código QR e o código de barras são relidos por leitores do próprio programa; nenhum leitor ótico leu um símbolo queimado, e a janela não foi vista por uma pessoa num ecrã.

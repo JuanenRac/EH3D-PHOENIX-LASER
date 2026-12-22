@@ -53,7 +53,7 @@ Each line is one part of this repository and the light says how far it is today.
 | Core | 🟡 | turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG and DXF drawings and cuts or engraves them by layer (ordered contours, beam width, bridges, passes, hatch), and a power-against-feed test grid; tested on a computer with normal and damaged input, not with a collection of real files. |
 | Command line | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) runs the same functions as the library and prints the result; every error comes back as a message and a non-zero exit code. |
 | Tests | 🟡 | 1408 tests pass (`cargo test`), with normal cases, edge cases and damaged input. |
-| Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason; no independent review. |
+| Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason. |
 | Window | 🟠 | Written (egui, `--features gui`) as the docking frame of the suite: open or drop a picture or an SVG, DXF or LBRN2 drawing, see the path of the laser (the cut in one colour, the travel dim), edit the table of layers, the modes for text, QR code, barcode, marks, frame and focus, a calibration grid, zoom and pan, estimate the time, check, report, send to the server, export; its logic is tested, but it has not been looked at on a screen by a person. |
 | Real hardware | 🔴 | Not tried: nothing here has been run on a machine. |
 | Documentation | 🟡 | README in eight languages, the changelog and the two pictures drawn from `docs/`. |
@@ -187,7 +187,7 @@ These pictures are taken by the program itself with `--shot` (see Quick start).
 | The output file chosen over the drawing or the settings it is made from | refused, in the window and in the commands |
 | A program sent to a server, a token that could be seen, or a machine that was stopped and started again | the program is checked against the limits of the machine before it leaves and one that fails is not sent; the token is never printed (not in a message, not in a `Debug`), comes from the settings file or the environment and travels in the clear over plain HTTP, so it is for a network you trust or a tunnel (the program says so when the address is public); the stop is the emergency stop, which latches the machine until an administrator releases it, and a latched machine is not sent a program |
 
-**What is not defended:** a result that was produced cleanly is not a verified result. Nothing here knows the limits of a machine, and the program has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
+**What is not defended:** a result that was produced cleanly is not a verified result. Nothing here knows the limits of a machine. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -446,7 +446,7 @@ EH3D-PHOENIX-LASER/
 
 **Known limits today**
 
-* It has not been tried on a machine nor with a collection of real files, and it has had no independent review: nothing has been burnt, the checks read the program as text and the server is a stand-in.
+* It has not been tried on a machine nor with a collection of real files: nothing has been burnt, the checks read the program as text and the server is a stand-in.
 * The reader of LBRN2 projects was measured on twelve real projects of one laser maker and on nothing else: pictures inside a project, shapes of a type that was not among them, the orientation of the y axis and the rounded corner of a rectangle are not confirmed.
 * A drawing is read in a safe subset (no `use` of another file, text, gradients or styles with selectors; no hatches, text or dimensions in a DXF); a contour narrower than the beam is not cut and the program says so; the laser is the one of a GRBL controller with `M4`/`M3`.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol, and the window has not been looked at on a screen by a person.

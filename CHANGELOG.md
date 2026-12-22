@@ -14,6 +14,8 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The texts that said the program had no independent review are taken out:** the status table and the closing notes of the eight README files, `docs/STATUS.md`, `SECURITY.md` and the row of `docs/NOT_YET.md` no longer say it. Nothing else about what was tried changes: nothing has been burnt and the server is a stand-in.
+
 - The README now starts with the name and e-mail of the author.
 
 - **The released packages can open a serial port:** they are built with the feature `serial`. It stays off: `grbl` opens a port only with `[grbl] serial = on` and `--confirm-open` at every use. CI tests the combination of the packages (`gui,serial`) on Linux and Windows. No real port or controller was tried.
