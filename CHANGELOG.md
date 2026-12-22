@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **`currentColor` of an SVG is the colour of the element:** a `stroke` or `fill` that says `currentColor`, as icon and drawing libraries write it, now takes the `color` in force (also from a style rule); before, it was passed over, so such shapes came in black and on the wrong layer, or were not drawn at all. Tests in `tests/svg_css.rs`.
+
 - **Hatches of a DXF with curved edges keep their outline:** the edges of a hatch that are arcs of an ellipse or splines are now drawn (the lines of a fill pattern are also cut against them); before, they were skipped and the outline came out with a straight chord in their place, or not at all. Tests in `tests/dxf_hatch.rs`, on hatches written for them, not on one made by a drawing program.
 
 - **The check of a program no longer passes work it cannot follow:** an arc in the plane G18 or G19 (which swings the head over a part of the bed that its two ends do not show), G28 or G30 with the laser on, and a burn that comes after the head was sent to a place that the controller keeps (G28, G30, or G53 on the line) or under a work offset from G55 to G59 now fail the check, like any other thing that cannot be judged. Travelling with the laser off, and G54, say nothing against the program; an absolute move that names both axes says where the head is again. Tests in `tests/gcode_edge_cases.rs`.

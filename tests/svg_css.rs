@@ -234,3 +234,17 @@ fn a_longer_selector_weighs_more_than_a_shorter_one() {
     ));
     assert_eq!(colors(&d), ["#ff0000"]);
 }
+
+#[test]
+fn current_color_takes_the_color_of_the_element_that_is_drawn() {
+    let body = format!("<g color=\"red\" stroke=\"currentColor\"><path {LINE}/><path color=\"blue\" {LINE}/></g><path style=\"color: #0f0; stroke: currentColor\" {LINE}/><path stroke=\"currentColor\" {LINE}/>");
+    assert_eq!(
+        colors(&svg(&body)),
+        ["#ff0000", "#0000ff", "#00ff00", "#000000"]
+    );
+    // a rule of a style gives the color too
+    let ruled = svg(&format!(
+        "<style>.a {{ color: red }}</style><path class=\"a\" fill=\"currentColor\" {LINE}/>"
+    ));
+    assert_eq!(colors(&ruled), ["#ff0000"]);
+}

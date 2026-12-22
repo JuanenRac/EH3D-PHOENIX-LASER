@@ -269,6 +269,8 @@ fn page_mm(text: &str, px_mm: f64) -> Option<f64> {
 enum Paint {
     None,
     Color(String),
+    /// `currentColor`: the `color` of the element that is drawn.
+    Current,
 }
 
 /// What a value of `stroke` or `fill` says: a new paint, or `None` when it changes nothing (`inherit`, `currentColor`).
@@ -888,6 +890,8 @@ struct Ctx {
     m: Mat,
     stroke: Paint,
     fill: Paint,
+    /// The `color` in force, black when the file gives none.
+    current: String,
     layer: String,
     hidden: bool,
     /// The millimetres of a unit of the drawing.
@@ -912,10 +916,21 @@ impl Ctx {
             c.hidden = true;
         }
         let mut warn = false;
-        if let Some(p) = prop(attrs, "stroke").and_then(|v| paint_of(&v, &mut warn)) {
+        if let Some(Paint::Color(p)) = prop(attrs, "color").and_then(|v| paint_of(&v, &mut warn)) {
+            c.current = p;
+        }
+        // `currentColor` is kept as it is written and resolved where it is drawn, so that a shape takes its own `color`
+        let paint = |v: String, warn: &mut bool| {
+            if v.trim().eq_ignore_ascii_case("currentcolor") {
+                Some(Paint::Current)
+            } else {
+                paint_of(&v, warn)
+            }
+        };
+        if let Some(p) = prop(attrs, "stroke").and_then(|v| paint(v, &mut warn)) {
             c.stroke = p;
         }
-        if let Some(p) = prop(attrs, "fill").and_then(|v| paint_of(&v, &mut warn)) {
+        if let Some(p) = prop(attrs, "fill").and_then(|v| paint(v, &mut warn)) {
             c.fill = p;
         }
         if warn {
@@ -931,10 +946,12 @@ impl Ctx {
 
     /// The colour a shape is drawn with: the stroke, or the fill when there is no stroke.
     fn color(&self) -> Option<String> {
-        match (&self.stroke, &self.fill) {
-            (Paint::Color(c), _) | (Paint::None, Paint::Color(c)) => Some(c.clone()),
-            _ => None,
-        }
+        let shown = |p: &Paint| match p {
+            Paint::None => None,
+            Paint::Color(c) => Some(c.clone()),
+            Paint::Current => Some(self.current.clone()),
+        };
+        shown(&self.stroke).or_else(|| shown(&self.fill))
     }
 }
 
@@ -1461,7 +1478,14 @@ const MAX_RULES: usize = 2000;
 /// The longest style that is read (characters).
 const MAX_CSS_CHARS: usize = 200_000;
 /// The properties of a rule that are taken: the ones that change what is drawn and in which colour.
-const CSS_PROPERTIES: [&str; 5] = ["fill", "stroke", "display", "text-anchor", "font-size"];
+const CSS_PROPERTIES: [&str; 6] = [
+    "fill",
+    "stroke",
+    "display",
+    "text-anchor",
+    "font-size",
+    "color",
+];
 
 /// What a rule picks: an element name (or any when none), an id and some classes.
 #[derive(Debug, Clone, PartialEq)]
@@ -1829,6 +1853,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         layer: "default".to_string(),
         hidden: false,
         user_mm: px_mm,
+        current: "#000000".to_string(),
         inside: None,
     };
     let mut reader = Reader {
