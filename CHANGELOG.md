@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Style rules of an SVG that look around an element are applied:** descendant and child selectors (`g path`, `.cut > path`, `#frame .score`) now give their paint to the elements they match, so a drawing that sorts its cut and score lines by group comes in with the right colours and layers of settings; before, such rules were skipped with a note. Siblings, attributes and pseudo classes are still not read. Tests in `tests/svg_css.rs`.
+
 - **The attributes of the blocks of a DXF are drawn:** the values of the attributes of an inserted block (`ATTRIB`, such as a serial number or a part name on a title block) and the constant attributes of its definition are drawn with the stroke font, unless the drawing hides them; before, they were skipped as an entity that is not supported. Tests in `tests/drawn_text.rs`, on drawings written for them.
 
 - **Aligned, fitted and middle texts of a DXF are drawn:** a `TEXT` that is aligned or fitted between two points now takes the length and the direction of that line (aligned scales the letters, fitted only their width) and one justified in the middle is centred on its point; before, all three were left out of the drawing with a note. Tests in `tests/drawn_text.rs`, on drawings written for them.

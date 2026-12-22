@@ -109,9 +109,9 @@ fn comments_capitals_important_and_other_properties_are_taken_out() {
 #[test]
 fn a_selector_that_is_not_a_tag_a_class_or_an_id_is_skipped_with_a_note() {
     for selector in [
-        ".a path",
-        ".a > path",
         "path:hover",
+        "> path",
+        ".a >",
         "path[d]",
         "path + path",
         ".",
@@ -129,7 +129,7 @@ fn a_selector_that_is_not_a_tag_a_class_or_an_id_is_skipped_with_a_note() {
     }
     // a list keeps the selectors it can read
     let d = svg(&format!(
-        "<style>.a path, .a {{ fill: none; stroke: red }}</style><path class=\"a\" {LINE}/>"
+        "<style>.a + path, .a {{ fill: none; stroke: red }}</style><path class=\"a\" {LINE}/>"
     ));
     assert_eq!(colors(&d), ["#ff0000"]);
     assert!(d.warnings.iter().any(|w| w.contains("selector")));
@@ -197,4 +197,40 @@ fn a_fuzz_of_styles_with_a_fixed_seed_never_panics() {
             assert!(s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite()));
         }
     }
+}
+
+#[test]
+fn a_selector_can_ask_for_what_the_element_is_inside_of() {
+    let color = |selector: &str, body: &str| {
+        let d = svg(&format!(
+            "<style>{selector} {{ fill: none; stroke: red }}</style>{body}"
+        ));
+        assert!(
+            !d.warnings.iter().any(|w| w.contains("selector")),
+            "{selector}: {:?}",
+            d.warnings
+        );
+        colors(&d)[0] == "#ff0000"
+    };
+    let deep = format!("<g class=\"a\"><g id=\"b\"><path {LINE}/></g></g>");
+    let near = format!("<g class=\"a\"><path {LINE}/></g>");
+    let out = format!("<g class=\"z\"><path {LINE}/></g>");
+    for body in [&deep, &near] {
+        assert!(color(".a path", body));
+        assert!(color("g path", body));
+    }
+    assert!(!color(".a path", &out));
+    assert!(color(".a > path", &near));
+    assert!(!color(".a > path", &deep));
+    assert!(color(".a>#b>path", &deep));
+    assert!(color(".a g path", &deep));
+    assert!(!color("#b .a path", &deep));
+}
+
+#[test]
+fn a_longer_selector_weighs_more_than_a_shorter_one() {
+    let d = svg(&format!(
+        "<style>.a path {{ fill: none; stroke: red }} path {{ stroke: blue }}</style><g class=\"a\"><path {LINE}/></g>"
+    ));
+    assert_eq!(colors(&d), ["#ff0000"]);
 }

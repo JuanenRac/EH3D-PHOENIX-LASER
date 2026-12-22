@@ -13,7 +13,7 @@
 //!
 //! A `text` is drawn with the font of strokes of the program (capitals and its own shapes, a guess at its size and place: see `Reader::text_element`).
 //!
-//! The rules of a `style` element whose selector is a tag, a class or an id (`path`, `.a`, `#b`, `path.a`, in a list with commas) give their `fill`, `stroke`, `display`, `text-anchor` and
+//! The rules of a `style` element whose selector is made of tags, classes and ids (`path`, `.a`, `#b`, `path.a`, `g path`, `.a > path`, in a list with commas) give their `fill`, `stroke`, `display`, `text-anchor` and
 //! `font-size` to the elements that match, over the presentation attributes and under the `style` attribute; any other selector, an `@` rule and any other property are skipped.
 //!
 //! It never runs or fetches anything: scripts, images, a `use` of another file or an address, styles with other selectors, filters and every other element it does not know are skipped
@@ -892,6 +892,8 @@ struct Ctx {
     hidden: bool,
     /// The millimetres of a unit of the drawing.
     user_mm: f64,
+    /// The groups the element is inside of, the nearest first, for the selectors of a style that look around.
+    inside: Option<std::rc::Rc<Ancestor>>,
 }
 
 impl Ctx {
@@ -1163,13 +1165,14 @@ impl<'a> Reader<'a> {
                             limits.max_depth
                         ));
                     }
-                    let attrs = self.styled(&name, &attrs);
                     let parent = stack
                         .last()
                         .map_or_else(|| base.clone(), |(_, c)| c.clone());
+                    let attrs = self.styled(&name, &attrs, parent.inside.as_deref());
                     let symbol = is_root && name == "symbol";
                     if name == "svg" || name == "g" || name == "a" || name == "switch" || symbol {
                         let mut ctx = parent.derive(&attrs, &mut self.col);
+                        ctx.inside = Some(Ancestor::of(&name, &attrs, parent.inside.clone()));
                         if symbol {
                             symbol_frame(&attrs, &mut ctx, symbol_size);
                         } else if name == "svg" && !self.root_seen {
@@ -1265,7 +1268,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads the rules of a `style` element: a tag, a class or an id (alone or joined, as `path.a`, or in a list with commas) with its declarations of paint (`fill`, `stroke`,
-    /// `display`, `text-anchor` and `font-size`). A rule with another kind of selector (a descendant, a child, an attribute, a pseudo class), an `@` rule and a property that is not
+    /// `display`, `text-anchor` and `font-size`). A selector may also ask for what the element is inside of (`g path`, `.a > path`); a rule with another kind of selector (a sibling, an attribute, a pseudo class), an `@` rule and a property that is not
     /// listed are skipped, and the selectors that are skipped are said in a note.
     fn add_css(&mut self, css: &str) {
         let parsed = parse_css(css, self.rules.len());
@@ -1278,7 +1281,7 @@ impl<'a> Reader<'a> {
             self.rules.push(rule);
         }
         if parsed.skipped_selector {
-            self.col.warn("a style rule with a selector that is not a tag, a class or an id (a descendant, a child, an attribute or a pseudo class) was skipped");
+            self.col.warn("a style rule with a selector that is not made of tags, classes and ids (a sibling, an attribute or a pseudo class) was skipped");
         }
         if parsed.skipped_at {
             self.col
@@ -1292,6 +1295,7 @@ impl<'a> Reader<'a> {
         &self,
         name: &str,
         attrs: &'x [(String, String)],
+        inside: Option<&Ancestor>,
     ) -> std::borrow::Cow<'x, [(String, String)]> {
         if self.rules.is_empty() {
             return std::borrow::Cow::Borrowed(attrs);
@@ -1303,7 +1307,7 @@ impl<'a> Reader<'a> {
         let mut hits: Vec<&Rule> = self
             .rules
             .iter()
-            .filter(|r| r.selector.matches(name, id, &classes))
+            .filter(|r| r.selector.matches(name, id, &classes, inside))
             .collect();
         if hits.is_empty() {
             return std::borrow::Cow::Borrowed(attrs);
@@ -1465,18 +1469,94 @@ struct Selector {
     tag: Option<String>,
     id: Option<String>,
     classes: Vec<String>,
+    /// What has to be around the element: the parts to the left of this one, the nearest first, and whether each is the parent (`>`) or any ancestor.
+    around: Vec<(Selector, bool)>,
+}
+
+/// An element that others are inside of, for the selectors that look around: its name, its id, its classes and what it is inside of.
+struct Ancestor {
+    name: String,
+    id: Option<String>,
+    classes: Vec<String>,
+    parent: Option<std::rc::Rc<Ancestor>>,
+}
+
+impl Ancestor {
+    fn of(
+        name: &str,
+        attrs: &[(String, String)],
+        parent: Option<std::rc::Rc<Ancestor>>,
+    ) -> std::rc::Rc<Ancestor> {
+        std::rc::Rc::new(Ancestor {
+            name: name.to_string(),
+            id: get(attrs, "id").map(str::to_string),
+            classes: get(attrs, "class")
+                .map(|c| c.split_whitespace().map(str::to_string).collect())
+                .unwrap_or_default(),
+            parent,
+        })
+    }
 }
 
 impl Selector {
-    fn matches(&self, name: &str, id: Option<&str>, classes: &[&str]) -> bool {
+    /// Whether the last part of the selector picks an element of this name, id and classes.
+    fn picks(&self, name: &str, id: Option<&str>, classes: &[&str]) -> bool {
         self.tag.as_deref().is_none_or(|t| t == name)
             && self.id.as_deref().is_none_or(|want| id == Some(want))
             && self.classes.iter().all(|c| classes.contains(&c.as_str()))
     }
 
+    fn matches(
+        &self,
+        name: &str,
+        id: Option<&str>,
+        classes: &[&str],
+        inside: Option<&Ancestor>,
+    ) -> bool {
+        if !self.picks(name, id, classes) {
+            return false;
+        }
+        if self.around.is_empty() {
+            return true;
+        }
+        let mut chain: Vec<&Ancestor> = Vec::new();
+        let mut at = inside;
+        while let Some(a) = at {
+            chain.push(a);
+            at = a.parent.as_deref();
+        }
+        // the places of the chain (the element is at 0, its parent at 1) where the parts read so far can stand
+        let mut places: Vec<usize> = vec![0];
+        for (part, parent_only) in &self.around {
+            let picks = |k: usize| {
+                let a = chain[k - 1];
+                let classes: Vec<&str> = a.classes.iter().map(String::as_str).collect();
+                part.picks(&a.name, a.id.as_deref(), &classes)
+            };
+            places = if *parent_only {
+                places
+                    .iter()
+                    .map(|p| p + 1)
+                    .filter(|&k| k <= chain.len() && picks(k))
+                    .collect()
+            } else {
+                let from = places.first().map_or(chain.len(), |p| p + 1);
+                (from..=chain.len()).filter(|&k| picks(k)).collect()
+            };
+            if places.is_empty() {
+                return false;
+            }
+        }
+        true
+    }
+
     /// The weight of a selector: an id counts more than any number of classes and a class more than a tag.
     fn specificity(&self) -> usize {
-        usize::from(self.id.is_some()) * 10_000
+        self.around
+            .iter()
+            .map(|(part, _)| part.specificity())
+            .sum::<usize>()
+            + usize::from(self.id.is_some()) * 10_000
             + self.classes.len() * 100
             + usize::from(self.tag.is_some())
     }
@@ -1497,8 +1577,42 @@ struct Css {
     skipped_at: bool,
 }
 
-/// A selector that is a tag, a class and an id in any mix with no space (`path`, `.a`, `#b`, `path.a.b`, `*`), or none when it is anything else.
+/// A selector made of parts that are a tag, classes and an id (`path`, `.a`, `#b`, `path.a.b`, `*`), joined by a space (inside of) or by `>` (child of), or none when it is anything else.
 fn parse_selector(text: &str) -> Option<Selector> {
+    // the parts of the selector, from left to right, and whether each is the child (`>`) of the one before it
+    let spaced = text.replace('>', " > ");
+    let mut parts: Vec<(Selector, bool)> = Vec::new();
+    let mut child = false;
+    for word in spaced.split_whitespace() {
+        if word == ">" {
+            if child || parts.is_empty() {
+                return None;
+            }
+            child = true;
+            continue;
+        }
+        parts.push((parse_compound(word)?, child));
+        child = false;
+        if parts.len() > MAX_SELECTOR_PARTS {
+            return None;
+        }
+    }
+    if child {
+        return None;
+    }
+    let (mut last, mut parent_only) = parts.pop()?;
+    while let Some((part, next)) = parts.pop() {
+        last.around.push((part, parent_only));
+        parent_only = next;
+    }
+    Some(last)
+}
+
+/// The most parts of a selector that is read.
+const MAX_SELECTOR_PARTS: usize = 8;
+
+/// One part of a selector: a tag, classes and an id with no space between them.
+fn parse_compound(text: &str) -> Option<Selector> {
     let t = text.trim();
     if t.is_empty() {
         return None;
@@ -1512,6 +1626,7 @@ fn parse_selector(text: &str) -> Option<Selector> {
         tag: None,
         id: None,
         classes: Vec::new(),
+        around: Vec::new(),
     };
     // cut `t` before each `.` or `#` and read the pieces
     let mut pieces: Vec<(char, &str)> = Vec::new();
@@ -1714,6 +1829,7 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         layer: "default".to_string(),
         hidden: false,
         user_mm: px_mm,
+        inside: None,
     };
     let mut reader = Reader {
         text,
