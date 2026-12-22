@@ -529,6 +529,15 @@ impl Reader<'_> {
             "HATCH" => self.hatch(g, &layer, color.as_deref())?,
             "SOLID" | "TRACE" => self.solid(g, &layer, color.as_deref())?,
             "TEXT" | "MTEXT" => self.text_entity(g, &kind, &layer, color.as_deref())?,
+            // the value of an attribute of a block that was inserted: a text of its own, at its own place (bit 1 of its flags hides it)
+            "ATTRIB" if float(g, 70).is_some_and(|v| (v as i64) & 1 == 1) => {}
+            "ATTRIB" => self.text_entity(g, &kind, &layer, color.as_deref())?,
+            // the definition of an attribute in a block: only a constant and visible one is part of every insert; the others give their value in an `ATTRIB`
+            "ATTDEF" if self.depth > 0 => {
+                if float(g, 70).is_some_and(|v| (v as i64) & 3 == 2) {
+                    self.text_entity(g, &kind, &layer, color.as_deref())?;
+                }
+            }
             "DIMENSION" | "ARC_DIMENSION" | "LARGE_RADIAL_DIMENSION" => self.dimensions += 1,
             other => self.col.warn(format!(
                 "{other} entities are not supported and were skipped"
@@ -582,7 +591,9 @@ impl Reader<'_> {
             (a % 3, a / 3, false)
         } else {
             let h = justification;
-            let v = float(g, 73).map_or(0, |v| v as i64);
+            // the vertical justification of an attribute is in another group than that of a text
+            let group = if kind == "TEXT" { 73 } else { 74 };
+            let v = float(g, group).map_or(0, |v| v as i64);
             if !(0..=5).contains(&h) || !(0..=3).contains(&v) || (h > 2 && v != 0) {
                 self.col.warn(format!(
                     "TEXT with a justification that does not exist ({h} {v}) was skipped"

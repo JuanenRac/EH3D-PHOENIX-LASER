@@ -348,3 +348,37 @@ fn an_aligned_dxf_text_with_no_length_is_skipped_with_a_note() {
         assert!(d.warnings.iter().any(|w| w.contains("aligned or fitted")));
     }
 }
+
+/// A drawing with a block `B` that has the given entities, and the given entities of the drawing.
+fn with_block(block: &str, entities: &str) -> Drawing {
+    let text = format!(
+        "0\nSECTION\n2\nBLOCKS\n0\nBLOCK\n2\nB\n10\n0\n20\n0\n{block}0\nENDBLK\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n{entities}0\nENDSEC\n0\nEOF\n"
+    );
+    read_dxf(text.as_bytes(), &ReadOptions::default()).unwrap()
+}
+
+#[test]
+fn the_values_of_the_attributes_of_an_inserted_block_are_drawn() {
+    let attrib = "0\nINSERT\n8\n0\n66\n1\n2\nB\n10\n100\n20\n100\n0\nATTRIB\n8\nTAGS\n10\n105\n20\n102\n40\n5\n1\nSN42\n2\nSERIAL\n70\n0\n0\nSEQEND\n";
+    let d = with_block("", attrib);
+    let text = dxf("0\nTEXT\n8\nTAGS\n10\n105\n20\n102\n40\n5\n1\nSN42\n");
+    assert_eq!(d.shapes.len(), text.shapes.len(), "{:?}", d.warnings);
+    assert_eq!(bbox(&d), bbox(&text));
+    assert!(d.shapes.iter().all(|s| s.layer == "TAGS"));
+    assert!(!d.warnings.iter().any(|w| w.contains("not supported")));
+    // a hidden attribute is not drawn
+    let hidden = with_block("", &attrib.replace("70\n0\n0\nSEQEND", "70\n1\n0\nSEQEND"));
+    assert!(hidden.shapes.is_empty());
+}
+
+#[test]
+fn a_constant_attribute_of_a_block_is_drawn_with_each_insert_and_a_template_is_not() {
+    let insert = "0\nINSERT\n8\n0\n2\nB\n10\n10\n20\n0\n";
+    let constant = "0\nATTDEF\n8\n0\n10\n0\n20\n0\n40\n5\n1\nREV\n2\nT\n70\n2\n";
+    let d = with_block(constant, insert);
+    assert!(!d.shapes.is_empty(), "{:?}", d.warnings);
+    assert!(near(bbox(&d).0, 10.0));
+    let template = with_block(&constant.replace("70\n2", "70\n0"), insert);
+    assert!(template.shapes.is_empty());
+    assert!(!template.warnings.iter().any(|w| w.contains("ATTDEF")));
+}

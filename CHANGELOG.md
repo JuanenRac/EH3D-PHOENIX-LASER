@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The attributes of the blocks of a DXF are drawn:** the values of the attributes of an inserted block (`ATTRIB`, such as a serial number or a part name on a title block) and the constant attributes of its definition are drawn with the stroke font, unless the drawing hides them; before, they were skipped as an entity that is not supported. Tests in `tests/drawn_text.rs`, on drawings written for them.
+
 - **Aligned, fitted and middle texts of a DXF are drawn:** a `TEXT` that is aligned or fitted between two points now takes the length and the direction of that line (aligned scales the letters, fitted only their width) and one justified in the middle is centred on its point; before, all three were left out of the drawing with a note. Tests in `tests/drawn_text.rs`, on drawings written for them.
 
 - **Accented letters are burnt:** the stroke font has the accented capitals of Spanish, French, German, Italian and Portuguese (and `Ø`, `Å`, `ß`, `¡`, `¿`); a lower case accented letter is burnt as its capital, as the other letters are. The letter under a mark is drawn lower, so a line keeps its height. Before, `text` refused a word such as `CAÑÓN` and the texts of a drawing left those letters blank. Tests in `tests/stroke_font.rs`; nothing was burnt, and Japanese and Chinese characters are still not in the font.
