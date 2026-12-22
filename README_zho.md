@@ -423,6 +423,7 @@ EH3D-PHOENIX-LASER/
 │   ├── REQUIREMENTS.md                          需求登记表：每项的状态、证据和测试
 │   ├── SCOPE.md                                 用途、不做什么以及永远不由它决定的事
 │   ├── STATUS.md                                已有的、缺少的和仍未决定的
+│   ├── THREAT_MODEL.md                          威胁模型：保护什么、不信任什么
 │   ├── structure.json                           结构图数据
 │   ├── vector-settings.md                       矢量作业设置文件，逐项说明
 │   ├── materials.md                             材料库，逐项说明
@@ -479,6 +480,7 @@ README 和文本提供英语、西班牙语、法语、意大利语、德语、�
 * [范围](docs/SCOPE.md)： 程序的用途、不做什么，以及永远不由它决定的事。
 * [需求](docs/REQUIREMENTS.md)： 功能登记表、每项的状态以及证明它的测试。
 * [状态](docs/STATUS.md)： 已有的、缺少的和仍未决定的。
+* [威胁模型](docs/THREAT_MODEL.md)： 程序保护什么、不信任什么以及仍未解决的问题。
 * [暂不包含](docs/NOT_YET.md)： 本版本暂不包含的好想法。
 * [修改仓库的规则](AGENTS.md)： 修改本仓库的人需要遵守的规则。
 * [架构与结构数据](docs/architecture.json)：绘制两张图所用的数据。

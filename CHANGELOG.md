@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages and listed in the Repository Structure): what the program protects, what it does not trust, the entry points (the reader of G-code, the serial port, the live adjustment, the test fire, the generators and the link to the server), the controls that stand and what stays open, among it that nothing was tried on a real laser.
+
 ### Fixed
 
 - **The check of a program no longer passes work it cannot follow:** an arc in the plane G18 or G19 (which swings the head over a part of the bed that its two ends do not show), G28 or G30 with the laser on, and a burn that comes after the head was sent to a place that the controller keeps (G28, G30, or G53 on the line) or under a work offset from G55 to G59 now fail the check, like any other thing that cannot be judged. Travelling with the laser off, and G54, say nothing against the program; an absolute move that names both axes says where the head is again. Tests in `tests/gcode_edge_cases.rs`.
