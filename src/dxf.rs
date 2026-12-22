@@ -720,8 +720,8 @@ impl Reader<'_> {
         self.emit(layer, color, pts, true)
     }
 
-    /// A `HATCH`: the outlines of its boundary paths are drawn as closed shapes (a polyline path, or edges that are lines and arcs of a circle chained one after the other). The pattern that
-    /// fills the area is not drawn and an edge that is an ellipse or a spline is skipped, each with a note.
+    /// A `HATCH`: the outlines of its boundary paths are drawn as closed shapes (a polyline path, or edges that are lines, arcs of a circle or of an ellipse and splines, chained one after the other). The pattern that
+    /// fills the area is drawn only when `dxf_hatch_fill` is on, and an edge that cannot be read is skipped, each with a note.
     fn hatch(&mut self, g: &[Group], layer: &str, color: Option<&str>) -> Result<(), String> {
         let u = self.unit;
         let (tol, max) = (self.tol(), self.max_seg());
@@ -835,6 +835,24 @@ impl Reader<'_> {
                             }
                         }
                     }
+                    "3" | "4" => {
+                        let curve = if kind.trim() == "3" {
+                            self.ellipse_edge(e)
+                        } else {
+                            self.spline_edge(e)
+                        };
+                        match curve {
+                            // the first point of a curve that follows another edge is the point where that one ended
+                            Some(curve) => {
+                                let joined = pts
+                                    .last()
+                                    .zip(curve.first())
+                                    .is_some_and(|(&a, &b)| dist2(a, b) < 1e-12);
+                                pts.extend(curve.into_iter().skip(usize::from(joined)));
+                            }
+                            None => lost_edges = true,
+                        }
+                    }
                     _ => lost_edges = true,
                 }
             }
@@ -851,7 +869,7 @@ impl Reader<'_> {
         }
         if lost_edges {
             self.col
-                .warn("HATCH edges that are ellipses or splines were skipped");
+                .warn("HATCH edges that cannot be read (of ellipses, splines or another kind) were skipped");
         }
         if drawn == 0 {
             self.col
@@ -1065,6 +1083,100 @@ impl Reader<'_> {
     }
 
     /// Puts a shape in the drawing, moved by the transform of the block that is being drawn.
+    /// An edge of a hatch that is an arc of an ellipse: the centre, the end of the major axis (relative to it), the ratio and the start and end angles (degrees, counted the other way
+    /// round when the edge is clockwise). The angles are those seen from the centre, which the parameter of the ellipse is worked out from.
+    fn ellipse_edge(&self, e: &[Group]) -> Option<Vec<Pt>> {
+        let u = self.unit;
+        let (cx, cy) = (float(e, 10)? * u, float(e, 20)? * u);
+        let m = (float(e, 11)? * u, float(e, 21)? * u);
+        let ratio = float(e, 40).filter(|r| *r > 0.0 && *r <= 1.0)?;
+        let major = m.0.hypot(m.1);
+        if !(major > 0.0 && major.is_finite() && cx.is_finite() && cy.is_finite()) {
+            return None;
+        }
+        let ccw = text(e, 73).is_none_or(|v| v != "0");
+        let a0 = float(e, 50).unwrap_or(0.0);
+        let mut turn = wrap_degrees(float(e, 51).unwrap_or(360.0) - a0);
+        if turn == 0.0 {
+            turn = 360.0;
+        }
+        let param = |degrees: f64| {
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            (sin / ratio).atan2(cos)
+        };
+        let t0 = param(a0);
+        let sweep = if turn >= 360.0 {
+            TAU
+        } else {
+            let s = (param(a0 + turn) - t0).rem_euclid(TAU);
+            if s <= 1e-12 {
+                TAU
+            } else {
+                s
+            }
+        };
+        let side = if ccw { 1.0 } else { -1.0 };
+        let minor = (-m.1 * ratio, m.0 * ratio);
+        let step = if major > self.tol() {
+            2.0 * (1.0 - self.tol() / major).acos()
+        } else {
+            std::f64::consts::PI
+        };
+        let pieces = ((sweep / step).ceil() as usize).clamp(8, self.max_seg().max(8));
+        Some(
+            (0..=pieces)
+                .map(|k| {
+                    let t = side * (t0 + sweep * k as f64 / pieces as f64);
+                    (
+                        cx + t.cos() * m.0 + t.sin() * minor.0,
+                        cy + t.cos() * m.1 + t.sin() * minor.1,
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    /// An edge of a hatch that is a spline: its degree (94), knots (40), control points (10, 20) and weights (42). `None` when they do not fit together.
+    fn spline_edge(&self, e: &[Group]) -> Option<Vec<Pt>> {
+        let u = self.unit;
+        let degree = float(e, 94).filter(|d| (1.0..=32.0).contains(d))? as usize;
+        let ctrl: Vec<Pt> = all_floats(e, 10)
+            .into_iter()
+            .zip(all_floats(e, 20))
+            .map(|(x, y)| (x * u, y * u))
+            .collect();
+        let knots = all_floats(e, 40);
+        let n = ctrl.len();
+        if n <= degree
+            || n > 100_000
+            || knots.len() != n + degree + 1
+            || !knots.windows(2).all(|w| w[0] <= w[1])
+            || knots[n] <= knots[degree]
+        {
+            return None;
+        }
+        let w = all_floats(e, 42);
+        let weights = if w.len() == n && w.iter().all(|v| *v > 0.0) {
+            w
+        } else {
+            vec![1.0; n]
+        };
+        let (t0, t1) = (knots[degree], knots[n]);
+        let pieces = (n * 16).clamp(8, self.max_seg().max(8));
+        Some(
+            (0..=pieces)
+                .map(|k| {
+                    let t = if k == pieces {
+                        t1
+                    } else {
+                        t0 + (t1 - t0) * k as f64 / pieces as f64
+                    };
+                    de_boor(&ctrl, &weights, &knots, degree, t)
+                })
+                .collect(),
+        )
+    }
+
     fn emit(
         &mut self,
         layer: &str,

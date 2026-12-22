@@ -420,3 +420,35 @@ fn damaged_patterns_are_read_or_refused_and_never_stop_the_program() {
         }
     }
 }
+
+#[test]
+fn an_ellipse_edge_of_a_hatch_is_drawn_as_the_half_ellipse_it_is() {
+    // a half ellipse 40 wide and 10 high over its diameter
+    let hatch = "0\nHATCH\n8\n0\n91\n1\n92\n1\n93\n2\n72\n3\n10\n0\n20\n0\n11\n20\n21\n0\n40\n0.5\n50\n0\n51\n180\n73\n1\n72\n1\n10\n-20\n20\n0\n11\n20\n21\n0\n97\n0\n";
+    let d = read(hatch);
+    assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
+    let pts = &d.shapes[0].pts;
+    let top = pts.iter().fold(f64::MIN, |m, p| m.max(p.1));
+    assert!((top - 10.0).abs() < 0.05, "{top}");
+    assert!(pts.iter().all(|p| p.1 > -1e-9 && p.0.abs() < 20.0 + 1e-9));
+    assert!(!d.warnings.iter().any(|w| w.contains("cannot be read")));
+    // clockwise it is the lower half
+    let down = read(&hatch.replace("51\n180\n73\n1", "51\n180\n73\n0"));
+    let low = down.shapes[0].pts.iter().fold(f64::MAX, |m, p| m.min(p.1));
+    assert!((low + 10.0).abs() < 0.05, "{low}");
+}
+
+#[test]
+fn a_spline_edge_of_a_hatch_is_drawn_from_its_knots_and_control_points() {
+    // a parabola from 0,0 over 10,20 to 20,0 (its top is at 10) closed by a line
+    let hatch = "0\nHATCH\n8\n0\n91\n1\n92\n1\n93\n2\n72\n4\n94\n2\n73\n0\n74\n0\n95\n6\n96\n3\n40\n0\n40\n0\n40\n0\n40\n1\n40\n1\n40\n1\n10\n0\n20\n0\n10\n10\n20\n20\n10\n20\n20\n0\n72\n1\n10\n20\n20\n0\n11\n0\n21\n0\n97\n0\n";
+    let d = read(hatch);
+    assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
+    let pts = &d.shapes[0].pts;
+    let top = pts.iter().fold(f64::MIN, |m, p| m.max(p.1));
+    assert!((top - 10.0).abs() < 0.05, "{top}");
+    assert!(d.shapes[0].closed);
+    // knots that do not fit the control points are not guessed
+    let bad = read(&hatch.replace("96\n3\n40\n0\n", "96\n3\n"));
+    assert!(bad.warnings.iter().any(|w| w.contains("cannot be read")));
+}
