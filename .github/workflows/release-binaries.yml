@@ -110,6 +110,8 @@ jobs:
         env:
           DEST: ""
         run: |
+          # a clone or a fetch that fails on the network is tried again, three times
+          git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           for dep in EH3D-COMMON EH3D-CORE-LIBS; do
             ref=$(printf '%s\n' ${SIBLING_REFS} | sed -n "s/^${dep}=//p")
             git clone --quiet --depth 1 ${ref:+--branch "$ref"} "https://github.com/${GITHUB_REPOSITORY_OWNER}/${dep}.git" "${DEST}${dep}"
