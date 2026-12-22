@@ -539,7 +539,7 @@ impl Reader<'_> {
 
     /// A `TEXT` or an `MTEXT`: its letters are drawn with the font of strokes of the program (capitals and its own shapes) at the place, the height (of a capital), the rotation and the
     /// alignment that the entity gives (a `TEXT` also its width factor). The font, the style and the formatting of the file are not used, and that is said in a note; a character that
-    /// the font has not is left blank. A `TEXT` that is aligned, fitted or in the middle, one with no place or height, and a text with nothing to draw are skipped with a note.
+    /// the font has not is left blank. A `TEXT` that is aligned or fitted runs between its two points (the first scales the letters, the second only their width) and one in the middle is centred on its second point; one with no place or height, and a text with nothing to draw are skipped with a note.
     fn text_entity(
         &mut self,
         g: &[Group],
@@ -574,27 +574,33 @@ impl Reader<'_> {
             return Ok(());
         };
         // across: 0 left, 1 centre, 2 right; down: 0 top, 1 middle, 2 bottom (a baseline is the bottom: the font has no letters that hang below it)
+        // a `TEXT` that is aligned (3) or fitted (5) runs from its first point to its second: the first one stretches the whole letters, the second one only their width
+        let justification = float(g, 72).map_or(0, |v| v as i64);
+        let between = !mtext && (justification == 3 || justification == 5);
         let (across, down, moved) = if mtext {
             let a = float(g, 71).map_or(1, |v| v as i64).clamp(1, 9) - 1;
             (a % 3, a / 3, false)
         } else {
-            let h = float(g, 72).map_or(0, |v| v as i64);
+            let h = justification;
             let v = float(g, 73).map_or(0, |v| v as i64);
-            if !(0..=2).contains(&h) || !(0..=3).contains(&v) {
+            if !(0..=5).contains(&h) || !(0..=3).contains(&v) || (h > 2 && v != 0) {
                 self.col.warn(format!(
-                    "TEXT that is aligned, fitted or in the middle (justification {h} {v}) was skipped"
+                    "TEXT with a justification that does not exist ({h} {v}) was skipped"
                 ));
                 return Ok(());
             }
-            (
-                h,
-                match v {
-                    3 => 0,
-                    2 => 1,
-                    _ => 2,
-                },
-                h != 0 || v != 0,
-            )
+            let down = match v {
+                3 => 0,
+                2 => 1,
+                _ => 2,
+            };
+            match h {
+                // the baseline from the first point to the second
+                3 | 5 => (0, 2, false),
+                // in the middle of its second point, across and down
+                4 => (1, 1, true),
+                _ => (h, down, h != 0 || v != 0),
+            }
         };
         let (px, py) = if moved {
             (float(g, 11).unwrap_or(x), float(g, 21).unwrap_or(y))
@@ -611,7 +617,7 @@ impl Reader<'_> {
         } else {
             float(g, 41).filter(|f| *f > 0.0).unwrap_or(1.0)
         };
-        let drawn = match crate::text::for_drawing(&plain, height * u, factor, align) {
+        let mut drawn = match crate::text::for_drawing(&plain, height * u, factor, align) {
             Ok(d) => d,
             Err(why) => {
                 self.col.warn(format!(
@@ -620,7 +626,34 @@ impl Reader<'_> {
                 return Ok(());
             }
         };
-        let rotation = if mtext {
+        // the length and the direction of an aligned or fitted text are those of the line between its two points
+        let mut span = None;
+        if between {
+            let (Some(x2), Some(y2)) = (float(g, 11), float(g, 21)) else {
+                self.col
+                    .warn("TEXT that is aligned or fitted without its second point was skipped");
+                return Ok(());
+            };
+            let (dx, dy) = ((x2 - x) * u, (y2 - y) * u);
+            let length = dx.hypot(dy);
+            if !(length > 0.0 && length.is_finite() && drawn.width > 0.0) {
+                self.col
+                    .warn("TEXT that is aligned or fitted between two equal points was skipped");
+                return Ok(());
+            }
+            let k = length / drawn.width;
+            // aligned: the height follows the width; fitted: the height stays
+            let ky = if justification == 3 { k } else { 1.0 };
+            for p in drawn.strokes.iter_mut().flatten() {
+                *p = (p.0 * k, p.1 * ky);
+            }
+            drawn.width = length;
+            drawn.height *= ky;
+            span = Some(dy.atan2(dx));
+        }
+        let rotation = if let Some(angle) = span {
+            angle
+        } else if mtext {
             match (float(g, 11), float(g, 21)) {
                 (Some(dx), Some(dy)) if dx != 0.0 || dy != 0.0 => dy.atan2(dx),
                 _ => float(g, 50).unwrap_or(0.0),

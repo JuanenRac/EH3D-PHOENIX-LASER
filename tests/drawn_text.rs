@@ -170,12 +170,12 @@ fn a_text_in_a_block_follows_the_insert() {
 #[test]
 fn a_dxf_text_that_cannot_be_drawn_is_skipped_with_a_note_and_the_rest_is_read() {
     let d = dxf(
-        "0\nTEXT\n8\n0\n10\n0\n20\n0\n1\nNO HEIGHT\n0\nTEXT\n8\n0\n40\n5\n1\nNO PLACE\n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n72\n3\n11\n9\n21\n9\n1\nALIGNED\n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n   \n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n-5\n1\nNEGATIVE\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n1\n21\n1\n",
+        "0\nTEXT\n8\n0\n10\n0\n20\n0\n1\nNO HEIGHT\n0\nTEXT\n8\n0\n40\n5\n1\nNO PLACE\n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n72\n9\n11\n9\n21\n9\n1\nUNKNOWN\n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n   \n0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n-5\n1\nNEGATIVE\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n1\n21\n1\n",
     );
     assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
     assert!(d.warnings.iter().any(|w| w.contains("without a height")));
     assert!(d.warnings.iter().any(|w| w.contains("without its place")));
-    assert!(d.warnings.iter().any(|w| w.contains("aligned, fitted")));
+    assert!(d.warnings.iter().any(|w| w.contains("justification that does not exist")));
     assert!(d.warnings.iter().any(|w| w.contains("cannot draw")));
 }
 
@@ -300,5 +300,51 @@ fn a_fuzz_of_texts_with_a_fixed_seed_never_panics_and_never_gives_a_point_that_i
         for s in &d.shapes {
             assert!(s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite()));
         }
+    }
+}
+
+/// A `TEXT` with a justification from the point 10,10 to the point 50,10.
+fn between(justification: u32) -> Drawing {
+    dxf(&format!(
+        "0\nTEXT\n8\n0\n10\n10\n20\n10\n40\n5\n72\n{justification}\n11\n50\n21\n10\n1\nAB\n"
+    ))
+}
+
+#[test]
+fn an_aligned_dxf_text_scales_to_the_line_between_its_points_and_a_fitted_one_keeps_its_height() {
+    let plain = bbox(&dxf("0\nTEXT\n8\n0\n10\n10\n20\n10\n40\n5\n1\nAB\n"));
+    let fitted = bbox(&between(5));
+    assert!(
+        near(fitted.0, 10.0) && near(fitted.2, 50.0) && near(fitted.3, 15.0),
+        "{fitted:?}"
+    );
+    let aligned = bbox(&between(3));
+    assert!(near(aligned.0, 10.0) && near(aligned.2, 50.0), "{aligned:?}");
+    assert!(near(
+        aligned.3 - 10.0,
+        5.0 * 40.0 / (plain.2 - plain.0)
+    ));
+    // the second point also turns the text
+    let up = bbox(&dxf(
+        "0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n72\n5\n11\n0\n21\n40\n1\nAB\n",
+    ));
+    assert!(near(up.1, 0.0) && near(up.3, 40.0) && near(up.0, -5.0), "{up:?}");
+}
+
+#[test]
+fn a_dxf_text_in_the_middle_is_centred_on_its_second_point() {
+    let b = bbox(&between(4));
+    assert!(near((b.0 + b.2) / 2.0, 50.0), "{b:?}");
+    assert!(near((b.1 + b.3) / 2.0, 10.0), "{b:?}");
+}
+
+#[test]
+fn an_aligned_dxf_text_with_no_length_is_skipped_with_a_note() {
+    for second in ["11\n10\n21\n10\n", ""] {
+        let d = dxf(&format!(
+            "0\nTEXT\n8\n0\n10\n10\n20\n10\n40\n5\n72\n3\n{second}1\nAB\n"
+        ));
+        assert!(d.shapes.is_empty());
+        assert!(d.warnings.iter().any(|w| w.contains("aligned or fitted")));
     }
 }
