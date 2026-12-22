@@ -14,6 +14,16 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The workflows are checked by zizmor, as advice:** `.github/workflows/zizmor.yml` calls the shared reusable workflow, pinned by its full commit; only a finding of high severity fails the run, and everything from low severity up is listed in the summary of the run.
+
+- **A clone of a sibling repository is tried again, three times, when the network fails:** the steps of the workflows that clone or fetch a sibling (or the tool of the third-party notices) wait a few seconds and try again before they fail, so that a runner that is slow to reach GitHub does not turn the run red.
+
+- **The Rust job says when the tests leave folders in the temporary folder:** a last step on Linux counts the folders named `eh3d*` or `p3dp_cli_*` that remain and writes a warning; it never fails the job.
+
+- **`build-test.sh` and `build-test.bat`:** a build that is checked and not kept (`cargo build --release --locked` and `cargo test --no-run --locked`); they never change the version, the manifest or the CHANGELOG.
+
+- **The shared checkers carry the e-mail of the author in their header** (`tools/status_lights.py` and `tools/universal_readme_check.py`), as the other tools do; the body of both is unchanged.
+
 - **The texts that said the program had no independent review are taken out:** the status table and the closing notes of the eight README files, `docs/STATUS.md`, `SECURITY.md` and the row of `docs/NOT_YET.md` no longer say it. Nothing else about what was tried changes: nothing has been burnt and the server is a stand-in.
 
 - The README now starts with the name and e-mail of the author.
