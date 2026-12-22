@@ -20,6 +20,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **SVG texts of several lines keep their lines:** a `tspan` that says where it goes (`x`, `y`, `dx` or `dy`, also in `em`), which is how drawing programs write a text of more than one line, is now drawn there; before, all the lines ran on as one line at the start of the text. Tests in `tests/drawn_text.rs`, on files written for them.
+
 - **The size and the anchor that a group gives to its SVG texts are used:** a `font-size` or a `text-anchor` set on a group (by attribute, `style` or a style rule) now reaches the `text` inside it, as a drawing program writes it; before, such a text came in at the default size of 16 pixels and anchored at its start. Tests in `tests/svg_css.rs`.
 
 - **`currentColor` of an SVG is the colour of the element:** a `stroke` or `fill` that says `currentColor`, as icon and drawing libraries write it, now takes the `color` in force (also from a style rule); before, it was passed over, so such shapes came in black and on the wrong layer, or were not drawn at all. Tests in `tests/svg_css.rs`.

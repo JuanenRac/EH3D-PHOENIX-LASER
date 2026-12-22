@@ -382,3 +382,32 @@ fn a_constant_attribute_of_a_block_is_drawn_with_each_insert_and_a_template_is_n
     assert!(template.shapes.is_empty());
     assert!(!template.warnings.iter().any(|w| w.contains("ATTDEF")));
 }
+
+#[test]
+fn the_lines_of_a_svg_text_that_a_tspan_places_are_drawn_where_it_says() {
+    let lines = svg("<text x=\"10\" y=\"20\" font-size=\"10\"><tspan x=\"10\" y=\"20\">AB</tspan>\n <tspan x=\"10\" y=\"35\">CD</tspan></text>");
+    let apart = svg("<text x=\"10\" y=\"20\" font-size=\"10\">AB</text><text x=\"10\" y=\"35\" font-size=\"10\">CD</text>");
+    let strokes = |d: &Drawing| d.shapes.iter().map(|s| s.pts.clone()).collect::<Vec<_>>();
+    assert_eq!(strokes(&lines), strokes(&apart));
+    // a line given as a step down from the one before, in the size of the text
+    let stepped = svg("<text x=\"10\" y=\"20\" font-size=\"10\">AB<tspan x=\"10\" dy=\"1.5em\">CD</tspan></text>");
+    assert_eq!(strokes(&stepped), strokes(&apart));
+    // a step along goes on where the text before ended
+    let along = svg("<text x=\"10\" y=\"20\" font-size=\"10\">A<tspan dx=\"5\">B</tspan></text>");
+    let one = bbox(&svg("<text x=\"10\" y=\"20\" font-size=\"10\">A</text>"));
+    let both = bbox(&along);
+    assert!(both.2 > one.2 + 5.0, "{both:?}");
+}
+
+#[test]
+fn a_tspan_with_nothing_in_it_or_cut_short_never_stops_the_reading() {
+    for body in [
+        "<text x=\"1\" y=\"20\"><tspan x=\"1\"></tspan></text>",
+        "<text x=\"1\" y=\"20\"><tspan x=\"1\" y=\"nan\">A</tspan></text>",
+        "<text x=\"1\" y=\"20\"><tspan dy=\"1e999em\">A</tspan></text>",
+        "<text x=\"1\" y=\"20\"><!-- <tspan x=\"9\"> -->A</text>",
+    ] {
+        let d = svg(body);
+        assert!(d.shapes.iter().all(|s| s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())));
+    }
+}

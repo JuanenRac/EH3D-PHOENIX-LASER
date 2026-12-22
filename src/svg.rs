@@ -1359,7 +1359,7 @@ impl<'a> Reader<'a> {
 
     /// A `text`: its letters are drawn with the font of strokes of the program (capitals and its own shapes), at the place of its first `x` and `y`, with a capital as high as 0.72 of
     /// `font-size` (16 pixels when it is not given), moved by `text-anchor` and under the transform of the element. That is a guess at the look of the text, not its font: the
-    /// positions of a `tspan`, its own size and `letter-spacing` are not read, and every difference is said in a note. A character that the font has not
+    /// own size of a `tspan` and `letter-spacing` are not read (a `tspan` that moves, with `x`, `y`, `dx` or `dy`, starts a run of its own), and every difference is said in a note. A character that the font has not
     /// is left blank, and a text with nothing to draw is left out with a note.
     fn text_element(
         &mut self,
@@ -1370,18 +1370,11 @@ impl<'a> Reader<'a> {
         let Some(color) = ctx.color() else {
             return Ok(());
         };
-        let content = plain_content(raw);
-        if content.is_empty() {
+        let runs = text_runs(raw);
+        if runs.iter().all(|r| plain_content(&r.raw).is_empty()) {
             return Ok(());
         }
         let um = ctx.user_mm;
-        let first = |name: &str| -> f64 {
-            get(attrs, name)
-                .and_then(|v| v.split([' ', ',']).find(|s| !s.is_empty()))
-                .and_then(|v| user_len(&[(name.to_string(), v.to_string())], name, um))
-                .unwrap_or(0.0)
-        };
-        let (x, y) = (first("x"), first("y"));
         // the size and the anchor of the text itself or of a group around it (`ctx` holds the nearest)
         let size = ctx
             .font_size
@@ -1389,38 +1382,73 @@ impl<'a> Reader<'a> {
             .and_then(|v| user_len(&[("font-size".to_string(), v)], "font-size", um))
             .filter(|s| *s > 0.0)
             .unwrap_or(16.0 * self.px_mm / um);
-        let drawn = match crate::text::for_drawing(
-            &content,
-            size * 0.72,
-            1.0,
-            crate::vconfig::TextAlign::Left,
-        ) {
-            Ok(d) => d,
-            Err(why) => {
-                self.col.warn(format!("a text was skipped: {why}"));
-                return Ok(());
+        // the first of the values of a list (`x="1 2 3"` places letters one by one: only where the first goes is taken); `em` is of the size of the text
+        let length = |v: &str| -> Option<f64> {
+            let v = v.split([' ', ',']).find(|s| !s.is_empty())?;
+            match v.strip_suffix("em") {
+                Some(n) => n.trim().parse::<f64>().ok().map(|n| n * size),
+                None => user_len(&[(String::new(), v.to_string())], "", um),
             }
+            .filter(|n| n.is_finite())
         };
-        let shift = match ctx.anchor.as_deref() {
-            Some("middle") => drawn.width / 2.0,
-            Some("end") => drawn.width,
-            _ => 0.0,
-        };
-        for stroke in &drawn.strokes {
-            if stroke.len() < 2 {
+        // where the text stands: each run starts at its own place, or goes on where the one before ended
+        let mut pen = (
+            get(attrs, "x").and_then(length).unwrap_or(0.0),
+            get(attrs, "y").and_then(length).unwrap_or(0.0),
+        );
+        let (mut blanked, mut any) = (0usize, false);
+        for run in &runs {
+            if let Some(x) = run.x.as_deref().and_then(length) {
+                pen.0 = x;
+            }
+            if let Some(y) = run.y.as_deref().and_then(length) {
+                pen.1 = y;
+            }
+            pen.0 += run.dx.as_deref().and_then(length).unwrap_or(0.0);
+            pen.1 += run.dy.as_deref().and_then(length).unwrap_or(0.0);
+            let content = plain_content(&run.raw);
+            if content.is_empty() {
                 continue;
             }
-            let pts: Vec<Pt> = stroke
-                .iter()
-                .map(|&(gx, gy)| apply(&ctx.m, (x + gx - shift, y - gy)))
-                .collect();
-            self.col
-                .push(&ctx.layer, Some(color.as_str()), pts, false)?;
+            let drawn = match crate::text::for_drawing(
+                &content,
+                size * 0.72,
+                1.0,
+                crate::vconfig::TextAlign::Left,
+            ) {
+                Ok(d) => d,
+                Err(why) => {
+                    self.col.warn(format!("a text was skipped: {why}"));
+                    continue;
+                }
+            };
+            let shift = match ctx.anchor.as_deref() {
+                Some("middle") => drawn.width / 2.0,
+                Some("end") => drawn.width,
+                _ => 0.0,
+            };
+            for stroke in &drawn.strokes {
+                if stroke.len() < 2 {
+                    continue;
+                }
+                let pts: Vec<Pt> = stroke
+                    .iter()
+                    .map(|&(gx, gy)| apply(&ctx.m, (pen.0 + gx - shift, pen.1 - gy)))
+                    .collect();
+                self.col
+                    .push(&ctx.layer, Some(color.as_str()), pts, false)?;
+            }
+            pen.0 += drawn.width - shift;
+            blanked += drawn.blanked;
+            any = true;
+        }
+        if !any {
+            return Ok(());
         }
         self.col.warn(
-            "texts are drawn with the stroke font of the program (capitals, its own shapes): the font, the size of the letters and the place of the text are a guess, and the positions of a tspan are not read",
+            "texts are drawn with the stroke font of the program (capitals, its own shapes): the font, the size of the letters and the place of the text are a guess",
         );
-        if drawn.blanked > 0 {
+        if blanked > 0 {
             self.col
                 .warn("a character that the stroke font has not was left blank in a text");
         }
@@ -1794,6 +1822,63 @@ fn take_text_content(lexer: &mut Lexer<'_>) -> Option<String> {
     let raw = rest[..end].to_string();
     lexer.i += end + close + 1;
     Some(raw)
+}
+
+/// A piece of the content of a `text` that is placed on its own: what a `tspan` that moves says, and what follows it.
+#[derive(Default)]
+struct Run {
+    x: Option<String>,
+    y: Option<String>,
+    dx: Option<String>,
+    dy: Option<String>,
+    raw: String,
+}
+
+/// The content of a `text` cut before every `tspan` that says where it goes; comments and CDATA sections are not looked into.
+fn text_runs(raw: &str) -> Vec<Run> {
+    let mut runs = vec![Run::default()];
+    let mut i = 0usize;
+    let mut from = 0usize;
+    while let Some(off) = raw[i..].find('<') {
+        let at = i + off;
+        let rest = &raw[at..];
+        if let Some((open, close)) = [("<!--", "-->"), ("<![CDATA[", "]]>")]
+            .iter()
+            .find(|(open, _)| rest.starts_with(open))
+        {
+            let Some(end) = rest[open.len()..].find(close) else {
+                break;
+            };
+            i = at + open.len() + end + close.len();
+            continue;
+        }
+        i = at + 1;
+        let mut lexer = Lexer { s: raw, i: at };
+        let Ok(Tok::Start { name, attrs, .. }) = lexer.start_tag() else {
+            continue;
+        };
+        i = lexer.i;
+        let place = |key: &str| get(&attrs, key).map(str::to_string);
+        let (x, y, dx, dy) = (place("x"), place("y"), place("dx"), place("dy"));
+        if name != "tspan" || (x.is_none() && y.is_none() && dx.is_none() && dy.is_none()) {
+            continue;
+        }
+        if let Some(run) = runs.last_mut() {
+            run.raw.push_str(&raw[from..at]);
+        }
+        from = at;
+        runs.push(Run {
+            x,
+            y,
+            dx,
+            dy,
+            raw: String::new(),
+        });
+    }
+    if let Some(run) = runs.last_mut() {
+        run.raw.push_str(&raw[from..]);
+    }
+    runs
 }
 
 /// The letters of the content of a `text`: the tags (a `tspan`) and the comments are dropped, the entities are turned into their letters and the white space is one space.
