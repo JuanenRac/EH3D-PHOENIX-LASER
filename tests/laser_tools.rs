@@ -1827,7 +1827,7 @@ fn text_is_burnt_with_the_font_of_strokes_inside_the_limits() {
     let refused = tmp("text-refused.nc");
     let _ = std::fs::remove_file(&refused);
     for (args, word) in [
-        (vec!["--text", "caf\u{e9}"], "not in the font"),
+        (vec!["--text", "caf\u{4e2d}"], "not in the font"),
         (vec!["--text", "   "], "nothing to burn"),
         (
             vec!["--text", "A", "--max-power", "10"],
@@ -2607,7 +2607,7 @@ fn the_barcode_command_burns_a_barcode_that_reads_back_and_refuses_what_does_not
     );
     // what cannot be written is refused and nothing is written
     for (args, word) in [
-        (vec!["--text", "caf\u{e9}"], "from space to ~"),
+        (vec!["--text", "caf\u{4e2d}"], "from space to ~"),
         (vec!["--text", "A234567890123456789012"], "max_chars"),
         (
             vec!["--text", "EH3D", "--module-mm", "5", "--height-mm", "5"],

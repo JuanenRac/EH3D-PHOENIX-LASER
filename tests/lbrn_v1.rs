@@ -277,12 +277,12 @@ fn a_text_that_has_only_its_letters_is_drawn_with_the_stroke_font_where_the_proj
 #[test]
 fn a_text_that_cannot_be_drawn_is_left_out_with_a_count_and_a_blank_is_said() {
     // a character that the font has not is left blank, and the rest is drawn
-    let p = read(&project(&text_shape("Str=\"10%\" H=\"5\"", "0 0")));
+    let p = read(&project(&text_shape("Str=\"10\u{4e2d}\" H=\"5\"", "0 0")));
     assert!(!p.drawing.shapes.is_empty());
     assert!(p.drawing.warnings.iter().any(|w| w.contains("left blank")));
     // nothing that can be drawn, a height over the limit of the font and a text with no height
     for attrs in [
-        "Str=\"%%\" H=\"5\"",
+        "Str=\"\u{4e2d}\u{4e2d}\" H=\"5\"",
         "Str=\"ab\" H=\"5000\"",
         "Str=\"ab\"",
         "H=\"5\"",

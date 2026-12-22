@@ -114,8 +114,8 @@ fn the_codes_of_a_drawing_program_are_turned_into_letters_and_the_unknown_ones_a
     assert_eq!(a.shapes, b.shapes);
     let unicode = dxf("0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n5\\U+0041\n");
     assert_eq!(unicode.shapes, b.shapes);
-    // the degree sign is not in the font: it is blank and the letters keep their places
-    let degree = dxf("0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n5%%dC\n");
+    // a character that is not in the font is blank and the letters keep their places
+    let degree = dxf("0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n5\\U+4E2DC\n");
     let spaced = dxf("0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n1\n5 C\n");
     assert_eq!(degree.shapes, spaced.shapes);
     assert!(degree.warnings.iter().any(|w| w.contains("left blank")));
@@ -243,7 +243,7 @@ fn a_svg_text_that_is_hidden_has_no_paint_or_is_empty_draws_nothing_and_the_rest
 
 #[test]
 fn a_svg_text_with_a_letter_the_font_has_not_leaves_it_blank_and_says_so() {
-    let d = svg("<text x=\"1\" y=\"20\" font-size=\"10\">A\u{e9}B</text>");
+    let d = svg("<text x=\"1\" y=\"20\" font-size=\"10\">A\u{4e2d}B</text>");
     let spaced = svg("<text x=\"1\" y=\"20\" font-size=\"10\">A B</text>");
     assert_eq!(d.shapes, spaced.shapes);
     assert!(d.warnings.iter().any(|w| w.contains("left blank")));
