@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Accented letters are burnt:** the stroke font has the accented capitals of Spanish, French, German, Italian and Portuguese (and `Ø`, `Å`, `ß`, `¡`, `¿`); a lower case accented letter is burnt as its capital, as the other letters are. The letter under a mark is drawn lower, so a line keeps its height. Before, `text` refused a word such as `CAÑÓN` and the texts of a drawing left those letters blank. Tests in `tests/stroke_font.rs`; nothing was burnt, and Japanese and Chinese characters are still not in the font.
+
 - **The stroke font has the signs of labels:** `" # $ % & * ; < > @ [ ] \ | ° ± µ €` can now be burnt by `text` (and its series) and are drawn in the texts of a drawing (`%%d` and `%%p` of a DXF give the degree and the plus-minus signs), where before the command refused them and a drawing left them blank. Tests in `tests/stroke_font.rs`; nothing was burnt.
 
 - **A threat model** (`docs/THREAT_MODEL.md`, linked from the README files in the eight languages and listed in the Repository Structure): what the program protects, what it does not trust, the entry points (the reader of G-code, the serial port, the live adjustment, the test fire, the generators and the link to the server), the controls that stand and what stays open, among it that nothing was tried on a real laser.

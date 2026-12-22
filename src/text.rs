@@ -17,8 +17,95 @@ const GLYPH_H: f64 = 6.0;
 
 type Stroke = &'static [(f64, f64)];
 
-/// The strokes of a character (capitals, figures and the signs of [`ALPHABET`]), or `None` when the font has not it. A space has no strokes.
-fn glyph(c: char) -> Option<&'static [Stroke]> {
+/// The marks that a capital can carry. Every one is drawn above the letter but the cedilla, which hangs below it.
+#[derive(Clone, Copy)]
+enum Mark {
+    Grave,
+    Acute,
+    Circumflex,
+    Diaeresis,
+    Tilde,
+    Ring,
+    Cedilla,
+}
+
+impl Mark {
+    fn strokes(self) -> &'static [Stroke] {
+        match self {
+            Mark::Grave => &[&[(1.0, 6.0), (2.5, 5.0)]],
+            Mark::Acute => &[&[(1.5, 5.0), (3.0, 6.0)]],
+            Mark::Circumflex => &[&[(1.0, 5.0), (2.0, 6.0), (3.0, 5.0)]],
+            Mark::Diaeresis => &[&[(1.0, 5.25), (1.0, 6.0)], &[(3.0, 5.25), (3.0, 6.0)]],
+            Mark::Tilde => &[&[(0.5, 5.0), (1.5, 6.0), (2.5, 5.0), (3.5, 6.0)]],
+            Mark::Ring => &[&[(2.0, 4.8), (2.6, 5.4), (2.0, 6.0), (1.4, 5.4), (2.0, 4.8)]],
+            Mark::Cedilla => &[&[(2.0, 1.5), (2.0, 0.9), (2.8, 0.6), (2.0, 0.0), (1.2, 0.0)]],
+        }
+    }
+}
+
+/// The plain capital and the mark of an accented capital.
+fn accented(c: char) -> Option<(char, Mark)> {
+    use Mark::*;
+    Some(match c {
+        'À' => ('A', Grave),
+        'Á' => ('A', Acute),
+        'Â' => ('A', Circumflex),
+        'Ã' => ('A', Tilde),
+        'Ä' => ('A', Diaeresis),
+        'Å' => ('A', Ring),
+        'Ç' => ('C', Cedilla),
+        'È' => ('E', Grave),
+        'É' => ('E', Acute),
+        'Ê' => ('E', Circumflex),
+        'Ë' => ('E', Diaeresis),
+        'Ì' => ('I', Grave),
+        'Í' => ('I', Acute),
+        'Î' => ('I', Circumflex),
+        'Ï' => ('I', Diaeresis),
+        'Ñ' => ('N', Tilde),
+        'Ò' => ('O', Grave),
+        'Ó' => ('O', Acute),
+        'Ô' => ('O', Circumflex),
+        'Õ' => ('O', Tilde),
+        'Ö' => ('O', Diaeresis),
+        'Ù' => ('U', Grave),
+        'Ú' => ('U', Acute),
+        'Û' => ('U', Circumflex),
+        'Ü' => ('U', Diaeresis),
+        'Ý' => ('Y', Acute),
+        _ => return None,
+    })
+}
+
+/// The capital the font draws for a character: `é` is `É`, and `ß` and `µ` stay as they are (their capitals are other letters).
+fn capital(c: char) -> char {
+    if c == 'ß' || c == 'µ' {
+        return c;
+    }
+    let mut up = c.to_uppercase();
+    match (up.next(), up.next()) {
+        (Some(one), None) => one,
+        _ => c,
+    }
+}
+
+/// The strokes of a character on the lattice: a letter or sign of the table, or an accented capital made of its plain capital, lowered to leave room, and its mark.
+fn glyph(c: char) -> Option<Vec<Vec<(f64, f64)>>> {
+    if let Some((letter, mark)) = accented(c) {
+        // the letter takes three quarters of the box: under the mark, or over the cedilla
+        let low = if matches!(mark, Mark::Cedilla) { 1.5 } else { 0.0 };
+        let mut strokes: Vec<Vec<(f64, f64)>> = base_glyph(letter)?
+            .iter()
+            .map(|s| s.iter().map(|&(x, y)| (x, low + y * 0.75)).collect())
+            .collect();
+        strokes.extend(mark.strokes().iter().map(|s| s.to_vec()));
+        return Some(strokes);
+    }
+    base_glyph(c).map(|g| g.iter().map(|s| s.to_vec()).collect())
+}
+
+/// The strokes of the characters that are drawn as they stand (capitals, figures and the signs of [`ALPHABET`]), or `None`. A space has no strokes.
+fn base_glyph(c: char) -> Option<&'static [Stroke]> {
     Some(match c {
         ' ' => &[],
         'A' => &[
@@ -383,18 +470,57 @@ fn glyph(c: char) -> Option<&'static [Stroke]> {
             &[(0.0, 2.0), (3.0, 2.0)],
             &[(0.0, 4.0), (3.0, 4.0)],
         ],
+        '¡' => &[&[(2.0, 0.0), (2.0, 4.0)], &[(2.0, 5.5), (2.0, 6.0)]],
+        '¿' => &[
+            &[
+                (4.0, 1.0),
+                (3.0, 0.0),
+                (1.0, 0.0),
+                (0.0, 1.0),
+                (0.0, 2.0),
+                (2.0, 3.0),
+                (2.0, 4.0),
+            ],
+            &[(2.0, 5.5), (2.0, 6.0)],
+        ],
+        'ß' => &[&[
+            (0.0, 0.0),
+            (0.0, 5.0),
+            (1.0, 6.0),
+            (3.0, 6.0),
+            (4.0, 5.0),
+            (2.0, 3.0),
+            (4.0, 2.0),
+            (4.0, 1.0),
+            (3.0, 0.0),
+            (1.5, 0.0),
+        ]],
+        'Ø' => &[
+            &[
+                (1.0, 0.0),
+                (0.0, 1.0),
+                (0.0, 5.0),
+                (1.0, 6.0),
+                (3.0, 6.0),
+                (4.0, 5.0),
+                (4.0, 1.0),
+                (3.0, 0.0),
+                (1.0, 0.0),
+            ],
+            &[(0.0, 0.0), (4.0, 6.0)],
+        ],
         _ => return None,
     })
 }
 
 /// Whether the font has a character (lower case is the same as its capital).
 pub fn has_glyph(c: char) -> bool {
-    glyph(c.to_ascii_uppercase()).is_some()
+    glyph(capital(c)).is_some()
 }
 
 /// The characters of the font, for the message of a refusal.
 pub const ALPHABET: &str =
-    "A-Z, 0-9, space and . , ; : - + = _ / \\ | ! ? ' \" ( ) [ ] < > # $ % & * @ ° ± µ €";
+    "A-Z, 0-9, space and . , ; : - + = _ / \\ | ! ? ' \" ( ) [ ] < > # $ % & * @ ° ± µ € ¡ ¿, and the accented capitals À Á Â Ã Ä Å Ç È É Ê Ë Ì Í Î Ï Ñ Ò Ó Ô Õ Ö Ø Ù Ú Û Ü Ý and ß";
 
 /// The text laid out: the strokes (each a list of points, in mm, with the lower left corner of the whole text at `0, 0`) and the size of the box that holds them.
 #[derive(Debug, Clone, PartialEq)]
@@ -420,7 +546,7 @@ pub fn layout(text: &str, t: &TextSettings) -> Result<Layout, String> {
     for row in &rows {
         let mut line = Vec::new();
         for c in row.trim_end_matches('\r').chars() {
-            let up = c.to_ascii_uppercase();
+            let up = capital(c);
             if glyph(up).is_none() {
                 return Err(format!(
                     "the character {c:?} is not in the font (it has {ALPHABET})"
@@ -459,7 +585,7 @@ pub fn layout(text: &str, t: &TextSettings) -> Result<Layout, String> {
         };
         for (i, c) in line.iter().enumerate() {
             let x = shift + i as f64 * advance;
-            for s in glyph(*c).unwrap_or(&[]) {
+            for s in &glyph(*c).unwrap_or_default() {
                 strokes.push(
                     s.iter()
                         .map(|&(gx, gy)| (x + gx * unit, y + gy * unit))
