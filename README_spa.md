@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Comprobación de honestidad - lo que funciona hoy:** una biblioteca Rust y un programa de línea de comandos (`phoenix-laser`) con 1435 pruebas que se ejecutan en un ordenador: convierte una imagen en puntos por tramado y escribe el G-code de un láser que quema línea a línea con potencia dinámica y sobrerrecorrido, lee dibujos SVG, DXF y LBRN2 y escribe el G-code que corta sus contornos (los de dentro primero, con el ancho del haz, puentes y varias pasadas) y graba sus formas con líneas, con los ajustes de cada capa en un fichero, quema texto, códigos QR y códigos de barras, comprueba un programa contra los límites de la máquina y escribe una rejilla de prueba de potencia contra avance. Tiene una ventana (se compila con `--features gui`), el marco de paneles de la suite con trece paneles y cuatro espacios de trabajo, que abre una imagen o un dibujo, muestra el recorrido del láser, permite cambiar los ajustes y exporta el G-code; la ventana no la ha visto una persona en una pantalla. El lector de proyectos LBRN2 se midió con doce proyectos reales de un fabricante de láseres (los doce se leen y la única imagen que hay entre ellos se decodifica y se graba por puntos; el sentido de su eje y nunca se confirmó con una pieza real). También puede enviar un programa al plugin láser del servidor de EH3D y seguir, detener o parar el trabajo (`phoenix-laser server`), probado solo contra un doble del servidor. **Nada de esto se ha ejecutado en un láser real**: nada hecho con esos proyectos ni con otra cosa se cortó o quemó en una máquina.
+**Comprobación de honestidad - lo que funciona hoy:** una biblioteca Rust y un programa de línea de comandos (`phoenix-laser`) con 1466 pruebas que se ejecutan en un ordenador: convierte una imagen en puntos por tramado y escribe el G-code de un láser que quema línea a línea con potencia dinámica y sobrerrecorrido, lee dibujos SVG, DXF y LBRN2 y escribe el G-code que corta sus contornos (los de dentro primero, con el ancho del haz, puentes y varias pasadas) y graba sus formas con líneas, con los ajustes de cada capa en un fichero, quema texto, códigos QR y códigos de barras, comprueba un programa contra los límites de la máquina y escribe una rejilla de prueba de potencia contra avance. Tiene una ventana (se compila con `--features gui`), el marco de paneles de la suite con trece paneles y cuatro espacios de trabajo, que abre una imagen o un dibujo, muestra el recorrido del láser, permite cambiar los ajustes y exporta el G-code; la ventana no la ha visto una persona en una pantalla. El lector de proyectos LBRN2 se midió con doce proyectos reales de un fabricante de láseres (los doce se leen y la única imagen que hay entre ellos se decodifica y se graba por puntos; el sentido de su eje y nunca se confirmó con una pieza real). También puede enviar un programa al plugin láser del servidor de EH3D y seguir, detener o parar el trabajo (`phoenix-laser server`), probado solo contra un doble del servidor. **Nada de esto se ha ejecutado en un láser real**: nada hecho con esos proyectos ni con otra cosa se cortó o quemó en una máquina.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versión | `0.2.5` |
 | Madurez | Funcional |
-| Pruebas | 1435 |
+| Pruebas | 1466 |
 | Pila tecnológica | Rust |
 | En hardware real | No probado: nada de esto se ha ejecutado en una máquina |
 
@@ -52,7 +52,7 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 |---|---|---|
 | Núcleo | 🟡 | convierte una imagen en puntos por tramado y escribe el G-code de un láser que quema línea a línea con potencia dinámica y sobrerrecorrido, lee dibujos SVG y DXF y los corta o graba por capas (contornos ordenados, ancho del haz, puentes, pasadas, rayado) y una rejilla de prueba de potencia contra avance; probado en un ordenador con entradas normales y dañadas, no con una colección de ficheros reales. |
 | Línea de comandos | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) ejecuta las mismas funciones que la biblioteca e imprime el resultado; cada error vuelve como mensaje y un código de salida distinto de cero. |
-| Pruebas | 🟡 | 1435 pruebas pasan (`cargo test`), con casos normales, casos límite y entradas dañadas. |
+| Pruebas | 🟡 | 1466 pruebas pasan (`cargo test`), con casos normales, casos límite y entradas dañadas. |
 | Seguridad | 🟡 | Rust seguro y simple (`forbid(unsafe_code)`): nada entra en pánico con los ficheros recibidos y un valor malo es un error con su motivo. |
 | Ventana | 🟠 | Escrita (egui, `--features gui`) como el marco de paneles de la suite: abrir o soltar una imagen o un dibujo SVG, DXF o LBRN2, ver el recorrido del láser (el corte en un color, el desplazamiento atenuado), editar la tabla de capas, los modos de texto, código QR, código de barras, marcas, marco y foco, una rejilla de calibración, zoom y desplazamiento, estimar el tiempo, comprobar, informe, enviar al servidor, exportar; su lógica está probada, pero no la ha visto una persona en una pantalla. |
 | Hardware real | 🔴 | No probado: nada de esto se ha ejecutado en una máquina. |
@@ -282,7 +282,7 @@ Para sacar una captura de la ventana sin abrirla a mano, ejecútelo con `--shot 
 
 ## 🧪 Pruebas
 
-El conjunto tiene 1435 pruebas (`cargo test`, ejecutadas en Windows y Linux en el CI). Comprueban los casos normales, los casos límite y las entradas dañadas: ficheros vacíos, basura y ficheros cortados nunca provocan un pánico. El CI ejecuta además `cargo fmt --check`, `cargo clippy` con las advertencias como errores y `python -I tools/ci_validate.py`.
+El conjunto tiene 1466 pruebas (`cargo test`, ejecutadas en Windows y Linux en el CI). Comprueban los casos normales, los casos límite y las entradas dañadas: ficheros vacíos, basura y ficheros cortados nunca provocan un pánico. El CI ejecuta además `cargo fmt --check`, `cargo clippy` con las advertencias como errores y `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilación y publicación
 
