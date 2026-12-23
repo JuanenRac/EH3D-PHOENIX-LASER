@@ -290,6 +290,8 @@ pub fn run(
     let origin = job.machine.origin;
     // the programs, each with the place of its row (or the one of the sheet)
     let mut programs: Vec<(PathBuf, String)> = Vec::new();
+    // what an error of a program is called: its row, or the file of the sheet
+    let mut called: Vec<String> = Vec::new();
     let mut on_sheet = 0;
     if let Some(sheet) = sheet {
         // the rows as many times as their quantity says
@@ -334,6 +336,7 @@ pub fn run(
                 job.max_minutes
             ));
         }
+        called.push(out.to_string());
         programs.push((out_path.to_path_buf(), joined));
     } else {
         let width = texts.len().to_string().len().max(3);
@@ -352,6 +355,7 @@ pub fn run(
                 (None, Some(k), Some(_)) => format!("{:0width$}", k.value(row)?),
                 _ => format!("{:0width$}", row + 1),
             };
+            called.push(format!("row {}", row + 1));
             programs.push((
                 out_path.with_file_name(format!("{stem}_{part}{ext}")),
                 gcode,
@@ -376,12 +380,12 @@ pub fn run(
     // every program is checked before the first one is written
     let limits = held_to(job.machine, job.overscan_mm);
     let mut checked: Vec<(&PathBuf, String)> = Vec::new();
-    for (file, gcode) in &programs {
+    for ((file, gcode), called) in programs.iter().zip(&called) {
         let gcode = job
             .machine
             .laser_mode
             .apply(gcode, job.machine.overscan_mm)
-            .map_err(|e| format!("{}: {e}", file.display()))?
+            .map_err(|e| format!("{called}: {e}"))?
             .gcode;
         let head = header(&Header {
             generator: "phoenix-laser",
@@ -390,8 +394,7 @@ pub fn run(
             tools: &tools,
         });
         let text = format!("{head}{gcode}");
-        gate::before_write(&text, &limits, job.zones)
-            .map_err(|e| format!("{}: {e}", file.display()))?;
+        gate::before_write(&text, &limits, job.zones).map_err(|e| format!("{called}: {e}"))?;
         checked.push((file, text));
     }
     for (file, text) in &checked {
