@@ -966,7 +966,7 @@ mod tests {
             assert!(!g.is_empty(), "{c}");
             for s in g {
                 assert!(s.len() >= 2, "{c}");
-                for &(x, y) in *s {
+                for &(x, y) in &s {
                     assert!((0.0..=GLYPH_W).contains(&x), "{c}: {x}");
                     assert!((0.0..=GLYPH_H).contains(&y), "{c}: {y}");
                 }
@@ -974,7 +974,7 @@ mod tests {
         }
         // a space is a gap, and what the font has not is not a glyph
         assert_eq!(glyph(' ').unwrap().len(), 0);
-        for c in ['a', '#', '@', '\u{e9}', '\n', '\u{0}'] {
+        for c in ['a', '~', '^', '\u{4e2d}', '\n', '\u{0}'] {
             assert!(glyph(c).is_none(), "{c:?}");
         }
     }
