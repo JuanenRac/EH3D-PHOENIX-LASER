@@ -74,6 +74,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
                 [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
                 [--objects FILE] [--object ID=key:value,...] [--object-excess reject|clamp]
+                [--only-layer NAME ...] [--skip-layer NAME ...]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
@@ -534,6 +535,12 @@ fn drawing_settings(
             .ok_or_else(|| format!("--object-excess '{word}' is not reject or clamp"))?;
     }
     s.objects = objects;
+    while let Some(name) = flag(args, "--only-layer")? {
+        s.reshape.only.push(name);
+    }
+    while let Some(name) = flag(args, "--skip-layer")? {
+        s.reshape.skip.push(name);
+    }
     s.validate()?;
     // the ceiling of the material holds over the options of the command line too
     if let Some((m, _)) = &material {
@@ -604,7 +611,7 @@ fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> 
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    let drawing = match ext.as_str() {
+    let mut drawing = match ext.as_str() {
         "svg" => read_svg(&bytes, &s.read),
         "dxf" => read_dxf(&bytes, &s.read),
         "lbrn2" | "lbrn" => read_lbrn2(&bytes, &s.read),
@@ -612,6 +619,9 @@ fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> 
         _ => Err("it is not an SVG, a DXF, an HP-GL or an LBRN2 file".to_string()),
     }
     .map_err(|e| format!("{path}: {e}"))?;
+    s.reshape
+        .apply(&mut drawing, s.group_by)
+        .map_err(|e| format!("{path}: {e}"))?;
     Ok((bytes, drawing))
 }
 
@@ -707,6 +717,9 @@ fn trace_job(mut args: Vec<String>) -> Result<(), String> {
             LayerMode::Cut
         },
     )?;
+    if settings.reshape != Default::default() {
+        return Err("trace takes its drawing from a picture: the options that change a drawing are not for it".into());
+    }
     if let Some(v) = flag(&mut args, "--threshold")? {
         let t = num(&v, "--threshold")?;
         if !(t.fract() == 0.0 && (0.0..=255.0).contains(&t)) {

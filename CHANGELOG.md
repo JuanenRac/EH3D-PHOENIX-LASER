@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **The layers of a drawing can be chosen on the command line:** `--only-layer NAME` and `--skip-layer NAME` (each as often as needed, names or colours as `layers` lists them) on the commands that read a drawing, such as `cut`, `vector`, `split`, `convert` and `nest`. A layer that the drawing does not have is refused with the list of those it has, and so is a choice that leaves nothing. Tests in `tests/reshape_cli.rs`.
+
 - **HP-GL plot files (`.plt`, `.hpgl`) are read as drawings:** `cut`, `vector`, `layers`, `convert`, `nest` and the other commands that take a drawing, the window and the projects of the suite now take a plot file, with a layer for each pen (`pen1`, `pen2`...) and what the reader could not follow said as notes with their line. A plot that draws nothing, or one over the limits, is refused whole. The reading is the one shared by the suite (`eh3d-parser-hpgl`). Tests in `tests/hpgl.rs`, on plots written for them, not on one exported by a drawing program.
 
 - **Style rules of an SVG that look around an element are applied:** descendant and child selectors (`g path`, `.cut > path`, `#frame .score`) now give their paint to the elements they match, so a drawing that sorts its cut and score lines by group comes in with the right colours and layers of settings; before, such rules were skipped with a note. Siblings, attributes and pseudo classes are still not read. Tests in `tests/svg_css.rs`.

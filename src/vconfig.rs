@@ -1300,6 +1300,8 @@ pub struct Settings {
     pub sublayers: Vec<SubLayer>,
     /// What a job changes for single objects of the drawing (a file of objects or `--object`), never read from the settings file.
     pub objects: crate::objects::ObjectSettings,
+    /// The changes of the drawing that the command line asks for; no file sets them.
+    pub reshape: crate::reshape::Reshape,
     /// Where the work starts and the acceleration its time is worked out with (`[job]`).
     pub job: JobSettings,
     /// The range of the live adjustment of the power and of the speed (`[live]`).
@@ -1351,6 +1353,7 @@ impl Default for Settings {
             interlocks: Interlocks::default(),
             sublayers: Vec::new(),
             objects: crate::objects::ObjectSettings::default(),
+            reshape: crate::reshape::Reshape::default(),
             job: JobSettings::default(),
             live: LiveSettings::default(),
             tone: Tone::default(),
