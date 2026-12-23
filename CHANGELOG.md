@@ -6,13 +6,13 @@ All notable changes to this project are documented here.
 
 ### Added
 
-- **PBM, PPM and PAM pictures are read:** `engrave`, `trace`, `align`, `info` and the pictures of a project take the portable bitmap family, in text or in bytes, of 8 or 16 bits, and what is see-through in a PAM is paper. The size is held to the limit of pixels before anything is allocated. Tests in `tests/picture_more.rs`, on pictures written byte by byte.
+- **PBM, PPM and PAM pictures are read:** `engrave`, `trace`, `align`, `info` and the pictures of a project take the portable bitmap family, in text or in bytes, of 8 or 16 bits, and what is see-through in a PAM is paper. The size is held to the limit of pixels before anything is allocated. Tests in `tests/images_more.rs`, on pictures written byte by byte.
 
-- **TIFF pictures are read:** the first picture of a TIFF of either byte order, black and white, grey, with a palette or in colour, in strips that are not compressed or are PackBits or LZW, with its orientation tag applied; tiles, other compressions and separate planes are refused with their code. Tests in `tests/picture_more.rs`; no file of a scanner or a drawing program was tried.
+- **TIFF pictures are read:** the first picture of a TIFF of either byte order, black and white, grey, with a palette or in colour, in strips that are not compressed or are PackBits or LZW, with its orientation tag applied; tiles, other compressions and separate planes are refused with their code. Tests in `tests/images_more.rs`; no file of a scanner or a drawing program was tried.
 
-- **TGA pictures are read:** true colour, grey and palette, run-length coded or not, from whichever corner the file starts. Tests in `tests/picture_more.rs`.
+- **TGA pictures are read:** true colour, grey and palette, run-length coded or not, from whichever corner the file starts. Tests in `tests/images_more.rs`.
 
-- **QOI pictures are read**, with three or four channels. Tests in `tests/picture_more.rs`.
+- **QOI pictures are read**, with three or four channels. Tests in `tests/images_more.rs`.
 
 - **The window opens every picture format that the command line reads:** before, only PNG and PGM could be opened or dropped on it, so a JPEG or a BMP had to be engraved from the command line. The window was not looked at on a screen for this change.
 
@@ -38,17 +38,17 @@ All notable changes to this project are documented here.
 
 - **`text --fit-width MM` makes a text that is wider than the plate smaller until it fits**, row by row in a series. Tests in `tests/series_more.rs`.
 
-- **`nest --sheets N` goes on to further sheets** when the parts do not fit one, writing `OUT_1`, `OUT_2`...; nothing is written when N sheets are not enough. Tests in `tests/nest_rotary_more.rs`.
+- **`nest --sheets N` goes on to further sheets** when the parts do not fit one, writing `OUT_1`, `OUT_2`...; nothing is written when N sheets are not enough. Tests in `tests/layout_more.rs`.
 
-- **`nest --fill` fills the sheet with as many copies of the drawing as fit** (at most 200), by boxes or by outlines. Tests in `tests/nest_rotary_more.rs`.
+- **`nest --fill` fills the sheet with as many copies of the drawing as fit** (at most 200), by boxes or by outlines. Tests in `tests/layout_more.rs`.
 
-- **`nest --keep-out` leaves the forbidden zones of the settings file free** on the sheet, with their margins, so that clamps stay clear; the zones are taken as places of the sheet from its lower left corner, and the check of the program is still the last word. Tests in `tests/nest_rotary_more.rs`; no sheet was cut.
+- **`nest --keep-out` leaves the forbidden zones of the settings file free** on the sheet, with their margins, so that clamps stay clear; the zones are taken as places of the sheet from its lower left corner, and the check of the program is still the last word. Tests in `tests/layout_more.rs`; no sheet was cut.
 
-- **`nest --json` gives the sheets for a program:** file, parts, turned, size used and share covered. Tests in `tests/nest_rotary_more.rs`.
+- **`nest --json` gives the sheets for a program:** file, parts, turned, size used and share covered. Tests in `tests/layout_more.rs`.
 
-- **`rotary --write OUT.nc` stretches a program for the `$101` that the controller has**, so that the controller does not have to be changed for the rotary: the Y moves are scaled, the speed on the skin is kept, arcs and words that move places in other ways are refused and the file is written only when the rotary check passes. Tests in `tests/nest_rotary_more.rs`; tried on the simulated roller only.
+- **`rotary --write OUT.nc` stretches a program for the `$101` that the controller has**, so that the controller does not have to be changed for the rotary: the Y moves are scaled, the speed on the skin is kept, arcs and words that move places in other ways are refused and the file is written only when the rotary check passes. Tests in `tests/layout_more.rs`; tried on the simulated roller only.
 
-- **`rotary --json` gives the report for a program.** Tests in `tests/nest_rotary_more.rs`.
+- **`rotary --json` gives the report for a program.** Tests in `tests/layout_more.rs`.
 
 - **`--qty-column COLUMN` puts each row of a sheet as many times as its quantity says** (0 leaves it out), for an order with several pieces of one name. Tests in `tests/series_more.rs`.
 
@@ -58,7 +58,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/picture_more.rs`, on Exif blocks written for them, not on photos of a phone.
+- **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/images_more.rs`, on Exif blocks written for them, not on photos of a phone.
 
 - **`matrix` is held to the limits of the machine:** it takes `--config`, `--profile`, `--max-power` and `--max-speed` and refuses a power or a feed over them, where before it wrote a project with up to 100 % and 30000 mm/min whatever the settings said. The program that cuts the project still does not know these limits. Tests in `tests/limits_more.rs`.
 
@@ -66,7 +66,7 @@ All notable changes to this project are documented here.
 
 - **A probe move fails the check of a program and `G80` forgets the way of moving:** `G38.2` to `G38.5` stop where a sensor says, so they are a fault, and the lines with only X and Y after `G80` are no longer read as moves of the mode before. Tests in `tests/limits_more.rs`.
 
-- **A rotary on rollers is worked out from the roller:** the `$101` and the turns a minute were always taken from the diameter of the work, which is right for a chuck only; with `--roller-diameter MM` they come from the driving roller. Tests in `tests/nest_rotary_more.rs`; not tried on a real rotary.
+- **A rotary on rollers is worked out from the roller:** the `$101` and the turns a minute were always taken from the diameter of the work, which is right for a chuck only; with `--roller-diameter MM` they come from the driving roller. Tests in `tests/layout_more.rs`; not tried on a real rotary.
 
 - **A test of the window no longer depends on timing:** the simulated server can be told to move a job one step at each reading, so the job of the pause and resume test cannot end before it is paused.
 

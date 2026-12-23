@@ -591,14 +591,27 @@
         {
           "name": "picfmt.rs",
           "desc": {
-            "en": "pictures in a BMP or a JPEG file, and the crop of a picture",
-            "es": "imágenes en un fichero BMP o JPEG, y el recorte de una imagen",
-            "de": "Bilder in einer BMP- oder JPEG-Datei und der Zuschnitt eines Bildes",
-            "fr": "images dans un fichier BMP ou JPEG, et le recadrage d'une image",
-            "it": "immagini in un file BMP o JPEG e il ritaglio di un'immagine",
-            "ja": "BMP や JPEG ファイルの画像と、画像の切り抜き",
-            "zh": "BMP 或 JPEG 文件中的图片，以及图片的裁剪",
-            "pt": "imagens num ficheiro BMP ou JPEG e o recorte de uma imagem"
+            "en": "pictures in a BMP or a JPEG file, the Exif orientation and the crop of a picture",
+            "es": "imágenes en un fichero BMP o JPEG, la orientación Exif y el recorte de una imagen",
+            "de": "Bilder in einer BMP- oder JPEG-Datei, die Exif-Ausrichtung und der Zuschnitt eines Bildes",
+            "fr": "images dans un fichier BMP ou JPEG, l'orientation Exif et le recadrage d'une image",
+            "it": "immagini in un file BMP o JPEG, l'orientamento Exif e il ritaglio di un'immagine",
+            "ja": "BMP や JPEG ファイルの画像、Exif の向き、画像の切り抜き",
+            "zh": "BMP 或 JPEG 文件中的图片、Exif 方向以及图片的裁剪",
+            "pt": "imagens num ficheiro BMP ou JPEG, a orientação Exif e o recorte de uma imagem"
+          }
+        },
+        {
+          "name": "picmore.rs",
+          "desc": {
+            "en": "pictures in PBM, PGM, PPM, PAM, TGA, QOI and TIFF files",
+            "es": "imágenes en ficheros PBM, PGM, PPM, PAM, TGA, QOI y TIFF",
+            "de": "Bilder in PBM-, PGM-, PPM-, PAM-, TGA-, QOI- und TIFF-Dateien",
+            "fr": "images dans des fichiers PBM, PGM, PPM, PAM, TGA, QOI et TIFF",
+            "it": "immagini in file PBM, PGM, PPM, PAM, TGA, QOI e TIFF",
+            "ja": "PBM・PGM・PPM・PAM・TGA・QOI・TIFF ファイルの画像",
+            "zh": "PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件中的图片",
+            "pt": "imagens em ficheiros PBM, PGM, PPM, PAM, TGA, QOI e TIFF"
           }
         },
         {
@@ -625,6 +638,32 @@
             "ja": "可変テキスト：カウンターとCSVの列、1行につき1つのテキスト",
             "zh": "可变文字：计数器和 CSV 的列，每行一个文字",
             "pt": "o texto variável: um contador e as colunas de um CSV, um texto por linha"
+          }
+        },
+        {
+          "name": "series.rs",
+          "desc": {
+            "en": "the parts of a series: dates, rows, file names, quantities and a sheet",
+            "es": "las piezas de una serie: fechas, filas, nombres de fichero, cantidades y plancha",
+            "de": "die Teile einer Serie: Datum, Zeilen, Dateinamen, Stückzahlen und Platte",
+            "fr": "les éléments d'une série : dates, lignes, noms de fichier, quantités et plaque",
+            "it": "le parti di una serie: date, righe, nomi dei file, quantità e lastra",
+            "ja": "連番の部品：日付、行、ファイル名、数量、板への配置",
+            "zh": "系列的组成部分：日期、行、文件名、数量和整板排列",
+            "pt": "as peças de uma série: datas, linhas, nomes de ficheiro, quantidades e chapa"
+          }
+        },
+        {
+          "name": "series_cli.rs",
+          "desc": {
+            "en": "the series of text, qr and barcode on the command line, and the counter file",
+            "es": "las series de text, qr y barcode en la línea de órdenes, y el fichero del contador",
+            "de": "die Serien von text, qr und barcode auf der Befehlszeile und die Zählerdatei",
+            "fr": "les séries de text, qr et barcode en ligne de commande, et le fichier du compteur",
+            "it": "le serie di text, qr e barcode da riga di comando e il file del contatore",
+            "ja": "コマンドラインでの text・qr・barcode の連番と、カウンターファイル",
+            "zh": "命令行中 text、qr 和 barcode 的系列，以及计数器文件",
+            "pt": "as séries de text, qr e barcode na linha de comandos e o ficheiro do contador"
           }
         },
         {
@@ -1074,6 +1113,58 @@
             "ja": "LBRN2の画像、y軸、楕円、多角形、ブリッジ、ファズのテスト",
             "zh": "LBRN2 图片、y 轴、椭圆、多边形、连接桥和模糊测试",
             "pt": "testes das imagens LBRN2, do eixo y, elipse, polígono, pontes e fuzz"
+          }
+        },
+        {
+          "name": "images_more.rs",
+          "desc": {
+            "en": "tests of the further picture formats",
+            "es": "pruebas de más formatos de imagen",
+            "de": "Tests weiterer Bildformate",
+            "fr": "tests d'autres formats d'image",
+            "it": "test di altri formati di immagine",
+            "ja": "追加の画像形式のテスト",
+            "zh": "其他图片格式的测试",
+            "pt": "testes de mais formatos de imagem"
+          }
+        },
+        {
+          "name": "limits_more.rs",
+          "desc": {
+            "en": "tests of further limits",
+            "es": "pruebas de más límites",
+            "de": "Tests weiterer Grenzen",
+            "fr": "tests d'autres limites",
+            "it": "test di altri limiti",
+            "ja": "追加の上限のテスト",
+            "zh": "更多限制的测试",
+            "pt": "testes de mais limites"
+          }
+        },
+        {
+          "name": "series_more.rs",
+          "desc": {
+            "en": "tests of the series and the counter file",
+            "es": "pruebas de las series y el contador",
+            "de": "Tests der Serien und des Zählers",
+            "fr": "tests des séries et du compteur",
+            "it": "test delle serie e del contatore",
+            "ja": "連番とカウンターのテスト",
+            "zh": "系列和计数器的测试",
+            "pt": "testes das séries e do contador"
+          }
+        },
+        {
+          "name": "layout_more.rs",
+          "desc": {
+            "en": "tests of nesting and of the rotary",
+            "es": "pruebas de colocación y rotativo",
+            "de": "Tests von Anordnung und Rundachse",
+            "fr": "tests du placement et du rotatif",
+            "it": "test della disposizione e del rotativo",
+            "ja": "自動配置とロータリーのテスト",
+            "zh": "排料和旋转轴的测试",
+            "pt": "testes da disposição e do rotativo"
           }
         },
         {
