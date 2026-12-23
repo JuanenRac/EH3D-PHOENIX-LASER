@@ -173,6 +173,56 @@ fn parts_of(shapes: &[Shape]) -> Vec<usize> {
 
 /// Lays the parts of `drawing` out on the sheet. A drawing with nothing in it, or a part that does not fit the sheet, is an error and nothing is changed.
 pub fn nest(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
+    nest_boxes(drawing, s, &[], None)
+}
+
+/// A rectangle of the sheet that no part may touch, as its lower left and upper right corner, in the coordinates of the drawing.
+pub type KeepOut = (Pt, Pt);
+
+/// Whether a box at `lo` of `size` touches one of the rectangles that are kept out of.
+fn kept(keep: &[KeepOut], lo: Pt, size: (f64, f64)) -> Option<&KeepOut> {
+    keep.iter().find(|z| {
+        lo.0 <= z.1 .0 && lo.0 + size.0 >= z.0 .0 && lo.1 <= z.1 .1 && lo.1 + size.1 >= z.0 .1
+    })
+}
+
+/// The layout of one sheet: what [`nest`] or [`nest_by_shape`] does, with rectangles that are kept out of, and with what does not fit given back instead of being an error.
+#[derive(Debug, Clone)]
+pub struct Partial {
+    pub nested: Nested,
+    /// The strokes of the drawing that are not on this sheet, as a drawing of their own (empty when everything fits).
+    pub left: Drawing,
+}
+
+/// Lays out what fits on one sheet, by boxes or by outlines. It is an error when nothing fits.
+pub fn nest_partial(
+    drawing: &Drawing,
+    s: &NestSettings,
+    keep: &[KeepOut],
+    by_shape: bool,
+) -> Result<Partial, String> {
+    let mut left = Vec::new();
+    let mut nested = if by_shape {
+        nest_shapes(drawing, s, keep, Some(&mut left))?
+    } else {
+        nest_boxes(drawing, s, keep, Some(&mut left))?
+    };
+    nested.drawing.shapes.retain(|sh| !sh.pts.is_empty());
+    let mut rest = drawing.clone();
+    let mut i = 0usize;
+    rest.shapes.retain(|_| {
+        i += 1;
+        left.contains(&(i - 1))
+    });
+    Ok(Partial { nested, left: rest })
+}
+
+fn nest_boxes(
+    drawing: &Drawing,
+    s: &NestSettings,
+    keep: &[KeepOut],
+    partial: Option<&mut Vec<usize>>,
+) -> Result<Nested, String> {
     s.validate()?;
     if drawing.shapes.is_empty() || drawing.shapes.iter().all(|x| x.pts.is_empty()) {
         return Err("the drawing has no shape to lay out".to_string());
@@ -235,7 +285,7 @@ pub fn nest(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
     // the shelves
     let mut placed: Vec<(usize, Pt, bool, (f64, f64))> = Vec::new();
     let (mut x, mut y, mut shelf_h) = (0.0f64, 0.0f64, 0.0f64);
-    let mut left_out = 0usize;
+    let mut left_out: Vec<usize> = Vec::new();
     for (r, b, turn) in &order {
         let mut turn = *turn;
         let mut dim = size(b, turn);
@@ -245,31 +295,71 @@ pub fn nest(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
             dim = size(b, turn);
         }
         if dim.0 > inner_w + 1e-9 || dim.1 > inner_h + 1e-9 {
-            left_out += 1;
+            left_out.push(*r);
             continue;
         }
-        if x > 0.0 && x + dim.0 > inner_w + 1e-9 {
-            y += shelf_h + s.gap_mm;
-            x = 0.0;
-            shelf_h = 0.0;
-        }
-        if y + dim.1 > inner_h + 1e-9 {
-            left_out += 1;
+        // where the search began: a part that does not fit moves nothing
+        let before = (x, y, shelf_h);
+        let fits = loop {
+            if x > 0.0 && x + dim.0 > inner_w + 1e-9 {
+                if shelf_h > 0.0 {
+                    y += shelf_h + s.gap_mm;
+                } else {
+                    // nothing stands in this row: go on above the lowest rectangle that is in the way
+                    let up = keep
+                        .iter()
+                        .map(|z| z.1 .1 - s.margin_mm + 1e-6)
+                        .filter(|top| *top > y)
+                        .fold(f64::INFINITY, f64::min);
+                    y = up;
+                }
+                x = 0.0;
+                shelf_h = 0.0;
+            }
+            if y + dim.1 > inner_h + 1e-9 {
+                break false;
+            }
+            if x + dim.0 > inner_w + 1e-9 {
+                continue;
+            }
+            match kept(keep, (s.margin_mm + x, s.margin_mm + y), dim) {
+                Some(z) => {
+                    x = z.1 .0 - s.margin_mm + 1e-6;
+                    // past the right edge of the sheet: the next round starts a new row
+                    x = x.max(1e-6);
+                }
+                None => break true,
+            }
+        };
+        if !fits {
+            (x, y, shelf_h) = before;
+            left_out.push(*r);
             continue;
         }
         placed.push((*r, (s.margin_mm + x, s.margin_mm + y), turn, dim));
         x += dim.0 + s.gap_mm;
         shelf_h = shelf_h.max(dim.1);
     }
-    if left_out > 0 {
-        return Err(format!(
-            "{left_out} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
-            parts.len(),
-            s.sheet_w_mm,
-            s.sheet_h_mm,
-            s.gap_mm,
-            s.margin_mm
-        ));
+    if !left_out.is_empty() {
+        match partial {
+            Some(out) if !placed.is_empty() => out.extend(
+                root.iter()
+                    .enumerate()
+                    .filter(|(_, r)| left_out.contains(r))
+                    .map(|(i, _)| i),
+            ),
+            _ => {
+                return Err(format!(
+                    "{} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
+                    left_out.len(),
+                    parts.len(),
+                    s.sheet_w_mm,
+                    s.sheet_h_mm,
+                    s.gap_mm,
+                    s.margin_mm
+                ));
+            }
+        }
     }
     // the move of each part: out of its box and into its place, turned a quarter turn when it is to be
     let mut out = drawing.clone();
@@ -493,6 +583,15 @@ fn quarter(p: Pt, w: f64) -> Pt {
 /// put into the hole of another one (only the outline is looked at), and the holes, islands and engravings of a part move with it. It never copies, drops or shrinks a part, and what it
 /// gives is checked again before it is returned. At most [`MAX_SHAPE_PARTS`] parts; a layout that needs more search than the program allows is an error that says to use the boxes.
 pub fn nest_by_shape(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
+    nest_shapes(drawing, s, &[], None)
+}
+
+fn nest_shapes(
+    drawing: &Drawing,
+    s: &NestSettings,
+    keep: &[KeepOut],
+    partial: Option<&mut Vec<usize>>,
+) -> Result<Nested, String> {
     s.validate()?;
     if drawing.shapes.is_empty() || drawing.shapes.iter().all(|x| x.pts.is_empty()) {
         return Err("the drawing has no shape to lay out".to_string());
@@ -570,7 +669,7 @@ pub fn nest_by_shape(drawing: &Drawing, s: &NestSettings) -> Result<Nested, Stri
     let mut laid: Vec<Outline> = Vec::new();
     // for each part, the turns it was given and where its box starts
     let mut placed: Vec<(usize, u8, Pt)> = Vec::new();
-    let mut left_out = 0usize;
+    let mut left_out: Vec<usize> = Vec::new();
     for part in &parts {
         let mut best: Option<(f64, f64, u8, Outline)> = None;
         for &k in turns {
@@ -598,7 +697,9 @@ pub fn nest_by_shape(drawing: &Drawing, s: &NestSettings) -> Result<Nested, Stri
                     if work > SHAPE_WORK_LIMIT {
                         return Err("the layout by shape needs more search than the program allows: lay the parts out by their boxes (--by box) or on a bigger step".to_string());
                     }
-                    if !laid.iter().any(|o| too_close(&at, o, s.gap_mm)) {
+                    if kept(keep, (s.margin_mm + x, s.margin_mm + y), (w, h)).is_none()
+                        && !laid.iter().any(|o| too_close(&at, o, s.gap_mm))
+                    {
                         best = Some((x, y, k, at));
                         break 'rows;
                     }
@@ -618,18 +719,29 @@ pub fn nest_by_shape(drawing: &Drawing, s: &NestSettings) -> Result<Nested, Stri
                 placed.push((part.root, k, (s.margin_mm + x, s.margin_mm + y)));
                 laid.push(at);
             }
-            None => left_out += 1,
+            None => left_out.push(part.root),
         }
     }
-    if left_out > 0 {
-        return Err(format!(
-            "{left_out} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
-            parts.len(),
-            s.sheet_w_mm,
-            s.sheet_h_mm,
-            s.gap_mm,
-            s.margin_mm
-        ));
+    if !left_out.is_empty() {
+        match partial {
+            Some(out) if !placed.is_empty() => out.extend(
+                root.iter()
+                    .enumerate()
+                    .filter(|(_, r)| left_out.contains(r))
+                    .map(|(i, _)| i),
+            ),
+            _ => {
+                return Err(format!(
+                    "{} of {} parts do not fit the sheet of {} x {} mm (the gap is {} mm and the margin {} mm): nothing was laid out",
+                    left_out.len(),
+                    parts.len(),
+                    s.sheet_w_mm,
+                    s.sheet_h_mm,
+                    s.gap_mm,
+                    s.margin_mm
+                ));
+            }
+        }
     }
     // the move of each part: out of its box, turned, into its place
     let mut out = drawing.clone();

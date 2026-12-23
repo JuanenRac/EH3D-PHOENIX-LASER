@@ -38,6 +38,18 @@ All notable changes to this project are documented here.
 
 - **`text --fit-width MM` makes a text that is wider than the plate smaller until it fits**, row by row in a series. Tests in `tests/series_more.rs`.
 
+- **`nest --sheets N` goes on to further sheets** when the parts do not fit one, writing `OUT_1`, `OUT_2`...; nothing is written when N sheets are not enough. Tests in `tests/nest_rotary_more.rs`.
+
+- **`nest --fill` fills the sheet with as many copies of the drawing as fit** (at most 200), by boxes or by outlines. Tests in `tests/nest_rotary_more.rs`.
+
+- **`nest --keep-out` leaves the forbidden zones of the settings file free** on the sheet, with their margins, so that clamps stay clear; the zones are taken as places of the sheet from its lower left corner, and the check of the program is still the last word. Tests in `tests/nest_rotary_more.rs`; no sheet was cut.
+
+- **`nest --json` gives the sheets for a program:** file, parts, turned, size used and share covered. Tests in `tests/nest_rotary_more.rs`.
+
+- **`rotary --write OUT.nc` stretches a program for the `$101` that the controller has**, so that the controller does not have to be changed for the rotary: the Y moves are scaled, the speed on the skin is kept, arcs and words that move places in other ways are refused and the file is written only when the rotary check passes. Tests in `tests/nest_rotary_more.rs`; tried on the simulated roller only.
+
+- **`rotary --json` gives the report for a program.** Tests in `tests/nest_rotary_more.rs`.
+
 ### Fixed
 
 - **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/picture_more.rs`, on Exif blocks written for them, not on photos of a phone.
@@ -47,6 +59,8 @@ All notable changes to this project are documented here.
 - **The time limit of a project covers the whole reading:** `max_ms` was counted anew after the file had been parsed and was not looked at for shapes that draw nothing or between pictures; now one clock runs over the elements, the shapes and the pictures.
 
 - **A probe move fails the check of a program and `G80` forgets the way of moving:** `G38.2` to `G38.5` stop where a sensor says, so they are a fault, and the lines with only X and Y after `G80` are no longer read as moves of the mode before. Tests in `tests/limits_more.rs`.
+
+- **A rotary on rollers is worked out from the roller:** the `$101` and the turns a minute were always taken from the diameter of the work, which is right for a chuck only; with `--roller-diameter MM` they come from the driving roller. Tests in `tests/nest_rotary_more.rs`; not tried on a real rotary.
 
 ## [0.2.5] - Plot import, more drawing text and layer selection
 

@@ -81,8 +81,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N]
+  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
   phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
@@ -135,8 +135,8 @@ matrix writes the power-against-speed matrix as a project: a square for every pa
 convert reads a drawing (an SVG, a DXF, an HP-GL plot or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
 outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
 repeat copies a drawing (an SVG, a DXF, an HP-GL plot or an LBRN2 project) in a grid of --grid COLUMNSxROWS (from 1 to 100 a side, 2 to 400 copies) with a free --gap MM, or MMx,MMy, between the boxes of the copies (2 when not given), the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other drawing; the layers and colours are kept, nothing is arranged or turned, a grid larger than the bed of --config is said, and with a gap of 0 the edges that touch are burnt twice. It never writes over the drawing it reads.
-nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). By default it works on boxes, so it is not the tightest layout; with --by shape (at most 150 parts) each part is put at the place nearest to the lower left corner of the sheet where its outline is at least the gap from the others, also turned when --rotate quarter, and it is never put into the hole of another part; a sheet larger than the bed of --config is said. It never writes over the drawing it reads.
-rotary plays a program on a simulated roller or chuck that turns the work in place of the Y axis (X stays along the axis of the work) and writes nothing: --diameter MM (from 1 to 1000) of the work where it burns; --steps-per-rev N (the steps of the motor, the micro-steps and the gears for one turn of the roller) works out the $101 that the work needs (N over the circumference); --y-steps N (the $101 the controller has now, read it with grbl read) is compared with it; --max-rpm N is the most turns a minute the roller makes without losing steps. It says the circumference, the Y range, how far round the burns go, how many turns the roller makes and at most how many a minute, and fails (exit code 1) when the burns go round more than once, a move asks more turns a minute than --max-rpm, or the $101 given is more than half a percent from the one the work needs. The program is the one of a flat bed and is not changed, the controller is not touched (change $101 with grbl write, which asks three times) and nothing was tried on a real rotary.
+nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). By default it works on boxes, so it is not the tightest layout; with --by shape (at most 150 parts) each part is put at the place nearest to the lower left corner of the sheet where its outline is at least the gap from the others, also turned when --rotate quarter, and it is never put into the hole of another part; a sheet larger than the bed of --config is said. --fill lays out as many copies of the drawing as fit one sheet (at most 200); --sheets N (at most 50) goes on to further sheets when one is not enough and names the files OUT_1, OUT_2..., and writes nothing when N sheets are not enough; --keep-out leaves the [zone NAME] rectangles of --config (with their margins) free, taken as places of the sheet from its lower left corner, so that clamps stay clear; --json gives the sheets (file, parts, used size, share covered) for a program. It never writes over the drawing it reads.
+rotary plays a program on a simulated roller or chuck that turns the work in place of the Y axis (X stays along the axis of the work) and writes nothing: --diameter MM (from 1 to 1000) of the work where it burns; --steps-per-rev N (the steps of the motor, the micro-steps and the gears for one turn of the roller) works out the $101 that the work needs (N over the circumference); --y-steps N (the $101 the controller has now, read it with grbl read) is compared with it; --max-rpm N is the most turns a minute the roller makes without losing steps. It says the circumference, the Y range, how far round the burns go, how many turns the roller makes and at most how many a minute, and fails (exit code 1) when the burns go round more than once, a move asks more turns a minute than --max-rpm, or the $101 given is more than half a percent from the one the work needs. The program is the one of a flat bed and is not changed, the controller is not touched (change $101 with grbl write, which asks three times) and nothing was tried on a real rotary. --roller-diameter MM is for a work that rests on driving rollers: a turn of the motor then moves the skin by the way round the roller, so $101 and the turns a minute come from the roller and not from the work (without it the motor turns the work itself, as a chuck does). --write OUT.nc writes the program with its Y moves stretched for the $101 given by --y-steps, so that the controller does not have to be changed: it needs --steps-per-rev and --y-steps, keeps the speed on the skin, refuses arcs and words that move places in another way, is checked against the limits of --config (not the size of the bed in Y) and is written only when the rotary check passes. --json gives the report for a program.
 grbl reads the settings of a GRBL controller through its port (read: the list of $$, the state, what does not agree with the machine of --config, as the command controller says it, and --save FILE keeps the listing) and writes a few of them (write --set NUMBER=VALUE, once for each, and laser-mode on or off, which is $32=1 or $32=0), on a controller with a network port (--address HOST:PORT, --timeout S for every answer), on a serial port (--serial PORT, only in a build with the feature serial, which the released packages have, with serial = on in [grbl] of --config and --confirm-open, because opening the port may restart the controller; ports lists the ports and opens none) or on a controller in memory (--simulator, which sends nothing anywhere). Only three kinds of line leave: $$, ? and $N=V; no G-code, unlock, homing, reset or restore of the defaults is ever sent. A write is asked for twice (--confirm-write), a setting of the beam or of the motion needs --confirm-dangerous as well, the controller has to say that it is Idle, the laser mode is 0 or 1, the least power cannot be over the full power, and what was written is read back from the controller and compared: a controller that said ok and did not keep a value ends with exit code 1. The serial port is off by default. Nothing of it was tried on a real controller.
 journal keeps a plain text file of what a person says was burnt: add notes one line with the time (UTC), the SHA-256 of the program, whether it passes the check of the machine of --config now, its file name and the --material, --who and --note given (nothing is taken from the computer but the time); list shows the lines, and check says whether this exact program is there, with exit code 1 when it is not. A line is not a proof that anything was burnt; a file that is not a journal or has a damaged line is refused and never written over.
 split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
@@ -1278,6 +1278,24 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
         Some(v) => whole(&v, "--copies")?,
         None => 1,
     };
+    let fill = switch(&mut args, "--fill");
+    let sheets = match flag(&mut args, "--sheets")? {
+        Some(v) => whole(&v, "--sheets")?,
+        None => 1,
+    };
+    let keep_out = switch(&mut args, "--keep-out");
+    let json = switch(&mut args, "--json");
+    if !(1..=50).contains(&sheets) {
+        return Err("--sheets is from 1 to 50".into());
+    }
+    if fill && (copies != 1 || sheets != 1) {
+        return Err(
+            "--fill works out the copies of one sheet: not with --copies or --sheets".into(),
+        );
+    }
+    if keep_out && settings.zones.is_empty() {
+        return Err("--keep-out needs the [zone] sections of a --config file".into());
+    }
     finish(&args, 2)?;
     let [input, output] = args.as_slice() else {
         return Err("nest needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
@@ -1302,25 +1320,116 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
     };
     layout.validate()?;
     let (_, drawing) = read_drawing(input, &settings)?;
-    let drawing = eh3d_phoenix_laser::reshape::copies(&drawing, copies)
-        .map_err(|e| format!("{input}: {e}"))?;
-    let made = if by_shape {
-        eh3d_phoenix_laser::nest::nest_by_shape(&drawing, &layout)
+    // the zones are places of the sheet seen from above, from its lower left corner; the y axis of an SVG points down
+    let keep: Vec<eh3d_phoenix_laser::nest::KeepOut> = if keep_out {
+        settings
+            .zones
+            .iter()
+            .map(|z| {
+                let (lo, hi) = z.kept_out();
+                if drawing.source == eh3d_phoenix_laser::vector::Source::Svg {
+                    ((lo.0, *sheet_h - hi.1), (hi.0, *sheet_h - lo.1))
+                } else {
+                    (lo, hi)
+                }
+            })
+            .collect()
     } else {
-        eh3d_phoenix_laser::nest::nest(&drawing, &layout)
+        Vec::new()
+    };
+    let lay = |d: &Drawing| eh3d_phoenix_laser::nest::nest_partial(d, &layout, &keep, by_shape);
+    let copied = |n: u32| eh3d_phoenix_laser::reshape::copies(&drawing, n);
+    let copies = if fill {
+        // the most copies that are laid out whole, found by halving
+        let (mut low, mut high) = (0u32, eh3d_phoenix_laser::reshape::MAX_COPIES);
+        while low < high {
+            let middle = (low + high).div_ceil(2);
+            let whole = copied(middle)
+                .and_then(|d| lay(&d))
+                .is_ok_and(|p| p.left.shapes.is_empty());
+            if whole {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        if low == 0 {
+            return Err(format!("{input}: not one copy fits the sheet"));
+        }
+        low
+    } else {
+        copies
+    };
+    let mut rest = copied(copies).map_err(|e| format!("{input}: {e}"))?;
+    let mut made = Vec::new();
+    while !rest.shapes.is_empty() {
+        if made.len() >= sheets as usize {
+            return Err(format!(
+                "{input}: the parts do not fit {sheets} sheet(s) of {sheet_w} x {sheet_h} mm: nothing was written"
+            ));
+        }
+        let one = lay(&rest).map_err(|e| format!("{input}: {e}"))?;
+        rest = one.left;
+        made.push(one.nested);
     }
-    .map_err(|e| format!("{input}: {e}"))?;
-    let text = export::write(&made.drawing, format).map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &text)?;
-    println!(
-        "{} parts ({} turned) laid out on a sheet of {sheet_w} x {sheet_h} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {output} as {}",
-        made.parts,
-        made.turned,
-        made.used_mm.0,
-        made.used_mm.1,
-        made.fill * 100.0,
-        format.name()
-    );
+    let out_path = Path::new(output);
+    let files: Vec<std::path::PathBuf> = if made.len() == 1 {
+        vec![out_path.to_path_buf()]
+    } else {
+        let stem = out_path
+            .file_stem()
+            .map_or_else(|| "sheet".to_string(), |s| s.to_string_lossy().into_owned());
+        (1..=made.len())
+            .map(|n| out_path.with_file_name(format!("{stem}_{n}.{ext}")))
+            .collect()
+    };
+    // every sheet is written out as text before the first file is touched
+    let mut texts = Vec::new();
+    for (sheet, file) in made.iter().zip(&files) {
+        if same_file(Path::new(input), file) {
+            return Err(format!(
+                "{} is the drawing that is read: it is never written over",
+                file.display()
+            ));
+        }
+        texts.push(export::write(&sheet.drawing, format).map_err(|e| format!("{input}: {e}"))?);
+    }
+    let mut report = Vec::new();
+    for ((sheet, file), text) in made.iter().zip(&files).zip(&texts) {
+        write_atomic(file, text)?;
+        if json {
+            report.push(serde_json::json!({
+                "file": file.display().to_string(),
+                "parts": sheet.parts,
+                "turned": sheet.turned,
+                "used_width_mm": sheet.used_mm.0,
+                "used_height_mm": sheet.used_mm.1,
+                "fill": sheet.fill,
+            }));
+        } else {
+            println!(
+                "{} parts ({} turned) laid out on a sheet of {sheet_w} x {sheet_h} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {} as {}",
+                sheet.parts,
+                sheet.turned,
+                sheet.used_mm.0,
+                sheet.used_mm.1,
+                sheet.fill * 100.0,
+                file.display(),
+                format.name()
+            );
+        }
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({ "copies": copies, "sheets": report })
+        );
+    } else if fill {
+        println!("{copies} copies fill the sheet");
+    }
+    if keep_out {
+        say_note("the zones were taken as places of the sheet, from its lower left corner: put the sheet there, and check the program made from the layout with the same file");
+    }
     say_note(if by_shape {
         "the parts are laid out by their outlines (never into the hole of another part): the gap is the free space between outlines and has to be more than the kerf of every layer, or neighbours cut into each other"
     } else {
@@ -1351,7 +1460,14 @@ fn rotary_job(mut args: Vec<String>) -> Result<(), String> {
         steps_per_rev: opt(&mut args, "--steps-per-rev")?,
         y_steps_per_mm: opt(&mut args, "--y-steps")?,
         max_rpm: opt(&mut args, "--max-rpm")?,
+        roller_diameter_mm: opt(&mut args, "--roller-diameter")?,
     };
+    let json = switch(&mut args, "--json");
+    let write = flag(&mut args, "--write")?;
+    let config = flag(&mut args, "--config")?;
+    if config.is_some() && write.is_none() {
+        return Err("--config holds the limits of the program that --write writes".into());
+    }
     finish(&args, 1)?;
     let input = args.first().ok_or("rotary needs a G-code file")?;
     let meta = fs::metadata(input).map_err(|e| format!("{input}: {e}"))?;
@@ -1361,12 +1477,55 @@ fn rotary_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
-    let report = eh3d_phoenix_laser::rotary::simulate(
-        decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?,
-        &rotary,
-    )
-    .map_err(|e| format!("{input}: {e}"))?;
-    println!("{}", report.text());
+    let program = decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?;
+    // with --write the program that is judged is the stretched one, on the $101 that the work needs
+    let (stretched, judged) = match &write {
+        Some(_) => {
+            let text = eh3d_phoenix_laser::rotary::stretch(program, &rotary)
+                .map_err(|e| format!("{input}: {e}"))?;
+            (
+                Some(text),
+                eh3d_phoenix_laser::rotary::Rotary {
+                    y_steps_per_mm: None,
+                    ..rotary
+                },
+            )
+        }
+        None => (None, rotary),
+    };
+    let report = eh3d_phoenix_laser::rotary::simulate(program, &judged)
+        .map_err(|e| format!("{input}: {e}"))?;
+    if json {
+        println!("{}", report.json());
+    } else {
+        println!("{}", report.text());
+    }
+    if let (true, Some(out), Some(text)) = (report.passes(), &write, &stretched) {
+        let settings = match &config {
+            Some(path) => vconfig::load(Path::new(path))?,
+            None => Settings::default(),
+        };
+        if same_file(Path::new(input), Path::new(out))
+            || config
+                .as_deref()
+                .is_some_and(|c| same_file(Path::new(c), Path::new(out)))
+        {
+            return Err(format!(
+                "{out}: the output would be written over a file it is made from"
+            ));
+        }
+        // the Y of a rotary is the way round the work and not a place of the bed: the size of the bed does not hold it
+        let mut machine = settings.machine;
+        machine.bed_mm = None;
+        write_program(
+            Path::new(out),
+            text,
+            &held_to(&machine, settings.verify.overscan_mm),
+            &settings.zones,
+            &settings.journal,
+        )?;
+        eprintln!("note: written to {out} for a controller whose $101 stays as it is; nothing was tried on a real rotary");
+    }
     if report.passes() {
         Ok(())
     } else {
