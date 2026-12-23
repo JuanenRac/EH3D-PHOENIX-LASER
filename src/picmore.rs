@@ -569,6 +569,8 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             _ => {}
         }
     }
+    // the directory ends with the place of the next one: a file cut before it is cut short
+    t.u32(directory + 2 + 12 * entries)?;
     let photometric = photometric.ok_or_else(|| damaged("the TIFF does not say its colours"))?;
     claim(w, h, max_pixels)?;
     let kind_ok = match photometric {
