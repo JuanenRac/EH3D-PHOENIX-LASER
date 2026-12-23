@@ -414,7 +414,7 @@ fn the_text_of_a_project_that_names_a_column_gives_the_series_and_a_text_that_is
 fn one_row_that_cannot_be_burnt_stops_the_series_before_any_file_is_written() {
     let s = Scratch::new("refused");
     // a field that looks like a command is only text; here it holds characters the font has not, so the row is refused
-    let file = s.write("odd.csv", "name\nANA\n$(rm -rf)\nCAL\n");
+    let file = s.write("odd.csv", "name\nANA\n$(rm -rf)~\nCAL\n");
     let out = s.path("plate.nc");
     let (code, _, err) = run(&["text", &out, "--text", "{name}", "--csv", &file]);
     assert_ne!(code, Some(0));

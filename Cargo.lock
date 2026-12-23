@@ -882,6 +882,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh3d-parser-hpgl"
+version = "0.1.9"
+dependencies = [
+ "eh3d-parser-common",
+]
+
+[[package]]
 name = "eh3d-phoenix-laser"
 version = "0.2.4"
 dependencies = [
@@ -892,6 +899,7 @@ dependencies = [
  "eh3d-image",
  "eh3d-materials",
  "eh3d-parser-gcode",
+ "eh3d-parser-hpgl",
  "eh3d-project",
  "eh3d-serverclient",
  "eh3d-view",
