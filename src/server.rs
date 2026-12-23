@@ -1315,6 +1315,7 @@ pub mod sim {
         live_speed_min: f64,
         next: u32,
         jobs: Vec<SimJob>,
+        slow: bool,
         seen: Vec<String>,
         bodies: Vec<String>,
         fires: Vec<(f64, f64)>,
@@ -1362,6 +1363,7 @@ pub mod sim {
                 next: 1,
                 jobs: Vec::new(),
                 seen: Vec::new(),
+                slow: false,
                 bodies: Vec::new(),
                 fires: Vec::new(),
             })))
@@ -1369,6 +1371,11 @@ pub mod sim {
 
         fn state(&self) -> std::sync::MutexGuard<'_, State> {
             self.0.lock().unwrap_or_else(|p| p.into_inner())
+        }
+
+        /// Makes a running job go one step at each reading instead of half of its way, so that it lasts while something else is asked of it.
+        pub fn slow_jobs(&self) {
+            self.state().slow = true;
         }
 
         /// The requests the server saw, as `METHOD path`.
@@ -1642,7 +1649,7 @@ pub mod sim {
                 return refusal(404, "not_found", "");
             };
             let (id, verb) = rest.split_once('/').unwrap_or((rest, ""));
-            let latched = st.latched;
+            let (latched, slow) = (st.latched, st.slow);
             let Some(job) = st.jobs.iter_mut().find(|j| j.id == id) else {
                 return refusal(404, "unknown_job", "");
             };
@@ -1651,7 +1658,8 @@ pub mod sim {
                 ("GET", "") => {
                     // a running job goes half of its way at each reading
                     if job.state == "running" {
-                        job.done = (job.done + job.total.div_ceil(2)).min(job.total);
+                        let step = if slow { 1 } else { job.total.div_ceil(2) };
+                        job.done = (job.done + step).min(job.total);
                         if job.done >= job.total {
                             job.state = "done";
                         }
@@ -1975,6 +1983,7 @@ mod tests {
             width_mm: 2.0,
             height_mm: 2.0,
             kind: ZoneKind::NoBurn,
+            margin_mm: 0.0,
         });
         let e = check_before_send(PROGRAM, &zoned).unwrap_err();
         assert!(
@@ -2007,6 +2016,7 @@ mod tests {
             width_mm: 500.0,
             height_mm: 500.0,
             kind: ZoneKind::NoGo,
+            margin_mm: 0.0,
         });
         let e = check_vector_before_send(&job, &zoned).unwrap_err();
         assert!(e.contains("reaches the forbidden zone fixture"), "{e}");

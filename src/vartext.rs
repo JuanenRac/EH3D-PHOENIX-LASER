@@ -56,10 +56,15 @@ pub fn parse_csv(text: &str, lim: &Limits) -> Result<Csv, String> {
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let first_line = text.lines().next().unwrap_or("");
-    let sep = if first_line.contains(',') || !first_line.contains(';') {
+    let sep = if first_line.contains(',') {
         ','
-    } else {
+    } else if first_line.contains(';') {
         ';'
+    } else if first_line.contains('\t') {
+        // what a spreadsheet puts on the clipboard
+        '\t'
+    } else {
+        ','
     };
     let mut records: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();
@@ -244,6 +249,96 @@ fn write_counter(value: i64, width: usize) -> String {
     format!("{sign}{}{digits}", "0".repeat(pad))
 }
 
+/// The counter as its place asks for it: `{counter}`, `{counter:5}` (figures with zeros in front), `{counter:x}`, `{counter:4X}` (hexadecimal), `{counter:b36}` (figures and capital
+/// letters), `{counter:A}` and `{counter:a}` (letters: 1 is A, 26 is Z, 27 is AA).
+fn format_counter(value: i64, spec: Option<&str>) -> Result<String, String> {
+    let Some(spec) = spec else {
+        return Ok(write_counter(value, 0));
+    };
+    let figures = spec.len() - spec.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let (width, kind) = spec.split_at(figures);
+    let width = if width.is_empty() && !kind.is_empty() {
+        0
+    } else {
+        width
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=MAX_COUNTER_WIDTH).contains(n))
+            .ok_or_else(|| {
+                format!("{CODE_FIELD}: the figures of a counter are from 1 to {MAX_COUNTER_WIDTH}")
+            })?
+    };
+    let radix = match kind {
+        "" => return Ok(write_counter(value, width)),
+        "x" | "X" => 16u64,
+        "b36" => 36,
+        "A" | "a" => 26,
+        _ => {
+            return Err(format!(
+                "{CODE_FIELD}: a counter is written as figures, x, X, b36, A or a, not as '{kind}'"
+            ))
+        }
+    };
+    let letters = radix == 26;
+    if letters && (value < 1 || width > 0) {
+        return Err(format!(
+            "{CODE_FIELD}: a counter in letters starts at 1 and takes no width"
+        ));
+    }
+    let mut left = value.unsigned_abs();
+    let mut digits = Vec::new();
+    loop {
+        if letters {
+            // there is no letter for zero: A is 1
+            left -= 1;
+            digits.push(char::from(b'A' + (left % 26) as u8));
+        } else {
+            let d = char::from_digit((left % radix) as u32, radix as u32).unwrap_or('0');
+            digits.push(d.to_ascii_uppercase());
+        }
+        left /= radix;
+        if left == 0 {
+            break;
+        }
+    }
+    let text: String = digits.iter().rev().collect();
+    let text = match kind {
+        "x" | "a" => text.to_ascii_lowercase(),
+        _ => text,
+    };
+    let sign = if value < 0 { "-" } else { "" };
+    let pad = width.saturating_sub(text.len());
+    Ok(format!("{sign}{}{text}", "0".repeat(pad)))
+}
+
+/// A field of a column as its place asks for it: `{NAME}`, `{NAME:4}` (a whole number, filled with zeros), `{NAME:upper}` and `{NAME:lower}`.
+fn format_field(field: &str, column: &str, spec: Option<&str>) -> Result<String, String> {
+    match spec {
+        None => Ok(field.to_string()),
+        Some("upper") => Ok(field.to_uppercase()),
+        Some("lower") => Ok(field.to_lowercase()),
+        Some(w) => {
+            let width = w
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=MAX_COUNTER_WIDTH).contains(n))
+                .ok_or_else(|| {
+                    format!("{CODE_FIELD}: a column takes a width from 1 to {MAX_COUNTER_WIDTH}, upper or lower, not '{w}'")
+                })?;
+            let digits = field.trim();
+            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                return Err(format!(
+                    "{CODE_FIELD}: {{{column}:{width}}} fills a whole number with zeros and '{field}' is not one"
+                ));
+            }
+            Ok(format!(
+                "{}{digits}",
+                "0".repeat(width.saturating_sub(digits.len()))
+            ))
+        }
+    }
+}
+
 /// The text of one row: the places of `template` filled from the fields of the row (when there is a CSV file), the value of the counter and the number of the row (from 1).
 pub fn render(
     template: &str,
@@ -285,7 +380,7 @@ pub fn render(
                     }
                 }
                 let name = name.trim();
-                let (base, width) = match name.split_once(':') {
+                let (base, spec) = match name.split_once(':') {
                     Some((b, w)) => (b.trim(), Some(w.trim())),
                     None => (name, None),
                 };
@@ -294,23 +389,11 @@ pub fn render(
                         let value = counter.ok_or_else(|| {
                             format!("{CODE_FIELD}: {{counter}} is used but no counter was given")
                         })?;
-                        let width = match width {
-                            None => 0,
-                            Some(w) => w
-                                .parse::<usize>()
-                                .ok()
-                                .filter(|n| (1..=MAX_COUNTER_WIDTH).contains(n))
-                                .ok_or_else(|| {
-                                    format!(
-                                        "{CODE_FIELD}: the figures of a counter are from 1 to {MAX_COUNTER_WIDTH}"
-                                    )
-                                })?,
-                        };
-                        out.push_str(&write_counter(value, width));
+                        out.push_str(&format_counter(value, spec)?);
                     }
-                    "row" if width.is_none() => out.push_str(&row_number.to_string()),
-                    _ if width.is_some() => {
-                        return Err(format!("{CODE_FIELD}: only {{counter}} takes a width"));
+                    "row" if spec.is_none() => out.push_str(&row_number.to_string()),
+                    "row" => {
+                        return Err(format!("{CODE_FIELD}: {{row}} takes no width"));
                     }
                     column => {
                         let (csv, fields) = csv.ok_or_else(|| {
@@ -319,7 +402,8 @@ pub fn render(
                         let at = csv.column(column).ok_or_else(|| {
                             format!("{CODE_FIELD}: the CSV file has no column {column}")
                         })?;
-                        out.push_str(fields.get(at).map_or("", String::as_str));
+                        let field = fields.get(at).map_or("", String::as_str);
+                        out.push_str(&format_field(field, column, spec)?);
                     }
                 }
             }

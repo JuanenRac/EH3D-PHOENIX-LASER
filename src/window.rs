@@ -15,7 +15,7 @@ use crate::dither::{dither, Method};
 use crate::dxf::read_dxf;
 use crate::frame::{self, Frame};
 use crate::gcode_out::{header, sha256_hex, Header};
-use crate::image::{from_bytes, Gray};
+use crate::image::Gray;
 use crate::lang::{fill, Lang, Msg};
 use crate::lasermode::LaserMode;
 use crate::lbrn2::{read_lbrn2, read_project};
@@ -112,7 +112,10 @@ impl Job {
     /// The extensions the list of files shows.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Job::OpenImage => &["png", "pgm", "svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn"],
+            Job::OpenImage => &[
+                "png", "pgm", "pbm", "ppm", "pam", "pnm", "bmp", "gif", "jpg", "jpeg", "tif",
+                "tiff", "tga", "qoi", "svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn",
+            ],
             Job::OpenConfig | Job::OpenObjects | Job::SaveObjects => &["cfg"],
             Job::ExportGcode => &["nc", "ngc", "gcode", "gc", "tap", "txt"],
             Job::OpenMaterials => &["cfg"],
@@ -886,6 +889,18 @@ pub fn opens_file(path: &Path) -> bool {
             | "lbrn"
             | "png"
             | "pgm"
+            | "pbm"
+            | "ppm"
+            | "pam"
+            | "pnm"
+            | "bmp"
+            | "gif"
+            | "jpg"
+            | "jpeg"
+            | "tif"
+            | "tiff"
+            | "tga"
+            | "qoi"
             | "nc"
             | "ngc"
             | "gcode"
@@ -2016,7 +2031,9 @@ impl Window {
     /// Opens a PNG or PGM picture.
     pub fn open_image(&mut self, path: &Path) -> bool {
         let loaded = read_file(path).and_then(|bytes| {
-            let gray = from_bytes(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            let max = self.settings.read.limits.max_bitmap_pixels;
+            let gray = crate::picfmt::from_any(&bytes, max)
+                .map_err(|e| format!("{}: {e}", path.display()))?;
             Ok((bytes, gray))
         });
         match loaded {
@@ -2098,11 +2115,12 @@ impl Window {
         match extension_of(path).as_str() {
             "eh3d" => self.suite_open(path),
             "svg" | "dxf" | "plt" | "hpgl" | "lbrn2" | "lbrn" => self.open_vector(path),
-            "png" | "pgm" => self.open_image(path),
+            "png" | "pgm" | "pbm" | "ppm" | "pam" | "pnm" | "bmp" | "gif" | "jpg" | "jpeg"
+            | "tif" | "tiff" | "tga" | "qoi" => self.open_image(path),
             "nc" | "ngc" | "gcode" | "gc" | "tap" => self.open_gcode(path),
             _ => {
                 self.status = Status::Failed(format!(
-                    "{}: not a file this program reads (PNG, PGM, SVG, DXF, LBRN2, G-code)",
+                    "{}: not a file this program reads (a picture, SVG, DXF, HP-GL, LBRN2, G-code)",
                     path.display()
                 ));
                 false
@@ -4225,6 +4243,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::from_bytes;
 
     #[test]
     fn the_files_the_window_opens_are_told_apart_from_the_ones_of_the_attachments() {

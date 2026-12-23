@@ -324,6 +324,7 @@ A rectangle of the bed, in millimetres of the machine, that a program must keep 
 |---|---|---|
 | `x_mm`, `y_mm` | 0 | the lower left corner, from -100000 to 100000 |
 | `width_mm`, `height_mm` | none | the size, more than 0 and up to 100000; a zone with no size is refused |
+| `margin_mm` | 0 | free space kept around the zone, from 0 to 100: the width of the beam and the play of the head |
 | `kind` | `no_go` | `no_burn`: the laser must be off inside it, the head may cross it (a clamp lower than the head); `no_go`: the head must not enter it at all (a fixture, a camera, the end of a rail) |
 
 `examples/safety.cfg` shows a zone of each kind and the interlocks.

@@ -407,6 +407,11 @@ impl Collector {
         }
     }
 
+    /// Counts the time of the reading from the start of `clock` instead of from the making of the collector.
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
+    }
+
     /// Begins the next object of the file: the strokes that are pushed from now on belong to it. `native` is the identity the file gives it (the `id` of an SVG element, the handle of a DXF
     /// entity), cleaned by [`clean_id`]; without one the identity is `prefix` and the number of the object in the file (the order of reading, so the same file gives the same identity
     /// every time). An identity that an earlier object already has (a repeated `id`, a `use` that draws an element again) gets `~2`, `~3`... after it, in the order of reading.

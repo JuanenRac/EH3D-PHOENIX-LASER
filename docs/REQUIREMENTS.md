@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real laser, a real material or a real server: the G-code is checked by the program's own reader, the server is a stand-in, and the pictures for the marks are simulated.
 
-The register has 255 requirements: 214 implemented, 37 prototype, 4 planned and 0 validated. By progress: 214 done, 37 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 264 requirements: 223 implemented, 37 prototype, 4 planned and 0 validated. By progress: 223 done, 37 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -304,3 +304,12 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-253 | `objects --json` lists the objects of a drawing for a program. | implemented | done | host-test | `tests/json_cli::the_objects_of_a_drawing_are_listed_for_a_program` | Command line only. |
 | PLAS-254 | `layers --json` lists the layers of a drawing with their settings and time. | implemented | done | host-test | `tests/json_cli::the_layers_of_a_drawing_are_listed_with_their_settings_and_their_time` | Command line only. |
 | PLAS-255 | `nest --copies N` lays copies of a drawing out on a sheet, or writes nothing when they do not fit. | implemented | done | host-test | `tests/reshape_cli::a_sheet_is_filled_with_the_copies_asked_for_or_nothing_is_written` | Command line only; nothing was cut. |
+| PLAS-256 | PBM, PPM, PAM, TGA, QOI and TIFF pictures are read within the limit of pixels, and a TIFF that is not read says why. | implemented | done | host-test | `tests/images_more::a_tiff_that_is_not_read_says_why` | Tried on pictures written for the tests, not on files of a scanner or a drawing program. |
+| PLAS-257 | The orientation of the Exif block of a JPEG is applied. | implemented | done | host-test | `tests/images_more::the_orientation_of_exif_turns_a_jpeg` | Exif blocks written for the tests, no photo of a phone. |
+| PLAS-258 | The test grid is not written when a power or a speed is over the limit. | implemented | done | host-test | `tests/limits_more::a_matrix_over_the_limits_of_the_machine_is_not_written` | The written project only; nothing was burnt. |
+| PLAS-259 | A forbidden zone can have a margin that the check of the program keeps free. | implemented | done | host-test | `tests/limits_more::the_margin_of_a_zone_keeps_the_beam_away` | Check of the text of the program; nothing was tried at a machine. |
+| PLAS-260 | A series takes dates, times and counters in hexadecimal, base 36 or letters. | implemented | done | host-test | `tests/series_more::a_counter_in_hexadecimal_base_36_and_letters` | Command line only. |
+| PLAS-261 | All the rows of a series can be put on one sheet, each as many times as a column says. | implemented | done | host-test | `tests/series_more::the_quantity_column_repeats_a_row_on_the_sheet` | Command line only; nothing was burnt. |
+| PLAS-262 | A counter kept in a file moves on only when the programs are written. | implemented | done | host-test | `tests/series_more::a_counter_that_a_file_keeps_moves_on_only_when_the_programs_are_written` | One program at a time: the file is not locked against a second one. |
+| PLAS-263 | Nesting goes on to further sheets, fills one with copies and leaves the zones of the settings free. | implemented | done | host-test | `tests/layout_more::what_does_not_fit_a_sheet_is_given_back_and_a_zone_is_left_free` | Command line only; nothing was cut. |
+| PLAS-264 | A program can be written stretched for the steps the controller has, for a rotary on a chuck or on rollers. | implemented | done | host-test | `tests/layout_more::the_command_writes_the_stretched_program_only_when_the_check_passes` | Tried on the simulated roller only. |

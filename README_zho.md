@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1435 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1466 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.2.5` |
 | 成熟度 | 可用 |
-| 测试 | 1435 |
+| 测试 | 1466 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1435 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1466 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -118,10 +118,11 @@ GPL-3.0-or-later - see LICENSE
 * **控制器设置与报警**（`src/grblset.rs`、`src/grblcodes.rs`）：`phoenix-laser controller` 把保存的 `$$` 回答与机器（激光模式、满功率 `$30`、最小功率、英寸、行程）比较，`verify --controller` 将结果计入结论，`phoenix-laser explain` 用八种语言说明报警或错误的含义；不向任何机器发送内容，也未用真实控制器的列表或报警试验过。
 * **激光首次运行**（`src/testcli.rs`）：`phoenix-laser checklist` 以八种语言列出第一次加工前由人完成的步骤（灭火器、护目镜、急停、联锁、控制器设置、检查、走外框，以及以最低功率的首次加工）；它只负责打印，不检查任何内容。
 * **阵列复制、作业日志与控制器变化**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` 按给定间距将图纸排成阵列复制并写为 SVG 或 DXF，可像其他图纸一样切割；`phoenix-laser journal` 仅在要求时记录程序的 SHA-256、是否通过检查、材料和记录人，并能找回完全相同的程序；`controller --compare` 列出两次保存的 `$$` 应答之间的变化，影响光束的设置排在前面。日志中的一行并不证明已经加工，且未在任何机器上试过。 在设置中使用 `[journal] auto = on`（默认关闭）时，写出或发送程序后也会自动记一行；不是日志的文件绝不会被覆盖。
-* **更多图片格式，以及由项目文本生成的系列**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（含游程压缩）、GIF 的第一幅图像和 JPEG（顺序式或渐进式）可作为图片读取（在项目中和由 `engrave` 读取），解码器是为本程序编写的（算术编码或无损 JPEG 及其他格式会被拒绝并给出代码）；`engrave --crop 左,上,右,下` 按百分比裁去各边；项目中图片的伽马、对比度和亮度以及其图层的抖动，在命令行和材料都未指定时使用；`phoenix-laser text --project-text 项目.lbrn2 --csv 文件.csv` 由项目的文本生成系列，其中 `{NAME}` 之类的位置对应文件的列。解码器仅在为测试制作的图片上试过。
-* **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；它不写入任何内容，也没有在真实旋转轴上试过。
+* **更多图片格式，以及由项目文本生成的系列**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（含游程压缩）、GIF 的第一幅图像和 JPEG（顺序式或渐进式）可作为图片读取（在项目中和由 `engrave` 读取），解码器是为本程序编写的（PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件也可读取；算术编码或无损 JPEG 及其他格式会被拒绝并给出代码）；`engrave --crop 左,上,右,下` 按百分比裁去各边；项目中图片的伽马、对比度和亮度以及其图层的抖动，在命令行和材料都未指定时使用；`phoenix-laser text --project-text 项目.lbrn2 --csv 文件.csv` 由项目的文本生成系列，其中 `{NAME}` 之类的位置对应文件的列。解码器仅在为测试制作的图片上试过。
+* **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；使用 `--roller-diameter` 时工件放在两根滚轴上；除非用 `--write OUT.nc` 要求生成程序的拉伸副本，否则不写入任何内容；没有在真实旋转轴上试过。
 * **DXF 填充图案的线条**（`src/dxf.rs`、`[read] dxf_hatch_fill`）：开启该设置后，`HATCH` 图案的线条（角度、基点、间距和虚线、图案的旋转与比例、按奇偶规则处理孔）会作为其图层的线段画在轮廓内；因为每条线都会被烧，默认关闭，实心填充不会被填线。
 * **读取更多图纸内容，并可在命令行修改**（`src/hpgl.rs`、`src/reshape.rs`、`src/text.rs`）：HP-GL 绘图文件（`.plt`、`.hpgl`）按图纸读取，每支笔一个图层；笔画字体增加了带重音的大写字母和标签符号；绘制 DXF 的对齐、适应和居中文字、块属性以及曲线填充边界；SVG 文字保留各行，并支持按元素所在位置选择的样式规则和 `currentColor`。`--only-layer`、`--skip-layer`、`--scale`、`--turn` 和 `--flip` 在读取时修改图纸，`nest --copies N` 排布零件的多个副本，`layers --json` 和 `objects --json` 向其他程序输出列表。仅用为测试编写的文件验证过；没有实际烧刻。
+* **更多系列、图片和排料功能**（`src/series.rs`、`src/series_cli.rs`、`src/picmore.rs`、`src/nest.rs`、`src/rotary.rs`）：`text`、`qr` 和 `barcode` 的系列支持日期和时间、十六进制、三十六进制或字母计数器、选择部分行、用某一列命名文件、按数量把所有行排在一块板上，以及保存在文件中的计数器。`engrave` 可旋转、翻转图片或按高度确定尺寸，并应用照片中记录的方向。`nest` 可用副本填满板材、继续排到下一块板，并让设置中的区域保持空白。区域可以设置边距（`margin_mm`），`matrix` 会拒绝超过功率或速度上限的方格。仅在为测试编写的文件上试过，没有烧录过任何东西。
 * **动态功率或恒定功率**（`src/lasermode.rs`）：在 `[machine]`、配置档或窗口中设置 `laser_mode = m4|m3`。默认为 `M4`；使用 `M3` 时程序会加入关闭激光的引入和引出段，检查会指出恒定功率烧蚀更重的位置，两种方式下控制器都必须处于激光模式（`$32=1`）。尚未在机器上试过。
 * **线间距与光束宽度测试**（`src/calibrate.rs`）：`phoenix-laser interval` 以不同间距填充一排方块，`phoenix-laser kerf` 把矩形切成条，由缝隙得出光束宽度；只有通过检查才写出文件，尚未实际烧制。
 * **在机器前与测试之后**（`src/winshop.rs`、`src/libedit.rs`）：窗口读取保存的 `$$` 回复，之后不会写出或发送与其相悖的内容；解释报警，并管理图层的附加工序；`report --controller` 说明控制器的回复或尚未读取；`record` 和 `merge` 扩充材料库，未经询问不覆盖任何内容；切割可以打孔（`perf_cut`、`perf_gap`），重复的线可以只切一次（`merge_doubled`）。开关 `s_max_mismatch_warns`（默认关闭）把不同的 `$30` 降为警告：功率换算错误可能导致过度烧蚀。均未在机器上试过。窗口还可以按网格重复图纸，并把附加工序写入设置文件；当服务器表示支持时，`server vector` 会发送连接桥或打孔线。
@@ -197,16 +198,20 @@ EH3D-PHOENIX-LASER 是 EH3D Fabrication Suite 的一个程序。它以库和命�
 ```text
 phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
               [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+              [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm H] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
               [--material NAME --materials FILE]
 phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
+phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser ytest OUT.lbrn2
 phoenix-laser presets BOOK.cfg [--lang CODE]
-phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--print] [--config FILE] [--profile NAME]
-phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
+                [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]] [--qty-column COLUMN]] [--date YYYY-MM-DD] [--time HH:MM]
+                [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
+                [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+                [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser info IMAGE
 phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
@@ -219,8 +224,8 @@ phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
 phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N]
+phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
 phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
 phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
 phoenix-laser materials FILE
@@ -277,7 +282,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1435 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1466 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -342,9 +347,12 @@ EH3D-PHOENIX-LASER/
 │   ├── suitewin.rs                              窗口“文件”菜单对 .eh3d 工程的操作：打开、保存、导入、取用、提取
 │   ├── lbrn2.rs                                 LBRN2 工程文件读取：图层、图形、分组和曲线
 │   ├── lbrn2_pic.rs                             LBRN2 工程中的图片：base64、PNG、限制，按摆放方向转动
-│   ├── picfmt.rs                                BMP 或 JPEG 文件中的图片，以及图片的裁剪
+│   ├── picfmt.rs                                BMP 或 JPEG 文件中的图片、Exif 方向以及图片的裁剪
+│   ├── picmore.rs                               PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件中的图片
 │   ├── libedit.rs                               将测试结果与其他库写入材料库
 │   ├── vartext.rs                               可变文字：计数器和 CSV 的列，每行一个文字
+│   ├── series.rs                                系列的组成部分：日期、行、文件名、数量和整板排列
+│   ├── series_cli.rs                            命令行中 text、qr 和 barcode 的系列，以及计数器文件
 │   ├── sublayers.rs                             图层的额外加工道次：独立设置、上限与加工顺序
 │   ├── job.rs                                   作业起点、显示作业范围的边框以及以区间表示的时间
 │   ├── lasermode.rs                             动态（M4）或恒定（M3）功率及引入段
@@ -380,6 +388,10 @@ EH3D-PHOENIX-LASER/
 │   ├── vector.rs                                图纸切割测试：命令、示例、恶意文件和 G-code 检查
 │   ├── lbrn2.rs                                 LBRN2 读取器测试：自编工程、恶意文件和模糊测试
 │   ├── lbrn2_more.rs                            LBRN2 图片、y 轴、椭圆、多边形、连接桥和模糊测试
+│   ├── images_more.rs                           其他图片格式的测试
+│   ├── limits_more.rs                           更多限制的测试
+│   ├── series_more.rs                           系列和计数器的测试
+│   ├── layout_more.rs                           排料和旋转轴的测试
 │   ├── faults.rs                                程序检查所拒绝内容的测试
 │   ├── gate.rs                                  写出程序之前检查的测试
 │   ├── grblset.rs                               控制器设置、报警和错误的测试

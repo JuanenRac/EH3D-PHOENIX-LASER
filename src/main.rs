@@ -9,6 +9,7 @@
 
 mod cli_args;
 mod projcli;
+mod series_cli;
 mod testcli;
 
 use cli_args::{finish, flag, num, switch};
@@ -27,7 +28,6 @@ use eh3d_phoenix_laser::gate;
 use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
 use eh3d_phoenix_laser::grblset;
 use eh3d_phoenix_laser::guard::Zone;
-use eh3d_phoenix_laser::image::from_bytes;
 use eh3d_phoenix_laser::job;
 use eh3d_phoenix_laser::lang::{Lang, Msg};
 use eh3d_phoenix_laser::lasermode::LaserMode;
@@ -46,7 +46,6 @@ use eh3d_phoenix_laser::testfiles;
 use eh3d_phoenix_laser::text as laser_text;
 use eh3d_phoenix_laser::tone::Tone;
 use eh3d_phoenix_laser::trace;
-use eh3d_phoenix_laser::vartext;
 use eh3d_phoenix_laser::vconfig::{self, KerfSide, LayerMode, LayerParams, Settings};
 use eh3d_phoenix_laser::vector::{decode_text, Drawing, ReadOptions};
 use eh3d_phoenix_laser::verify;
@@ -63,10 +62,10 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
 
   phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
                 [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm MM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
+  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser ytest OUT.lbrn2
   phoenix-laser presets BOOK.cfg [--lang CODE]
   phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -82,15 +81,16 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N]
+  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
   phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
   phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
+                [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]] [--qty-column COLUMN]] [--date YYYY-MM-DD] [--time HH:MM]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -123,7 +123,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser [gui] [FILE]                     the window (a build with --features gui): with no arguments, with a file or with gui it opens; the commands above never open it
   phoenix-laser gui [FILE] --shot OUT.png [--size WxH] [--theme forge|dark|light] [--wait N] [--window NAME] [--lang CODE] [--replace]   a picture of the window (a build with --features gui)
 
-IMAGE is a PNG, a PGM, a BMP or a JPEG file (a sequential one, grey or in colour), or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered; the gamma, the contrast and the brightness of the picture and the dither of its layer are used when neither the command line nor the material gives one). --crop LEFT,TOP,RIGHT,BOTTOM cuts a percent of each edge of the picture away before it is engraved (each from 0 to 90, the two of an axis at most 90 together). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
+IMAGE is a PNG, PBM, PGM, PPM, PAM, BMP, GIF, TGA, QOI, TIFF or JPEG file (sequential or progressive, turned as its Exif orientation says), or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered; the gamma, the contrast and the brightness of the picture and the dither of its layer are used when neither the command line nor the material gives one). --crop LEFT,TOP,RIGHT,BOTTOM cuts a percent of each edge of the picture away before it is engraved (each from 0 to 90, the two of an axis at most 90 together). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
 The engraving is made of dots of --dot-mm on a side, so the image is scaled to --width-mm / --dot-mm dots wide.
 The tone options change the grey levels before the dots are made: --gamma (0.1 to 10, more than 1 lightens the middle greys), --contrast and --brightness (-100 to 100), --invert (black burns least) and --auto-level (the darkest level becomes black and the lightest white).
 DRAWING is an SVG, a DXF, an HP-GL plot or an LBRN2 project file. cut follows the contours (the ones inside first), vector fills the closed shapes with lines and follows the open ones. Every layer (or colour, for an SVG) has its
@@ -135,15 +135,17 @@ matrix writes the power-against-speed matrix as a project: a square for every pa
 convert reads a drawing (an SVG, a DXF, an HP-GL plot or an LBRN2 project, with its curves cut into straight pieces within --tolerance) and writes it again as a plain SVG or DXF, chosen by the extension of OUT: the SVG has a group for each layer, in millimetres with the y axis down, and the DXF is the old ASCII form of release 12, in millimetres with the y axis up, with the layer names written with letters, figures, _, - and $ only; the colours are kept. It never writes over the drawing it reads.
 outline joins the closed shapes of a drawing (all of them, or the ones of --layer NAME) into one line that goes round them all: every shape is moved out by --offset MM (0 for none; the round corners are within --tolerance) and the moved shapes are joined, so that a logo and its ring have one line of cut. The line is written with the drawing (or alone with --outline-only) as a plain SVG or DXF, in the layer --name (outline) and in red, so that a settings file can cut it and engrave the rest; the holes that the shapes enclose are not in it, and a shape that cannot be moved without a wrong line, or more than 20000 edges together, is an error. It never writes over the drawing it reads, and nothing is cut: the line goes through cut like any other drawing.
 repeat copies a drawing (an SVG, a DXF, an HP-GL plot or an LBRN2 project) in a grid of --grid COLUMNSxROWS (from 1 to 100 a side, 2 to 400 copies) with a free --gap MM, or MMx,MMy, between the boxes of the copies (2 when not given), the columns to the right and the rows upwards on the machine, and writes it as a plain SVG or DXF to be cut like any other drawing; the layers and colours are kept, nothing is arranged or turned, a grid larger than the bed of --config is said, and with a gap of 0 the edges that touch are burnt twice. It never writes over the drawing it reads.
-nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). By default it works on boxes, so it is not the tightest layout; with --by shape (at most 150 parts) each part is put at the place nearest to the lower left corner of the sheet where its outline is at least the gap from the others, also turned when --rotate quarter, and it is never put into the hole of another part; a sheet larger than the bed of --config is said. It never writes over the drawing it reads.
-rotary plays a program on a simulated roller or chuck that turns the work in place of the Y axis (X stays along the axis of the work) and writes nothing: --diameter MM (from 1 to 1000) of the work where it burns; --steps-per-rev N (the steps of the motor, the micro-steps and the gears for one turn of the roller) works out the $101 that the work needs (N over the circumference); --y-steps N (the $101 the controller has now, read it with grbl read) is compared with it; --max-rpm N is the most turns a minute the roller makes without losing steps. It says the circumference, the Y range, how far round the burns go, how many turns the roller makes and at most how many a minute, and fails (exit code 1) when the burns go round more than once, a move asks more turns a minute than --max-rpm, or the $101 given is more than half a percent from the one the work needs. The program is the one of a flat bed and is not changed, the controller is not touched (change $101 with grbl write, which asks three times) and nothing was tried on a real rotary.
+nest lays the parts of a drawing out on a sheet of --sheet WIDTH,HEIGHT mm (from 1 to 10000 a side), from the origin of the file, and writes the result as a plain SVG or DXF to be cut like any other drawing: a part is a closed outline with everything inside it (its holes, and the lines and engravings that are within it), the parts are put in rows by their boxes, largest first, with a free --gap MM between boxes (2 when not given; it has to be more than the kerf) and a --margin MM at the edge of the sheet (3 when not given), and with --rotate quarter a part may also be turned a quarter turn (none when not given). Nothing is copied, dropped or made smaller: a part that does not fit is an error that says how many did not and nothing is written, and the result is checked before it is written (every point inside the sheet less its margin, every pair of boxes the gap apart). By default it works on boxes, so it is not the tightest layout; with --by shape (at most 150 parts) each part is put at the place nearest to the lower left corner of the sheet where its outline is at least the gap from the others, also turned when --rotate quarter, and it is never put into the hole of another part; a sheet larger than the bed of --config is said. --fill lays out as many copies of the drawing as fit one sheet (at most 200); --sheets N (at most 50) goes on to further sheets when one is not enough and names the files OUT_1, OUT_2..., and writes nothing when N sheets are not enough; --keep-out leaves the [zone NAME] rectangles of --config (with their margins) free, taken as places of the sheet from its lower left corner, so that clamps stay clear; --json gives the sheets (file, parts, used size, share covered) for a program. It never writes over the drawing it reads.
+rotary plays a program on a simulated roller or chuck that turns the work in place of the Y axis (X stays along the axis of the work) and writes nothing: --diameter MM (from 1 to 1000) of the work where it burns; --steps-per-rev N (the steps of the motor, the micro-steps and the gears for one turn of the roller) works out the $101 that the work needs (N over the circumference); --y-steps N (the $101 the controller has now, read it with grbl read) is compared with it; --max-rpm N is the most turns a minute the roller makes without losing steps. It says the circumference, the Y range, how far round the burns go, how many turns the roller makes and at most how many a minute, and fails (exit code 1) when the burns go round more than once, a move asks more turns a minute than --max-rpm, or the $101 given is more than half a percent from the one the work needs. The program is the one of a flat bed and is not changed, the controller is not touched (change $101 with grbl write, which asks three times) and nothing was tried on a real rotary. --roller-diameter MM is for a work that rests on driving rollers: a turn of the motor then moves the skin by the way round the roller, so $101 and the turns a minute come from the roller and not from the work (without it the motor turns the work itself, as a chuck does). --write OUT.nc writes the program with its Y moves stretched for the $101 given by --y-steps, so that the controller does not have to be changed: it needs --steps-per-rev and --y-steps, keeps the speed on the skin, refuses arcs and words that move places in another way, is checked against the limits of --config (not the size of the bed in Y) and is written only when the rotary check passes. --json gives the report for a program.
 grbl reads the settings of a GRBL controller through its port (read: the list of $$, the state, what does not agree with the machine of --config, as the command controller says it, and --save FILE keeps the listing) and writes a few of them (write --set NUMBER=VALUE, once for each, and laser-mode on or off, which is $32=1 or $32=0), on a controller with a network port (--address HOST:PORT, --timeout S for every answer), on a serial port (--serial PORT, only in a build with the feature serial, which the released packages have, with serial = on in [grbl] of --config and --confirm-open, because opening the port may restart the controller; ports lists the ports and opens none) or on a controller in memory (--simulator, which sends nothing anywhere). Only three kinds of line leave: $$, ? and $N=V; no G-code, unlock, homing, reset or restore of the defaults is ever sent. A write is asked for twice (--confirm-write), a setting of the beam or of the motion needs --confirm-dangerous as well, the controller has to say that it is Idle, the laser mode is 0 or 1, the least power cannot be over the full power, and what was written is read back from the controller and compared: a controller that said ok and did not keep a value ends with exit code 1. The serial port is off by default. Nothing of it was tried on a real controller.
 journal keeps a plain text file of what a person says was burnt: add notes one line with the time (UTC), the SHA-256 of the program, whether it passes the check of the machine of --config now, its file name and the --material, --who and --note given (nothing is taken from the computer but the time); list shows the lines, and check says whether this exact program is there, with exit code 1 when it is not. A line is not a proof that anything was burnt; a file that is not a journal or has a damaged line is refused and never written over.
 split works out the program of cut (every layer as the settings say, kerf, tabs, passes and focus included) and cuts it into the programs of a grid of zones --zone W,H mm, the first at the lower left corner of what burns, for a piece larger than the bed or a work that is moved under the head between the pieces: each zone is written to OUT-rRcC.nc (row R from the bottom, column C from the left, the zones that burn nothing are not written), and every one of them is moved so that it is burnt where the first one is, at the lower left corner of the work. A move that crosses the line between two zones is cut there and each part goes to the zone that holds it; a move along that line is burnt once. The head travels to where each part starts with the laser off, the focus is set again in every zone, and each program is checked like any other before the first one is written. A work that fits one zone, more than 400 zones and a side outside 1 to 10000 mm are refused. --dry-run lists the zones without writing them. Nothing is done about the width of the beam or the play of the material at the lines: the pieces are joined as well as the person sets them.
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
-text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it.
+text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it. The fields of a CSV file may be separated by commas, semicolons or tabs.
+
+series: qr and barcode take the same options of a series as text (--csv, --counter, --counter-project, --counter-file, --preview, --rows, --name-by, --sheet, --date, --time), with the places in --text DATA. In the places, {counter:x}, {counter:X}, {counter:b36}, {counter:A} and {counter:a} write the counter in hexadecimal, base 36 or letters (1 is A, 27 is AA), after the number of figures if one is given ({counter:4X}); {NAME:4} fills a whole number of a column with zeros, {NAME:upper} and {NAME:lower} change its case; {date} and {time} (or {date:YYWW}, with YYYY YY MM DD DDD WW GGGG GG HH mm) are the date and the time of --date and --time, or of the clock of the computer in universal time. --rows 3-7 takes only those rows of the series (to burn again the ones that went wrong). --name-by COLUMN names the files after a column. --sheet 3,5 puts all the rows in one program, 3 to a line and 5 mm apart, read from the top left, and --qty-column COLUMN puts each row as many times as that column says. engrave takes --turn 90|180|270 (counterclockwise) or --flip horizontal|vertical for a picture, after --crop, and --height-mm, which gives the size by the height or, with --width-mm, makes the picture fit both without stretching it. --counter-file FILE takes the counter from a file that holds the next value (1 when there is no file) and moves it on once the programs are written, with --counter-step and --counter-count (the rows of the CSV file, or 1). text --fit-width 40 makes a text that is wider than 40 mm smaller until it fits.
 qr burns DATA as a QR code of its own (versions 1 to 4, byte mode, with the level of error correction --ecc L, M, Q or H and the mask of the lowest penalty), filling each dark module with lines --line-mm apart (--invert fills the light ones instead, so the symbol is left bare in a burnt plate; --no-invert undoes invert = on of the settings; --border-modules N, only with --invert, also burns a border N modules wide around it, and the square counts as the symbol for --origin, the bed and max_size_mm; --overscan-mm runs the head up that far before each line and out past it with the laser off, and is refused when it would leave the bed): --mirror turns the symbol into its mirror image, to be burnt on the back of glass or acrylic; --module-mm is the side of a module and --origin X,Y the lower left corner; leave a light margin of four modules around the symbol on the material. --print also shows the symbol as text. Data of more than max_bytes bytes, a symbol that needs a version over max_version or is larger than max_size_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [qr] section of --config holds the usual values.
 barcode burns DATA as a Code 128 barcode of its own (the characters from space to ~ in set B, and a text of an even number of figures in set C, which is half as wide), filling each bar with lines along its height --line-mm apart: --module-mm is the width of the narrowest bar, --height-mm the height of the bars, --mirror burns its mirror image (for the back of glass or acrylic) and --origin X,Y is the lower left corner; leave a light margin of ten modules at each side on the material. A byte that is not a printable character, more than max_chars characters, a barcode wider than max_width_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [barcode] section of --config holds the usual values.
 marks burns positioning marks round the rectangle --size W,H whose lower left corner is --origin X,Y: an L at each corner, on the edges of the rectangle or --margin-mm outside of them, with arms --arm-mm long, and a cross in the middle with --centre-cross, so that the material can be put back in the same place. Unlike frame, which keeps the laser off, the marks are burnt, at a low power (--power, 10 % unless the file says another): a power or a speed over the limit, an arm longer than half a side of the rectangle the marks go round, or marks that would go outside of the bed (--bed X,Y or the machine of --config) are refused, never cut down; the [marks] section of --config holds the usual values.
@@ -778,7 +780,8 @@ fn trace_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
-    let img = from_bytes(&bytes).map_err(|e| format!("{}: {e}", args[0]))?;
+    let img = eh3d_phoenix_laser::picfmt::from_any(&bytes, settings.read.limits.max_bitmap_pixels)
+        .map_err(|e| format!("{}: {e}", args[0]))?;
     let drawing = trace::trace(&img, width, &settings.trace, settings.read.limits)?;
     let planned = plan(&drawing, &settings)?;
     let points: usize = drawing.shapes.iter().map(|s| s.pts.len()).sum();
@@ -1275,6 +1278,24 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
         Some(v) => whole(&v, "--copies")?,
         None => 1,
     };
+    let fill = switch(&mut args, "--fill");
+    let sheets = match flag(&mut args, "--sheets")? {
+        Some(v) => whole(&v, "--sheets")?,
+        None => 1,
+    };
+    let keep_out = switch(&mut args, "--keep-out");
+    let json = switch(&mut args, "--json");
+    if !(1..=50).contains(&sheets) {
+        return Err("--sheets is from 1 to 50".into());
+    }
+    if fill && (copies != 1 || sheets != 1) {
+        return Err(
+            "--fill works out the copies of one sheet: not with --copies or --sheets".into(),
+        );
+    }
+    if keep_out && settings.zones.is_empty() {
+        return Err("--keep-out needs the [zone] sections of a --config file".into());
+    }
     finish(&args, 2)?;
     let [input, output] = args.as_slice() else {
         return Err("nest needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
@@ -1299,25 +1320,116 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
     };
     layout.validate()?;
     let (_, drawing) = read_drawing(input, &settings)?;
-    let drawing = eh3d_phoenix_laser::reshape::copies(&drawing, copies)
-        .map_err(|e| format!("{input}: {e}"))?;
-    let made = if by_shape {
-        eh3d_phoenix_laser::nest::nest_by_shape(&drawing, &layout)
+    // the zones are places of the sheet seen from above, from its lower left corner; the y axis of an SVG points down
+    let keep: Vec<eh3d_phoenix_laser::nest::KeepOut> = if keep_out {
+        settings
+            .zones
+            .iter()
+            .map(|z| {
+                let (lo, hi) = z.kept_out();
+                if drawing.source == eh3d_phoenix_laser::vector::Source::Svg {
+                    ((lo.0, *sheet_h - hi.1), (hi.0, *sheet_h - lo.1))
+                } else {
+                    (lo, hi)
+                }
+            })
+            .collect()
     } else {
-        eh3d_phoenix_laser::nest::nest(&drawing, &layout)
+        Vec::new()
+    };
+    let lay = |d: &Drawing| eh3d_phoenix_laser::nest::nest_partial(d, &layout, &keep, by_shape);
+    let copied = |n: u32| eh3d_phoenix_laser::reshape::copies(&drawing, n);
+    let copies = if fill {
+        // the most copies that are laid out whole, found by halving
+        let (mut low, mut high) = (0u32, eh3d_phoenix_laser::reshape::MAX_COPIES);
+        while low < high {
+            let middle = (low + high).div_ceil(2);
+            let whole = copied(middle)
+                .and_then(|d| lay(&d))
+                .is_ok_and(|p| p.left.shapes.is_empty());
+            if whole {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        if low == 0 {
+            return Err(format!("{input}: not one copy fits the sheet"));
+        }
+        low
+    } else {
+        copies
+    };
+    let mut rest = copied(copies).map_err(|e| format!("{input}: {e}"))?;
+    let mut made = Vec::new();
+    while !rest.shapes.is_empty() {
+        if made.len() >= sheets as usize {
+            return Err(format!(
+                "{input}: the parts do not fit {sheets} sheet(s) of {sheet_w} x {sheet_h} mm: nothing was written"
+            ));
+        }
+        let one = lay(&rest).map_err(|e| format!("{input}: {e}"))?;
+        rest = one.left;
+        made.push(one.nested);
     }
-    .map_err(|e| format!("{input}: {e}"))?;
-    let text = export::write(&made.drawing, format).map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &text)?;
-    println!(
-        "{} parts ({} turned) laid out on a sheet of {sheet_w} x {sheet_h} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {output} as {}",
-        made.parts,
-        made.turned,
-        made.used_mm.0,
-        made.used_mm.1,
-        made.fill * 100.0,
-        format.name()
-    );
+    let out_path = Path::new(output);
+    let files: Vec<std::path::PathBuf> = if made.len() == 1 {
+        vec![out_path.to_path_buf()]
+    } else {
+        let stem = out_path
+            .file_stem()
+            .map_or_else(|| "sheet".to_string(), |s| s.to_string_lossy().into_owned());
+        (1..=made.len())
+            .map(|n| out_path.with_file_name(format!("{stem}_{n}.{ext}")))
+            .collect()
+    };
+    // every sheet is written out as text before the first file is touched
+    let mut texts = Vec::new();
+    for (sheet, file) in made.iter().zip(&files) {
+        if same_file(Path::new(input), file) {
+            return Err(format!(
+                "{} is the drawing that is read: it is never written over",
+                file.display()
+            ));
+        }
+        texts.push(export::write(&sheet.drawing, format).map_err(|e| format!("{input}: {e}"))?);
+    }
+    let mut report = Vec::new();
+    for ((sheet, file), text) in made.iter().zip(&files).zip(&texts) {
+        write_atomic(file, text)?;
+        if json {
+            report.push(serde_json::json!({
+                "file": file.display().to_string(),
+                "parts": sheet.parts,
+                "turned": sheet.turned,
+                "used_width_mm": sheet.used_mm.0,
+                "used_height_mm": sheet.used_mm.1,
+                "fill": sheet.fill,
+            }));
+        } else {
+            println!(
+                "{} parts ({} turned) laid out on a sheet of {sheet_w} x {sheet_h} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {} as {}",
+                sheet.parts,
+                sheet.turned,
+                sheet.used_mm.0,
+                sheet.used_mm.1,
+                sheet.fill * 100.0,
+                file.display(),
+                format.name()
+            );
+        }
+    }
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({ "copies": copies, "sheets": report })
+        );
+    } else if fill {
+        println!("{copies} copies fill the sheet");
+    }
+    if keep_out {
+        say_note("the zones were taken as places of the sheet, from its lower left corner: put the sheet there, and check the program made from the layout with the same file");
+    }
     say_note(if by_shape {
         "the parts are laid out by their outlines (never into the hole of another part): the gap is the free space between outlines and has to be more than the kerf of every layer, or neighbours cut into each other"
     } else {
@@ -1348,7 +1460,14 @@ fn rotary_job(mut args: Vec<String>) -> Result<(), String> {
         steps_per_rev: opt(&mut args, "--steps-per-rev")?,
         y_steps_per_mm: opt(&mut args, "--y-steps")?,
         max_rpm: opt(&mut args, "--max-rpm")?,
+        roller_diameter_mm: opt(&mut args, "--roller-diameter")?,
     };
+    let json = switch(&mut args, "--json");
+    let write = flag(&mut args, "--write")?;
+    let config = flag(&mut args, "--config")?;
+    if config.is_some() && write.is_none() {
+        return Err("--config holds the limits of the program that --write writes".into());
+    }
     finish(&args, 1)?;
     let input = args.first().ok_or("rotary needs a G-code file")?;
     let meta = fs::metadata(input).map_err(|e| format!("{input}: {e}"))?;
@@ -1358,12 +1477,55 @@ fn rotary_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(input).map_err(|e| format!("{input}: {e}"))?;
-    let report = eh3d_phoenix_laser::rotary::simulate(
-        decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?,
-        &rotary,
-    )
-    .map_err(|e| format!("{input}: {e}"))?;
-    println!("{}", report.text());
+    let program = decode_text(&bytes).map_err(|e| format!("{input}: {e}"))?;
+    // with --write the program that is judged is the stretched one, on the $101 that the work needs
+    let (stretched, judged) = match &write {
+        Some(_) => {
+            let text = eh3d_phoenix_laser::rotary::stretch(program, &rotary)
+                .map_err(|e| format!("{input}: {e}"))?;
+            (
+                Some(text),
+                eh3d_phoenix_laser::rotary::Rotary {
+                    y_steps_per_mm: None,
+                    ..rotary
+                },
+            )
+        }
+        None => (None, rotary),
+    };
+    let report = eh3d_phoenix_laser::rotary::simulate(program, &judged)
+        .map_err(|e| format!("{input}: {e}"))?;
+    if json {
+        println!("{}", report.json());
+    } else {
+        println!("{}", report.text());
+    }
+    if let (true, Some(out), Some(text)) = (report.passes(), &write, &stretched) {
+        let settings = match &config {
+            Some(path) => vconfig::load(Path::new(path))?,
+            None => Settings::default(),
+        };
+        if same_file(Path::new(input), Path::new(out))
+            || config
+                .as_deref()
+                .is_some_and(|c| same_file(Path::new(c), Path::new(out)))
+        {
+            return Err(format!(
+                "{out}: the output would be written over a file it is made from"
+            ));
+        }
+        // the Y of a rotary is the way round the work and not a place of the bed: the size of the bed does not hold it
+        let mut machine = settings.machine;
+        machine.bed_mm = None;
+        write_program(
+            Path::new(out),
+            text,
+            &held_to(&machine, settings.verify.overscan_mm),
+            &settings.zones,
+            &settings.journal,
+        )?;
+        eprintln!("note: written to {out} for a controller whose $101 stays as it is; nothing was tried on a real rotary");
+    }
     if report.passes() {
         Ok(())
     } else {
@@ -1755,18 +1917,12 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         (None, None) => return Err("text needs --text TEXT or --project-text PROJECT.lbrn2".into()),
     };
     // a series: one program for each row of a CSV file or each value of a counter
-    let csv_path = flag(&mut args, "--csv")?;
-    let counter_spec = flag(&mut args, "--counter")?;
-    let counter_project = flag(&mut args, "--counter-project")?;
-    let preview = switch(&mut args, "--preview");
-    let series = csv_path.is_some() || counter_spec.is_some() || counter_project.is_some();
-    if counter_spec.is_some() && counter_project.is_some() {
-        return Err("--counter and --counter-project cannot be given together".into());
-    }
-    if !series && preview {
-        return Err(
-            "--preview shows a series: it needs --csv, --counter or --counter-project".into(),
-        );
+    let series = series_cli::SeriesArgs::take(&mut args)?;
+    let fit = flag(&mut args, "--fit-width")?
+        .map(|v| num(&v, "--fit-width"))
+        .transpose()?;
+    if fit.is_some_and(|w| !(1.0..=2000.0).contains(&w)) {
+        return Err("--fit-width is from 1 to 2000 mm".into());
     }
     if let Some(v) = flag(&mut args, "--height-mm")? {
         t.height_mm = num(&v, "--height-mm")?;
@@ -1824,26 +1980,32 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         max_speed_mm_min: machine.max_speed_mm_min,
         bed_mm: machine.bed_mm,
     };
-    if series {
-        return text_series(
-            &args,
-            &words,
-            &SeriesInput {
-                csv: csv_path.as_deref(),
-                counter: counter_spec.as_deref(),
-                counter_project: counter_project.as_deref(),
-                config: config.as_deref(),
-                preview,
-            },
-            &read_options,
-            (&machine, &t, &m),
-            (
-                &settings.zones,
-                settings.verify.overscan_mm,
-                &settings.journal,
-            ),
-        );
+    // the program of a text with its lower left corner at a place; a row that is wider than --fit-width is made smaller until it fits
+    let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+        let mut t = t;
+        if let Some(width) = fit {
+            let wide = laser_text::layout(text, &t)?.width_mm;
+            if wide > width {
+                t.height_mm *= width / wide;
+            }
+        }
+        let (gcode, l) = laser_text::program(text, at, &t, &m)?;
+        Ok((gcode, (l.width_mm, l.height_mm)))
+    };
+    if series.is_series() {
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: t.max_minutes,
+            config: config.as_deref(),
+            read: &read_options,
+            what: "text with a font of strokes",
+        };
+        return series_cli::run(args.first(), &words, &series, &job, &make);
     }
+    let words = series.stamped(&words, &[])?;
     let out = args.first().ok_or("text needs an output file")?;
     if config
         .as_deref()
@@ -1853,7 +2015,15 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let (gcode, l) = laser_text::program(&words, machine.origin, &t, &m)?;
+    let (gcode, _) = make(&words, machine.origin)?;
+    let mut drawn = t;
+    if let Some(width) = fit {
+        let wide = laser_text::layout(&words, &drawn)?.width_mm;
+        if wide > width {
+            drawn.height_mm *= width / wide;
+        }
+    }
+    let l = laser_text::layout(&words, &drawn)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {
         generator: "phoenix-laser",
@@ -1874,174 +2044,6 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         l.width_mm,
         l.height_mm,
         l.strokes.len(),
-        t.power_percent,
-        t.speed_mm_min
-    );
-    Ok(())
-}
-
-/// What a series of `text` is made from.
-struct SeriesInput<'a> {
-    csv: Option<&'a str>,
-    counter: Option<&'a str>,
-    counter_project: Option<&'a str>,
-    config: Option<&'a str>,
-    preview: bool,
-}
-
-/// `--counter START[,STEP[,COUNT]]`: the first value, the step (1) and how many values (the rows of the CSV file when there is one).
-fn counter_from_spec(spec: &str, rows: Option<usize>) -> Result<vartext::Counter, String> {
-    let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
-    if parts.is_empty() || parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
-        return Err("--counter needs START[,STEP[,COUNT]]".into());
-    }
-    let whole_number = |t: &str, what: &str| {
-        t.parse::<i64>()
-            .map_err(|_| format!("{what} is '{t}': it must be a whole number"))
-    };
-    let start = whole_number(parts[0], "the start of --counter")?;
-    let step = match parts.get(1) {
-        Some(t) => whole_number(t, "the step of --counter")?,
-        None => 1,
-    };
-    let count = match parts.get(2) {
-        Some(t) => usize::try_from(whole_number(t, "the count of --counter")?)
-            .map_err(|_| "the count of --counter is not negative".to_string())?,
-        None => {
-            rows.ok_or("--counter needs a count (START,STEP,COUNT) when there is no CSV file")?
-        }
-    };
-    vartext::Counter::new(start, step, count)
-}
-
-/// The series of `text`: the text of every row is worked out and every program is checked before the first one is written.
-fn text_series(
-    args: &[String],
-    template: &str,
-    input: &SeriesInput,
-    read: &ReadOptions,
-    parts: (
-        &vconfig::Machine,
-        &vconfig::TextSettings,
-        &laser_text::Machine,
-    ),
-    held: (&[Zone], f64, &vconfig::JournalSettings),
-) -> Result<(), String> {
-    let (machine, t, m) = parts;
-    let (zones, overscan_mm, journal) = held;
-    let lim = read.limits;
-    let (csv, csv_bytes) = match input.csv {
-        Some(path) => {
-            let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
-            if meta.len() > lim.max_csv_bytes as u64 {
-                return Err(format!(
-                    "{path}: {}: the file is larger than {} bytes (max_csv_bytes)",
-                    vartext::CODE_CSV,
-                    lim.max_csv_bytes
-                ));
-            }
-            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-            let text = String::from_utf8(bytes.clone()).map_err(|_| {
-                format!("{path}: {}: the file is not UTF-8 text", vartext::CODE_CSV)
-            })?;
-            (
-                Some(vartext::parse_csv(&text, &lim).map_err(|e| format!("{path}: {e}"))?),
-                Some((path, bytes)),
-            )
-        }
-        None => (None, None),
-    };
-    let rows = csv.as_ref().map(|c| c.rows.len());
-    let counter = match (input.counter, input.counter_project) {
-        (Some(spec), _) => Some(counter_from_spec(spec, rows)?),
-        (None, Some(path)) => {
-            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-            let project = read_project(&bytes, read).map_err(|e| format!("{path}: {e}"))?;
-            let vt = project
-                .variable_text
-                .ok_or_else(|| format!("{path}: the project has no variable text"))?;
-            Some(vt.counter().map_err(|e| format!("{path}: {e}"))?)
-        }
-        (None, None) => None,
-    };
-    let texts = vartext::plan(template, csv.as_ref(), counter.as_ref(), &lim)?;
-    if input.preview {
-        for (i, text) in texts.iter().enumerate() {
-            println!("row {}: {}", i + 1, text.replace('\n', " / "));
-        }
-        println!("{} rows, nothing written", texts.len());
-        return Ok(());
-    }
-    let out = args.first().ok_or("text needs an output file")?;
-    let out_path = Path::new(out);
-    if input
-        .config
-        .into_iter()
-        .chain(input.csv)
-        .chain(input.counter_project)
-        .any(|c| same_file(Path::new(c), out_path))
-    {
-        return Err(format!(
-            "{out}: the output would be written over a file it is made from"
-        ));
-    }
-    let width = texts.len().to_string().len().max(3);
-    let stem = out_path
-        .file_stem()
-        .map_or_else(|| "text".to_string(), |s| s.to_string_lossy().into_owned());
-    let ext = out_path
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    let mut programs: Vec<(std::path::PathBuf, String)> = Vec::new();
-    for (i, text) in texts.iter().enumerate() {
-        let (gcode, _) = laser_text::program(text, machine.origin, t, m)
-            .map_err(|e| format!("row {}: {e}", i + 1))?;
-        let gcode = machine
-            .laser_mode
-            .apply(&gcode, machine.overscan_mm)
-            .map_err(|e| format!("row {}: {e}", i + 1))?
-            .gcode;
-        let file = out_path.with_file_name(format!("{stem}_{:0width$}{ext}", i + 1));
-        programs.push((file, gcode));
-    }
-    let tools = format!(
-        "laser, S 0-{}, text with a font of strokes, one program for each row",
-        machine.s_max
-    );
-    let source = csv_bytes.as_ref().map(|(path, bytes)| {
-        let name = Path::new(path)
-            .file_name()
-            .map_or((*path).to_string(), |n| n.to_string_lossy().into_owned());
-        (name, sha256_hex(bytes))
-    });
-    // every program is checked before the first one is written
-    let limits = held_to(machine, overscan_mm);
-    let mut checked: Vec<(&std::path::PathBuf, String)> = Vec::new();
-    for (i, (file, gcode)) in programs.iter().enumerate() {
-        let head = header(&Header {
-            generator: "phoenix-laser",
-            version: env!("CARGO_PKG_VERSION"),
-            source: source.as_ref().map(|(n, h)| (n.as_str(), h.clone())),
-            tools: &tools,
-        });
-        let text = format!("{head}{gcode}");
-        gate::before_write(&text, &limits, zones).map_err(|e| format!("row {}: {e}", i + 1))?;
-        checked.push((file, text));
-    }
-    for (file, text) in &checked {
-        write_atomic(file, text)?;
-        note_in_journal(journal, &file.to_string_lossy(), text, "auto: written");
-    }
-    println!(
-        "{} programs written next to {out}, from {} to {}, at {} % and {} mm/min",
-        programs.len(),
-        programs
-            .first()
-            .map_or(String::new(), |p| p.0.display().to_string()),
-        programs
-            .last()
-            .map_or(String::new(), |p| p.0.display().to_string()),
         t.power_percent,
         t.speed_mm_min
     );
@@ -2181,6 +2183,7 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
     let mut machine = settings.machine;
     let mut b = settings.barcode;
     let data = flag(&mut args, "--text")?.ok_or("barcode needs --text DATA")?;
+    let series = series_cli::SeriesArgs::take(&mut args)?;
     if let Some(v) = flag(&mut args, "--module-mm")? {
         b.module_mm = num(&v, "--module-mm")?;
     }
@@ -2227,6 +2230,35 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
     }
     mirror_flags(&mut args, &mut b.mirror)?;
     finish(&args, 1)?;
+    let m = qr::Machine {
+        s_max: machine.s_max,
+        max_power_percent: machine.max_power_percent,
+        max_speed_mm_min: machine.max_speed_mm_min,
+        bed_mm: machine.bed_mm,
+    };
+    if series.is_series() {
+        let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+            let (gcode, code) = barcode::program(text, at, &b, &m)?;
+            let width = barcode::width_modules(&code) as f64 * b.module_mm;
+            Ok((gcode, (width, b.height_mm)))
+        };
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: b.max_minutes,
+            config: config.as_deref(),
+            read: &settings.read,
+            what: "Code 128 barcode filled with lines",
+        };
+        return series_cli::run(args.first(), &data, &series, &job, &make);
+    }
+    let data = if series.has_stamp() {
+        series.stamped(&data, &[])?
+    } else {
+        data
+    };
     let out = args.first().ok_or("barcode needs an output file")?;
     if config
         .as_deref()
@@ -2236,12 +2268,6 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let m = qr::Machine {
-        s_max: machine.s_max,
-        max_power_percent: machine.max_power_percent,
-        max_speed_mm_min: machine.max_speed_mm_min,
-        bed_mm: machine.bed_mm,
-    };
     let (gcode, code) = barcode::program(&data, machine.origin, &b, &m)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {
@@ -2726,7 +2752,8 @@ fn align_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-    let img = eh3d_phoenix_laser::image::from_bytes(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    let img = eh3d_phoenix_laser::picfmt::from_any(&bytes, settings.read.limits.max_bitmap_pixels)
+        .map_err(|e| format!("{path}: {e}"))?;
     let r = register::register(&img, &strokes, &search).map_err(|e| format!("{path}: {e}"))?;
     println!(
         "found {} marks: they lie {:+.2}, {:+.2} mm from where they should be and are turned {:+.2} degrees (off by {:.2} mm at the most from one piece)",
@@ -2754,6 +2781,7 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
     let mut machine = settings.machine;
     let mut q = settings.qr;
     let data = flag(&mut args, "--text")?.ok_or("qr needs --text DATA")?;
+    let series = series_cli::SeriesArgs::take(&mut args)?;
     if let Some(v) = flag(&mut args, "--ecc")? {
         q.ecc = vconfig::QrEcc::from_word(&v)
             .ok_or_else(|| format!("--ecc is '{v}': it must be L, M, Q or H"))?;
@@ -2820,6 +2848,35 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
     }
     let show = switch(&mut args, "--print");
     finish(&args, 1)?;
+    let m = qr::Machine {
+        s_max: machine.s_max,
+        max_power_percent: machine.max_power_percent,
+        max_speed_mm_min: machine.max_speed_mm_min,
+        bed_mm: machine.bed_mm,
+    };
+    if series.is_series() {
+        let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+            let (gcode, sym) = qr::program(text, at, &q, &m)?;
+            let side = qr::side_modules(&sym, &q) as f64 * q.module_mm;
+            Ok((gcode, (side, side)))
+        };
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: q.max_minutes,
+            config: config.as_deref(),
+            read: &settings.read,
+            what: "QR code filled with lines",
+        };
+        return series_cli::run(args.first(), &data, &series, &job, &make);
+    }
+    let data = if series.has_stamp() {
+        series.stamped(&data, &[])?
+    } else {
+        data
+    };
     let out = args.first().ok_or("qr needs an output file")?;
     if config
         .as_deref()
@@ -2829,12 +2886,6 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let m = qr::Machine {
-        s_max: machine.s_max,
-        max_power_percent: machine.max_power_percent,
-        max_speed_mm_min: machine.max_speed_mm_min,
-        bed_mm: machine.bed_mm,
-    };
     let (gcode, sym) = qr::program(&data, machine.origin, &q, &m)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {
@@ -2872,6 +2923,20 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
 /// they are asked for.
 /// `matrix`: the power-against-speed matrix as a project that another program can open: one layer for each pair, named after it.
 fn matrix_job(mut args: Vec<String>) -> Result<(), String> {
+    let config = flag(&mut args, "--config")?;
+    let mut settings = match &config {
+        Some(path) => vconfig::load(Path::new(path))?,
+        None => Settings::default(),
+    };
+    take_profile(&mut args, &mut settings, config.is_some())?;
+    let mut machine = settings.machine;
+    if let Some(v) = flag(&mut args, "--max-power")? {
+        machine.max_power_percent = num(&v, "--max-power")?;
+    }
+    if let Some(v) = flag(&mut args, "--max-speed")? {
+        machine.max_speed_mm_min = num(&v, "--max-speed")?;
+    }
+    safety::validate_max(machine.max_power_percent)?;
     let powers = series(
         &flag(&mut args, "--powers")?.ok_or("--powers is needed")?,
         "--powers",
@@ -2892,10 +2957,25 @@ fn matrix_job(mut args: Vec<String>) -> Result<(), String> {
     finish(&args, 1)?;
     let out = args.first().ok_or("matrix needs an output file")?;
     project_name_check(out)?;
+    if config
+        .as_deref()
+        .is_some_and(|c| same_file(Path::new(c), Path::new(out)))
+    {
+        return Err(format!(
+            "{out}: the output would be written over the settings it is made from"
+        ));
+    }
+    // the project is cut by another program, which does not know the limits of this machine: they are held here
+    for &p in &powers {
+        safety::check_power("a power of --powers", p, machine.max_power_percent)?;
+    }
+    for &f in &feeds {
+        safety::check_speed("a feed of --feeds", f, machine.max_speed_mm_min)?;
+    }
     let text = testfiles::matrix_project(&powers, &feeds, square, gap, !outline)?;
     write_atomic(Path::new(out), &text)?;
     println!(
-        "{} powers x {} feeds = {} layers written; the power and the speed of each square are those of its layer, and the limits of the machine hold when the project is cut",
+        "{} powers x {} feeds = {} layers written; the power and the speed of each square are those of its layer; they are within the limits given here, but the program that cuts the project does not know them",
         powers.len(),
         feeds.len(),
         powers.len() * feeds.len()
@@ -3260,6 +3340,33 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 }
                 None => None,
             };
+            // the picture as it has to lie on the bed, and the height it may have
+            let orientation = match (
+                flag(&mut args, "--turn")?.as_deref(),
+                flag(&mut args, "--flip")?.as_deref(),
+            ) {
+                (None, None) => 1,
+                (Some("90"), None) => 8,
+                (Some("180"), None) => 3,
+                (Some("270"), None) => 6,
+                (None, Some("horizontal")) => 2,
+                (None, Some("vertical")) => 4,
+                (Some(_), Some(_)) => {
+                    return Err("--turn and --flip cannot be given together".into())
+                }
+                (Some(v), _) => return Err(format!("--turn is '{v}': it must be 90, 180 or 270")),
+                (_, Some(v)) => {
+                    return Err(format!(
+                        "--flip is '{v}': it must be horizontal or vertical"
+                    ))
+                }
+            };
+            let height_given = flag(&mut args, "--height-mm")?
+                .map(|v| num(&v, "--height-mm"))
+                .transpose()?;
+            if height_given.is_some_and(|h| !(h > 0.0 && h <= 2000.0)) {
+                return Err("--height-mm must be from 0 to 2000".into());
+            }
             let dry_run = switch(&mut args, "--dry-run");
             let needed = if dry_run { 1 } else { 2 };
             if args.len() < needed {
@@ -3363,10 +3470,24 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 }
                 None => (img, project_size),
             };
-            let width = width_given
-                .or(project_size.map(|s| s.0))
-                .ok_or("--width-mm is needed")?;
+            let img = eh3d_phoenix_laser::picfmt::upright(img, orientation)?;
+            // a quarter turn changes the sides of the size that a project gives too
+            let project_size = project_size.map(|(w, h)| {
+                if matches!(orientation, 6 | 8) {
+                    (h, w)
+                } else {
+                    (w, h)
+                }
+            });
             let aspect = project_size.map_or(img.h as f64 / img.w as f64, |s| s.1 / s.0);
+            // --height-mm alone gives the width; with --width-mm too, the picture is made to fit in the two without being stretched
+            let width = match (width_given, height_given.map(|h| h / aspect)) {
+                (Some(w), Some(by_height)) => w.min(by_height),
+                (w, by_height) => w
+                    .or(by_height)
+                    .or(project_size.map(|s| s.0))
+                    .ok_or("--width-mm is needed (or --height-mm)")?,
+            };
             if !(width.is_finite() && width > 0.0 && width <= 2000.0) {
                 return Err("--width-mm must be from 0 to 2000".into());
             }
@@ -3959,7 +4080,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "info" => {
             finish(&args, 1)?;
             let path = args.first().ok_or("info needs an image")?;
-            let img = from_bytes(&pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?)?;
+            let img = eh3d_phoenix_laser::picfmt::from_any(
+                &pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?,
+                ReadOptions::default().limits.max_bitmap_pixels,
+            )?;
             let mean =
                 img.data.iter().map(|&v| u64::from(v)).sum::<u64>() as f64 / img.data.len() as f64;
             println!("{} x {} pixels, mean grey {:.1} of 255", img.w, img.h, mean);

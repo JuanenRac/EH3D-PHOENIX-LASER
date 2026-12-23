@@ -298,8 +298,8 @@ fn the_limits_of_a_picture_refuse_it_before_it_is_unpacked() {
 
 #[test]
 fn a_picture_in_another_format_or_damaged_is_left_out_with_a_code_and_the_rest_is_read() {
-    // a picture of a kind that is not read (a TIFF) and a JPEG of a kind that is not read (arithmetic) are of a format that is not read; a JPEG that stops short is damaged
-    let tiff = base64(b"II*\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00");
+    // a picture of a kind that is not read (a WebP) and a JPEG of a kind that is not read (arithmetic) are of a format that is not read; a JPEG that stops short is damaged
+    let webp = base64(b"RIFF\x04\x00\x00\x00WEBP");
     let arithmetic = base64(&[
         0xff, 0xd8, 0xff, 0xc9, 0, 11, 8, 0, 16, 0, 16, 1, 1, 0x11, 0,
     ]);
@@ -310,7 +310,7 @@ fn a_picture_in_another_format_or_damaged_is_left_out_with_a_code_and_the_rest_i
     let cut_short = base64(&png[..png.len() / 2]);
     let not_text = "AB$D";
     for (data, code) in [
-        (tiff.as_str(), CODE_FORMAT),
+        (webp.as_str(), CODE_FORMAT),
         (arithmetic.as_str(), CODE_FORMAT),
         (jpeg_cut.as_str(), CODE_DATA),
         (cut_short.as_str(), CODE_DATA),

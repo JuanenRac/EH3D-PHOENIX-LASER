@@ -1878,6 +1878,7 @@ fn set_zone(z: &mut Zone, key: &str, value: &str) -> Result<(), String> {
         "y_mm" => z.y_mm = number(value)?,
         "width_mm" => z.width_mm = number(value)?,
         "height_mm" => z.height_mm = number(value)?,
+        "margin_mm" => z.margin_mm = number(value)?,
         "kind" => {
             z.kind = ZoneKind::from_word(value)
                 .ok_or_else(|| format!("'{}' is not no_burn or no_go", value.trim()))?

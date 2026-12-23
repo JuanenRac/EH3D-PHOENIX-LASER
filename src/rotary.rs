@@ -7,7 +7,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! A rotary attachment turns a cylinder (a glass, a tumbler, a pen) under the beam: the Y axis of the program becomes the way round the surface, so a move of Y mm is a move of Y mm along the
 //! skin of the cylinder, and X stays along its axis. The controller does that when its steps for each millimetre of Y (`$101`) are the steps of one turn of the roller over the
-//! circumference of the work (`$101 = steps_per_rev / (pi * diameter)`), and the program is the same one as for a flat bed. This module never writes a program and never touches the
+//! circumference of the work (`$101 = steps_per_rev / (pi * diameter)` in a chuck; on rollers the diameter is the one of the driving roller), and the program is the same one as for a flat bed. This module never writes a program and never touches the
 //! controller: it plays a program (the `M4` or `M3` one of any command) on a simulated roller and says what the roller would do: how far round it goes, how fast the roller has to turn,
 //! the value of `$101` that the work needs and what that is against the one now set. A program that goes round more than one turn would burn over its own start, and a roller that has to turn
 //! faster than it can would lose steps (the work would slip out of place with nothing to say so): both are problems. Nothing here was tried on a real rotary: the roller is a simulation.
@@ -33,6 +33,9 @@ pub struct Rotary {
     pub y_steps_per_mm: Option<f64>,
     /// The turns of a minute that the roller can make without losing steps; when it is given a program that asks for more is a problem.
     pub max_rpm: Option<f64>,
+    /// The diameter of the driving roller, mm, when the work rests on rollers: a turn of the motor then moves the skin of the work by the way round the roller, whatever the work
+    /// is. None for a chuck, where the motor turns the work itself.
+    pub roller_diameter_mm: Option<f64>,
 }
 
 impl Rotary {
@@ -59,6 +62,14 @@ impl Rotary {
                 ));
             }
         }
+        if let Some(v) = self.roller_diameter_mm {
+            if !(v.is_finite() && (DIAMETER_RANGE_MM.0..=DIAMETER_RANGE_MM.1).contains(&v)) {
+                return Err(format!(
+                    "the diameter of the roller is {v} mm: it is from {} to {}",
+                    DIAMETER_RANGE_MM.0, DIAMETER_RANGE_MM.1
+                ));
+            }
+        }
         if let Some(v) = self.max_rpm {
             if !(v.is_finite() && (0.001..=10_000.0).contains(&v)) {
                 return Err(format!(
@@ -74,9 +85,15 @@ impl Rotary {
         std::f64::consts::PI * self.diameter_mm
     }
 
-    /// The `$101` that the work needs: the steps of a turn over the circumference. None when the steps of a turn are not known.
+    /// The skin that one turn of the motor side moves, mm: the way round the driving roller, or round the work in a chuck.
+    pub fn mm_per_turn(&self) -> f64 {
+        self.roller_diameter_mm
+            .map_or_else(|| self.circumference_mm(), |d| std::f64::consts::PI * d)
+    }
+
+    /// The `$101` that the work needs: the steps of a turn over the millimetres of a turn. None when the steps of a turn are not known.
     pub fn required_y_steps_per_mm(&self) -> Option<f64> {
-        self.steps_per_rev.map(|n| n / self.circumference_mm())
+        self.steps_per_rev.map(|n| n / self.mm_per_turn())
     }
 }
 
@@ -108,6 +125,24 @@ pub struct Report {
 impl Report {
     pub fn passes(&self) -> bool {
         self.problems.is_empty()
+    }
+
+    /// The report for a program.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "passes": self.passes(),
+            "circumference_mm": self.circumference_mm,
+            "y_range_mm": [self.y_range_mm.0, self.y_range_mm.1],
+            "burn_y_range_mm": [self.burn_y_range_mm.0, self.burn_y_range_mm.1],
+            "burn_turns": self.burn_turns,
+            "roller_turns": self.roller_turns,
+            "peak_rpm": self.peak_rpm,
+            "seconds": self.seconds,
+            "required_y_steps_per_mm": self.required_y_steps_per_mm,
+            "scale": self.scale,
+            "problems": self.problems,
+            "notes": self.notes,
+        })
     }
 
     /// The report as lines of text.
@@ -174,7 +209,8 @@ pub fn simulate(program: &str, r: &Rotary) -> Result<Report, String> {
     let y_range = y_range.unwrap_or((0.0, 0.0));
     let burn_y_range = burn_range.unwrap_or((0.0, 0.0));
     let burn_turns = (burn_y_range.1 - burn_y_range.0) / c;
-    let peak_rpm = peak_mm_min / c;
+    let turn = r.mm_per_turn();
+    let peak_rpm = peak_mm_min / turn;
     let required = r.required_y_steps_per_mm();
     let scale = required.zip(r.y_steps_per_mm).map(|(need, set)| set / need);
     let mut problems = Vec::new();
@@ -219,7 +255,7 @@ pub fn simulate(program: &str, r: &Rotary) -> Result<Report, String> {
         y_range_mm: y_range,
         burn_y_range_mm: burn_y_range,
         burn_turns,
-        roller_turns: roller_mm / c,
+        roller_turns: roller_mm / turn,
         peak_rpm,
         seconds,
         required_y_steps_per_mm: required,
@@ -227,6 +263,125 @@ pub fn simulate(program: &str, r: &Rotary) -> Result<Report, String> {
         problems,
         notes,
     })
+}
+
+/// A number of a program: four decimals, with no zeros after them.
+fn word_number(v: f64) -> String {
+    let t = format!("{v:.4}");
+    let t = t.trim_end_matches('0').trim_end_matches('.');
+    if t == "-0" {
+        "0".to_string()
+    } else {
+        t.to_string()
+    }
+}
+
+/// The words of a line without its comments.
+fn words(line: &str) -> Result<Vec<(char, f64)>, String> {
+    let mut code = String::new();
+    let mut comment = false;
+    for c in line.chars() {
+        match c {
+            '(' => comment = true,
+            ')' => comment = false,
+            ';' if !comment => break,
+            c if !comment && !c.is_whitespace() => code.push(c.to_ascii_uppercase()),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    let mut rest = code.as_str();
+    while let Some(letter) = rest.chars().next() {
+        if !letter.is_ascii_alphabetic() {
+            return Err(format!("'{rest}' is not a word of a program"));
+        }
+        rest = &rest[1..];
+        let end = rest
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        let value = rest[..end]
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| format!("{letter}{} is not a number", &rest[..end]))?;
+        out.push((letter, value));
+        rest = &rest[end..];
+    }
+    Ok(out)
+}
+
+/// The program with its Y moves stretched for the `$101` that the controller has now, so that the roller moves the skin of the work as far as the program says without a change of the
+/// controller: every Y is multiplied by the `$101` that the work needs over the one that is set, and the F of each move along both axes is changed so that the skin passes at the
+/// same speed. The steps of a turn and the `$101` that is set have to be known. A program with arcs, or with a word that moves or renames places in another way, is refused.
+pub fn stretch(program: &str, r: &Rotary) -> Result<String, String> {
+    r.validate()?;
+    let factor = r
+        .required_y_steps_per_mm()
+        .zip(r.y_steps_per_mm)
+        .map(|(need, set)| need / set)
+        .ok_or("a program is stretched for the rotary with --steps-per-rev and --y-steps")?;
+    let mut out = format!(
+        "(Y stretched by {} for a rotary with $101 = {})\n",
+        word_number(factor),
+        word_number(r.y_steps_per_mm.unwrap_or(0.0))
+    );
+    let (mut x, mut y, mut feed, mut motion) = (0.0f64, 0.0f64, 0.0f64, 0i64);
+    let mut absolute = true;
+    for (i, line) in program.lines().enumerate() {
+        let fail = |why: String| format!("line {}: {why}", i + 1);
+        let ws = words(line).map_err(fail)?;
+        if ws.is_empty() {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let (mut nx, mut ny, mut nf) = (None, None, None);
+        for &(letter, v) in &ws {
+            match letter {
+                'G' => match (v * 10.0).round() as i64 {
+                    0 => motion = 0,
+                    10 => motion = 1,
+                    900 => absolute = true,
+                    910 => absolute = false,
+                    40 | 170 | 210 | 940 => {}
+                    _ => {
+                        return Err(fail(format!(
+                            "G{v} is not taken by the stretch for a rotary (G0, G1, G4, G17, G21, G90, G91 and G94 are)"
+                        )))
+                    }
+                },
+                'X' => nx = Some(v),
+                'Y' => ny = Some(v),
+                'F' => nf = Some(v),
+                _ => {}
+            }
+        }
+        if let Some(f) = nf {
+            feed = f;
+        }
+        let (tx, ty) = if absolute {
+            (nx.unwrap_or(x), ny.unwrap_or(y))
+        } else {
+            (x + nx.unwrap_or(0.0), y + ny.unwrap_or(0.0))
+        };
+        let (old, new) = ((tx - x).hypot(ty - y), (tx - x).hypot((ty - y) * factor));
+        let moves = motion == 1 && old > 0.0 && feed > 0.0;
+        let mut parts: Vec<String> = Vec::new();
+        for &(letter, v) in &ws {
+            match letter {
+                'Y' => parts.push(format!("Y{}", word_number(v * factor))),
+                'F' if moves => {}
+                _ => parts.push(format!("{letter}{}", word_number(v))),
+            }
+        }
+        if moves {
+            parts.push(format!("F{}", word_number(feed * new / old)));
+        }
+        out.push_str(&parts.join(" "));
+        out.push('\n');
+        (x, y) = (tx, ty);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -242,6 +397,7 @@ mod tests {
             steps_per_rev: None,
             y_steps_per_mm: None,
             max_rpm: None,
+            roller_diameter_mm: None,
         }
     }
 

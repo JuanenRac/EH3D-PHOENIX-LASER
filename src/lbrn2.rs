@@ -831,6 +831,8 @@ impl Reader<'_> {
     }
 
     fn shape(&mut self, e: &Elem, parent: &Mat) -> Result<(), String> {
+        // a shape that draws nothing (a picture, a group, an unknown one) is held to the time limit too
+        self.col.tick()?;
         let kind = e.attr("Type").unwrap_or("").to_string();
         bump(&mut self.stats.shape_types, &kind);
         let cut = e.number("CutIndex").filter(|v| *v >= 0.0).map(|v| v as u32);
@@ -898,6 +900,7 @@ impl Reader<'_> {
                     return Ok(());
                 };
                 self.bitmap(e, &mul(parent, &own), &layer);
+                self.col.tick()?;
             }
             "Ellipse" => {
                 let Some(own) = self.matrix_of(e, "ellipse") else {
@@ -1384,17 +1387,20 @@ pub fn read_project(bytes: &[u8], opts: &ReadOptions) -> Result<Project, String>
         ));
     }
     let text = crate::vector::decode_text(bytes)?;
+    // one clock for the whole reading: the elements, the shapes and the pictures
+    let clock = crate::vector::Clock::start(&limits);
     let root = parse_elements(
         text,
         limits.max_depth,
         limits.max_nodes,
         limits.max_bitmap_bytes,
-        &crate::vector::Clock::start(&limits),
+        &clock,
     )?;
     if root.name != "LightBurnProject" {
         return Err("this is not a project file: there is no LightBurnProject element".to_string());
     }
     let mut col = Collector::new(Source::Svg, limits);
+    col.set_clock(clock);
     let cuts = read_cut_settings(&root, &mut col);
     let mut reader = Reader {
         col,

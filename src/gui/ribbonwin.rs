@@ -403,6 +403,8 @@ mod tests {
     fn pause_and_resume_of_the_ribbon_hold_and_free_the_job() {
         let ctx = egui::Context::default();
         let sim = server::sim::LaserSim::new("op", "adm");
+        // the job must not end by itself between the resume and the pause
+        sim.slow_jobs();
         let mut app = with_held_job(&sim);
         let facts = app.ribbon_facts();
         assert!(facts.server_active && facts.server_held);

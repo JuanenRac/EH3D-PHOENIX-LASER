@@ -4,6 +4,72 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **PBM, PPM and PAM pictures are read:** `engrave`, `trace`, `align`, `info` and the pictures of a project take the portable bitmap family, in text or in bytes, of 8 or 16 bits, and what is see-through in a PAM is paper. The size is held to the limit of pixels before anything is allocated. Tests in `tests/images_more.rs`, on pictures written byte by byte.
+
+- **TIFF pictures are read:** the first picture of a TIFF of either byte order, black and white, grey, with a palette or in colour, in strips that are not compressed or are PackBits or LZW, with its orientation tag applied; tiles, other compressions and separate planes are refused with their code. Tests in `tests/images_more.rs`; no file of a scanner or a drawing program was tried.
+
+- **TGA pictures are read:** true colour, grey and palette, run-length coded or not, from whichever corner the file starts. Tests in `tests/images_more.rs`.
+
+- **QOI pictures are read**, with three or four channels. Tests in `tests/images_more.rs`.
+
+- **The window opens every picture format that the command line reads:** before, only PNG and PGM could be opened or dropped on it, so a JPEG or a BMP had to be engraved from the command line. The window was not looked at on a screen for this change.
+
+- **A forbidden zone can have a margin:** `margin_mm` (0 to 100, 0 by default) of a `[zone NAME]` keeps programs and vector jobs that far from the rectangle, for the width of the beam and the play of the head, so a burn a hair outside of a clamp no longer passes. Tests in `tests/limits_more.rs`; the margin was not measured on a machine.
+
+- **`{date}` and `{time}` in a text, a QR code or a barcode:** `{date}`, `{time}` and a format such as `{date:YYWW}` (year, month, day, day of the year, ISO week, hour and minute) are written from `--date` and `--time`, or from the clock of the computer in universal time, for date codes on plates. Tests in `tests/series_more.rs`.
+
+- **The counter of a series can be written in hexadecimal, base 36 or letters:** `{counter:x}`, `{counter:4X}`, `{counter:b36}`, `{counter:A}` and `{counter:a}`. Tests in `tests/series_more.rs`.
+
+- **A column of a CSV file can be filled with zeros or change its case in a series:** `{NAME:4}`, `{NAME:upper}` and `{NAME:lower}`; a width on a value that is not a whole number is refused. Tests in `tests/series_more.rs`.
+
+- **A CSV file separated by tabs is read**, as a spreadsheet puts it on the clipboard. Tests in `tests/series_more.rs`.
+
+- **`qr` and `barcode` write series:** they take `--csv`, `--counter`, `--counter-project` and `--preview` as `text` does, so a set of serial numbers is one command; without a series their data is taken as it is written. Tests in `tests/series_more.rs`; no code was burnt or read by a scanner.
+
+- **`--rows FIRST-LAST` writes only some rows of a series**, to burn again the pieces that went wrong; the numbers of the rows and of the files stay the ones of the whole series. Tests in `tests/series_more.rs`.
+
+- **`--name-by COLUMN` names the programs of a series after a column** of the CSV file; characters that a file name cannot have are replaced, and two rows with the same name are an error before anything is written. Tests in `tests/series_more.rs`.
+
+- **`--sheet COLUMNS[,GAP[,GAP_Y]]` puts all the rows of a series in one program**, laid out in a grid read from the top left, checked whole against the bed, the zones and the minutes it may take. Tests in `tests/series_more.rs`; no sheet was burnt.
+
+- **`--counter-file FILE` keeps the counter between runs**, with `--counter-step` and `--counter-count`: the file holds the next value, names the programs and moves on only once they are written. Tests in `tests/series_more.rs`.
+
+- **`text --fit-width MM` makes a text that is wider than the plate smaller until it fits**, row by row in a series. Tests in `tests/series_more.rs`.
+
+- **`nest --sheets N` goes on to further sheets** when the parts do not fit one, writing `OUT_1`, `OUT_2`...; nothing is written when N sheets are not enough. Tests in `tests/layout_more.rs`.
+
+- **`nest --fill` fills the sheet with as many copies of the drawing as fit** (at most 200), by boxes or by outlines. Tests in `tests/layout_more.rs`.
+
+- **`nest --keep-out` leaves the forbidden zones of the settings file free** on the sheet, with their margins, so that clamps stay clear; the zones are taken as places of the sheet from its lower left corner, and the check of the program is still the last word. Tests in `tests/layout_more.rs`; no sheet was cut.
+
+- **`nest --json` gives the sheets for a program:** file, parts, turned, size used and share covered. Tests in `tests/layout_more.rs`.
+
+- **`rotary --write OUT.nc` stretches a program for the `$101` that the controller has**, so that the controller does not have to be changed for the rotary: the Y moves are scaled, the speed on the skin is kept, arcs and words that move places in other ways are refused and the file is written only when the rotary check passes. Tests in `tests/layout_more.rs`; tried on the simulated roller only.
+
+- **`rotary --json` gives the report for a program.** Tests in `tests/layout_more.rs`.
+
+- **`--qty-column COLUMN` puts each row of a sheet as many times as its quantity says** (0 leaves it out), for an order with several pieces of one name. Tests in `tests/series_more.rs`.
+
+- **A picture can be turned or mirrored as it is engraved:** `engrave --turn 90|180|270` or `--flip horizontal|vertical`, as drawings already could, for material that lies the other way and for the back of glass. Tests in `tests/series_more.rs`; nothing was burnt.
+
+- **`engrave --height-mm` gives the size of a picture by its height**, and with `--width-mm` the picture is made to fit both without being stretched. Tests in `tests/series_more.rs`.
+
+### Fixed
+
+- **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/images_more.rs`, on Exif blocks written for them, not on photos of a phone.
+
+- **`matrix` is held to the limits of the machine:** it takes `--config`, `--profile`, `--max-power` and `--max-speed` and refuses a power or a feed over them, where before it wrote a project with up to 100 % and 30000 mm/min whatever the settings said. The program that cuts the project still does not know these limits. Tests in `tests/limits_more.rs`.
+
+- **The time limit of a project covers the whole reading:** `max_ms` was counted anew after the file had been parsed and was not looked at for shapes that draw nothing or between pictures; now one clock runs over the elements, the shapes and the pictures.
+
+- **A probe move fails the check of a program and `G80` forgets the way of moving:** `G38.2` to `G38.5` stop where a sensor says, so they are a fault, and the lines with only X and Y after `G80` are no longer read as moves of the mode before. Tests in `tests/limits_more.rs`.
+
+- **A rotary on rollers is worked out from the roller:** the `$101` and the turns a minute were always taken from the diameter of the work, which is right for a chuck only; with `--roller-diameter MM` they come from the driving roller. Tests in `tests/layout_more.rs`; not tried on a real rotary.
+
+- **A test of the window no longer depends on timing:** the simulated server can be told to move a job one step at each reading, so the job of the pause and resume test cannot end before it is paused.
+
 ## [0.2.5] - Plot import, more drawing text and layer selection
 
 ### Added

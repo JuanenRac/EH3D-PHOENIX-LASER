@@ -522,6 +522,11 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                         &mut p.faults,
                         format!("line {line}: G28.1 and G30.1 write a position that the controller keeps for every job after this one"),
                     ),
+                    382..=385 => fault(
+                        &mut p.faults,
+                        format!("line {line}: G38 is a probe move, which stops where a sensor says: where the head goes and what the beam does cannot be judged"),
+                    ),
+                    800 => motion = None,
                     280 | 300 | 530 => {
                         jump_line |= v * 10.0 < 500.0;
                         machine_line |= (v * 10.0).round() as i64 == 530;
