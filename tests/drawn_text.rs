@@ -175,7 +175,10 @@ fn a_dxf_text_that_cannot_be_drawn_is_skipped_with_a_note_and_the_rest_is_read()
     assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
     assert!(d.warnings.iter().any(|w| w.contains("without a height")));
     assert!(d.warnings.iter().any(|w| w.contains("without its place")));
-    assert!(d.warnings.iter().any(|w| w.contains("justification that does not exist")));
+    assert!(d
+        .warnings
+        .iter()
+        .any(|w| w.contains("justification that does not exist")));
     assert!(d.warnings.iter().any(|w| w.contains("cannot draw")));
 }
 
@@ -319,16 +322,19 @@ fn an_aligned_dxf_text_scales_to_the_line_between_its_points_and_a_fitted_one_ke
         "{fitted:?}"
     );
     let aligned = bbox(&between(3));
-    assert!(near(aligned.0, 10.0) && near(aligned.2, 50.0), "{aligned:?}");
-    assert!(near(
-        aligned.3 - 10.0,
-        5.0 * 40.0 / (plain.2 - plain.0)
-    ));
+    assert!(
+        near(aligned.0, 10.0) && near(aligned.2, 50.0),
+        "{aligned:?}"
+    );
+    assert!(near(aligned.3 - 10.0, 5.0 * 40.0 / (plain.2 - plain.0)));
     // the second point also turns the text
     let up = bbox(&dxf(
         "0\nTEXT\n8\n0\n10\n0\n20\n0\n40\n5\n72\n5\n11\n0\n21\n40\n1\nAB\n",
     ));
-    assert!(near(up.1, 0.0) && near(up.3, 40.0) && near(up.0, -5.0), "{up:?}");
+    assert!(
+        near(up.1, 0.0) && near(up.3, 40.0) && near(up.0, -5.0),
+        "{up:?}"
+    );
 }
 
 #[test]
@@ -390,7 +396,9 @@ fn the_lines_of_a_svg_text_that_a_tspan_places_are_drawn_where_it_says() {
     let strokes = |d: &Drawing| d.shapes.iter().map(|s| s.pts.clone()).collect::<Vec<_>>();
     assert_eq!(strokes(&lines), strokes(&apart));
     // a line given as a step down from the one before, in the size of the text
-    let stepped = svg("<text x=\"10\" y=\"20\" font-size=\"10\">AB<tspan x=\"10\" dy=\"1.5em\">CD</tspan></text>");
+    let stepped = svg(
+        "<text x=\"10\" y=\"20\" font-size=\"10\">AB<tspan x=\"10\" dy=\"1.5em\">CD</tspan></text>",
+    );
     assert_eq!(strokes(&stepped), strokes(&apart));
     // a step along goes on where the text before ended
     let along = svg("<text x=\"10\" y=\"20\" font-size=\"10\">A<tspan dx=\"5\">B</tspan></text>");
@@ -408,6 +416,9 @@ fn a_tspan_with_nothing_in_it_or_cut_short_never_stops_the_reading() {
         "<text x=\"1\" y=\"20\"><!-- <tspan x=\"9\"> -->A</text>",
     ] {
         let d = svg(body);
-        assert!(d.shapes.iter().all(|s| s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())));
+        assert!(d
+            .shapes
+            .iter()
+            .all(|s| s.pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())));
     }
 }

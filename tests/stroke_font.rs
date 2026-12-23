@@ -65,12 +65,24 @@ fn the_accented_letters_of_the_latin_languages_are_drawn_and_keep_the_height_of_
         }
     }
     // lower case is burnt as its capital, accents included
-    for (low, up) in "àáâãäåçèéêëìíîïñòóôõöøùúûüý".chars().zip("ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝ".chars()) {
+    for (low, up) in "àáâãäåçèéêëìíîïñòóôõöøùúûüý"
+        .chars()
+        .zip("ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝ".chars())
+    {
         assert_eq!(one(low), one(up), "{low}");
     }
     // the mark is over the letter, and the cedilla under it
-    let top = |c: char| one(c).strokes.iter().flatten().fold(0.0f64, |m, p| m.max(p.1));
+    let top = |c: char| {
+        one(c)
+            .strokes
+            .iter()
+            .flatten()
+            .fold(0.0f64, |m, p| m.max(p.1))
+    };
     assert!((top('É') - 6.0).abs() < 1e-9 && (top('Ç') - 6.0).abs() < 1e-9);
     assert!(one('Ç').strokes.iter().flatten().any(|p| p.1 < 1e-9));
-    assert_eq!(layout("CAÑÓN", &TextSettings::default()).unwrap().height_mm, layout("CANON", &TextSettings::default()).unwrap().height_mm);
+    assert_eq!(
+        layout("CAÑÓN", &TextSettings::default()).unwrap().height_mm,
+        layout("CANON", &TextSettings::default()).unwrap().height_mm
+    );
 }

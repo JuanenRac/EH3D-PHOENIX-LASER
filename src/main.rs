@@ -556,7 +556,11 @@ fn drawing_settings(
         s.reshape.flip = Some(match v.to_ascii_lowercase().as_str() {
             "horizontal" => eh3d_phoenix_laser::reshape::Flip::Horizontal,
             "vertical" => eh3d_phoenix_laser::reshape::Flip::Vertical,
-            _ => return Err(format!("--flip is '{v}': it must be horizontal or vertical")),
+            _ => {
+                return Err(format!(
+                    "--flip is '{v}': it must be horizontal or vertical"
+                ))
+            }
         });
     }
     s.validate()?;

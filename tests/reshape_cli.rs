@@ -52,10 +52,21 @@ fn only_the_layers_asked_for_are_taken() {
 fn a_layer_that_is_not_there_or_a_choice_of_nothing_is_refused_and_nothing_is_written() {
     let dir = folder("refused");
     let (ok, _, err) = run(&dir, &["cut", "part.dxf", "no.nc", "--skip-layer", "MARQ"]);
-    assert!(!ok && err.contains("no layer 'MARQ'") && err.contains("mark"), "{err}");
+    assert!(
+        !ok && err.contains("no layer 'MARQ'") && err.contains("mark"),
+        "{err}"
+    );
     let (ok, _, err) = run(
         &dir,
-        &["cut", "part.dxf", "no.nc", "--skip-layer", "CUT", "--skip-layer", "MARK"],
+        &[
+            "cut",
+            "part.dxf",
+            "no.nc",
+            "--skip-layer",
+            "CUT",
+            "--skip-layer",
+            "MARK",
+        ],
     );
     assert!(!ok && err.contains("leave nothing"), "{err}");
     assert!(!dir.join("no.nc").exists());
@@ -65,13 +76,26 @@ fn a_layer_that_is_not_there_or_a_choice_of_nothing_is_refused_and_nothing_is_wr
 #[test]
 fn a_drawing_is_cut_at_the_scale_asked_for_from_the_same_corner() {
     let dir = folder("scale");
-    let (ok, out, err) = run(&dir, &["layers", "part.dxf", "--only-layer", "CUT", "--scale", "250"]);
+    let (ok, out, err) = run(
+        &dir,
+        &[
+            "layers",
+            "part.dxf",
+            "--only-layer",
+            "CUT",
+            "--scale",
+            "250",
+        ],
+    );
     assert!(ok, "{err}");
     assert!(out.contains("100.0 mm"), "{out}");
     let (ok, _, err) = run(&dir, &["convert", "part.dxf", "big.dxf", "--scale", "200"]);
     assert!(ok, "{err}");
     let (ok, out, _) = run(&dir, &["layers", "big.dxf"]);
-    assert!(ok && out.contains("80.0 mm") && out.contains("10.0 mm"), "{out}");
+    assert!(
+        ok && out.contains("80.0 mm") && out.contains("10.0 mm"),
+        "{out}"
+    );
     for bad in ["0", "-5", "20000", "x"] {
         let (ok, _, _) = run(&dir, &["cut", "part.dxf", "no.nc", "--scale", bad]);
         assert!(!ok, "{bad}");
@@ -95,13 +119,34 @@ fn a_drawing_is_turned_and_mirrored_from_the_same_corner() {
     let (ok, _, err) = run(&dir, &["convert", "part.dxf", "turned.dxf", "--turn", "90"]);
     assert!(ok, "{err}");
     let b = bounds(&dir, "turned.dxf");
-    assert!((b.0, b.1) == (0.0, 0.0) && (b.2 - 10.0).abs() < 1e-6 && (b.3 - 25.0).abs() < 1e-6, "{b:?}");
+    assert!(
+        (b.0, b.1) == (0.0, 0.0) && (b.2 - 10.0).abs() < 1e-6 && (b.3 - 25.0).abs() < 1e-6,
+        "{b:?}"
+    );
     // mirrored left for right, the line of MARK is at the left
-    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "flipped.dxf", "--flip", "horizontal", "--only-layer", "MARK"]);
+    let (ok, _, err) = run(
+        &dir,
+        &[
+            "convert",
+            "part.dxf",
+            "flipped.dxf",
+            "--flip",
+            "horizontal",
+            "--only-layer",
+            "MARK",
+        ],
+    );
     assert!(ok, "{err}");
-    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "both.dxf", "--flip", "horizontal"]);
+    let (ok, _, err) = run(
+        &dir,
+        &["convert", "part.dxf", "both.dxf", "--flip", "horizontal"],
+    );
     assert!(ok, "{err}");
-    let both = eh3d_phoenix_laser::dxf::read_dxf(&std::fs::read(dir.join("both.dxf")).unwrap(), &Default::default()).unwrap();
+    let both = eh3d_phoenix_laser::dxf::read_dxf(
+        &std::fs::read(dir.join("both.dxf")).unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
     let mark = both.shapes.iter().find(|s| s.layer == "MARK").unwrap();
     assert!(mark.pts.iter().all(|p| p.0 <= 5.0 + 1e-6), "{:?}", mark.pts);
     for bad in [["--turn", "45"], ["--flip", "x"]] {
@@ -114,14 +159,37 @@ fn a_drawing_is_turned_and_mirrored_from_the_same_corner() {
 #[test]
 fn a_sheet_is_filled_with_the_copies_asked_for_or_nothing_is_written() {
     let dir = folder("copies");
-    let (ok, out, err) = run(&dir, &["nest", "part.dxf", "sheet.dxf", "--sheet", "200,100", "--copies", "4", "--only-layer", "CUT"]);
+    let (ok, out, err) = run(
+        &dir,
+        &[
+            "nest",
+            "part.dxf",
+            "sheet.dxf",
+            "--sheet",
+            "200,100",
+            "--copies",
+            "4",
+            "--only-layer",
+            "CUT",
+        ],
+    );
     assert!(ok, "{err}");
     assert!(out.starts_with("4 parts"), "{out}");
     let (ok, out, _) = run(&dir, &["layers", "sheet.dxf"]);
     assert!(ok && out.contains("4 shapes (4 closed), 160.0 mm"), "{out}");
     // copies that do not fit, and a number that is none
-    for (copies, sheet) in [("50", "30,30"), ("0", "200,100"), ("201", "200,100"), ("2.5", "200,100")] {
-        let (ok, _, _) = run(&dir, &["nest", "part.dxf", "no.dxf", "--sheet", sheet, "--copies", copies]);
+    for (copies, sheet) in [
+        ("50", "30,30"),
+        ("0", "200,100"),
+        ("201", "200,100"),
+        ("2.5", "200,100"),
+    ] {
+        let (ok, _, _) = run(
+            &dir,
+            &[
+                "nest", "part.dxf", "no.dxf", "--sheet", sheet, "--copies", copies,
+            ],
+        );
         assert!(!ok, "{copies}");
     }
     assert!(!dir.join("no.dxf").exists());

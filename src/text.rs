@@ -93,7 +93,11 @@ fn capital(c: char) -> char {
 fn glyph(c: char) -> Option<Vec<Vec<(f64, f64)>>> {
     if let Some((letter, mark)) = accented(c) {
         // the letter takes three quarters of the box: under the mark, or over the cedilla
-        let low = if matches!(mark, Mark::Cedilla) { 1.5 } else { 0.0 };
+        let low = if matches!(mark, Mark::Cedilla) {
+            1.5
+        } else {
+            0.0
+        };
         let mut strokes: Vec<Vec<(f64, f64)>> = base_glyph(letter)?
             .iter()
             .map(|s| s.iter().map(|&(x, y)| (x, low + y * 0.75)).collect())
@@ -466,7 +470,16 @@ fn base_glyph(c: char) -> Option<&'static [Stroke]> {
             &[(4.0, 4.0), (4.0, 1.0)],
         ],
         '€' => &[
-            &[(4.0, 5.0), (3.0, 6.0), (2.0, 6.0), (1.0, 5.0), (1.0, 1.0), (2.0, 0.0), (3.0, 0.0), (4.0, 1.0)],
+            &[
+                (4.0, 5.0),
+                (3.0, 6.0),
+                (2.0, 6.0),
+                (1.0, 5.0),
+                (1.0, 1.0),
+                (2.0, 0.0),
+                (3.0, 0.0),
+                (4.0, 1.0),
+            ],
             &[(0.0, 2.0), (3.0, 2.0)],
             &[(0.0, 4.0), (3.0, 4.0)],
         ],
@@ -1035,9 +1048,9 @@ mod tests {
         let a = layout("hello 42", &settings()).unwrap();
         let b = layout("HELLO 42", &settings()).unwrap();
         assert_eq!(a, b);
-        let e = layout("caf\u{e9}", &settings()).unwrap_err();
+        let e = layout("caf\u{4e2d}", &settings()).unwrap_err();
         assert!(e.contains("not in the font") && e.contains("A-Z"), "{e}");
-        assert!(layout("#", &settings()).is_err());
+        assert!(layout("~", &settings()).is_err());
         assert!(layout("a\u{0}b", &settings()).is_err());
         assert!(layout("   ", &settings()).is_err());
         assert!(layout("", &settings()).is_err());

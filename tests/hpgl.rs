@@ -31,7 +31,13 @@ fn a_plot_that_draws_nothing_is_an_error_and_what_is_not_followed_is_said() {
     assert!(read_hpgl(b"IN;PU10,10;", &opts).is_err());
     assert!(read_hpgl(b"", &opts).is_err());
     let d = read_hpgl(b"IN;SP1;PU0,0;PD400,0;LBHELLO\x03", &opts).unwrap();
-    assert!(d.warnings.iter().any(|w| w.starts_with("line 1 of the plot")), "{:?}", d.warnings);
+    assert!(
+        d.warnings
+            .iter()
+            .any(|w| w.starts_with("line 1 of the plot")),
+        "{:?}",
+        d.warnings
+    );
 }
 
 #[test]
@@ -55,8 +61,16 @@ fn the_command_line_cuts_a_plot_and_the_program_passes_its_check() {
             .unwrap()
     };
     let cut = run(&["cut".as_ref(), plot.as_os_str(), out.as_os_str()]);
-    assert!(cut.status.success(), "{}", String::from_utf8_lossy(&cut.stderr));
+    assert!(
+        cut.status.success(),
+        "{}",
+        String::from_utf8_lossy(&cut.stderr)
+    );
     let check = run(&["verify".as_ref(), out.as_os_str()]);
-    assert!(check.status.success(), "{}", String::from_utf8_lossy(&check.stdout));
+    assert!(
+        check.status.success(),
+        "{}",
+        String::from_utf8_lossy(&check.stdout)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

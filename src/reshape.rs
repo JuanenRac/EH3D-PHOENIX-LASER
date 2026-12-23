@@ -125,9 +125,7 @@ pub const MAX_COPIES: u32 = 200;
 /// The drawing `copies` times, side by side with a millimetre between them: the parts for a layout on a sheet. Each copy has identities of its own.
 pub fn copies(drawing: &Drawing, copies: u32) -> Result<Drawing, String> {
     if !(1..=MAX_COPIES).contains(&copies) {
-        return Err(format!(
-            "{copies} copies: they are from 1 to {MAX_COPIES}"
-        ));
+        return Err(format!("{copies} copies: they are from 1 to {MAX_COPIES}"));
     }
     let Some((lo, hi)) = drawing.bounds() else {
         return Err("the drawing has no shape to copy".to_string());

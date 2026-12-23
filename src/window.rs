@@ -112,9 +112,7 @@ impl Job {
     /// The extensions the list of files shows.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Job::OpenImage => &[
-                "png", "pgm", "svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn",
-            ],
+            Job::OpenImage => &["png", "pgm", "svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn"],
             Job::OpenConfig | Job::OpenObjects | Job::SaveObjects => &["cfg"],
             Job::ExportGcode => &["nc", "ngc", "gcode", "gc", "tap", "txt"],
             Job::OpenMaterials => &["cfg"],
@@ -5364,7 +5362,7 @@ hatch_cross = on
         w.set_words("AB".to_string());
         assert!(w.compute());
         // a letter that the font has not is refused, never skipped
-        w.set_words("caf\u{e9}".to_string());
+        w.set_words("caf\u{4e2d}".to_string());
         assert!(!w.compute());
         assert!(matches!(&w.status, Status::Failed(e) if e.contains("not in the font")));
         w.set_words("AB".to_string());
