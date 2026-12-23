@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A drawing can be scaled when it is read:** `--scale PERCENT` (1 to 10000) makes a drawing larger or smaller on the commands that read one, from its lower left corner; the file is not changed, and the limits of the machine are checked on the result. The beam width and the other settings in millimetres are not scaled. Tests in `tests/reshape_cli.rs`.
+
 - **The layers of a drawing can be chosen on the command line:** `--only-layer NAME` and `--skip-layer NAME` (each as often as needed, names or colours as `layers` lists them) on the commands that read a drawing, such as `cut`, `vector`, `split`, `convert` and `nest`. A layer that the drawing does not have is refused with the list of those it has, and so is a choice that leaves nothing. Tests in `tests/reshape_cli.rs`.
 
 - **HP-GL plot files (`.plt`, `.hpgl`) are read as drawings:** `cut`, `vector`, `layers`, `convert`, `nest` and the other commands that take a drawing, the window and the projects of the suite now take a plot file, with a layer for each pen (`pen1`, `pen2`...) and what the reader could not follow said as notes with their line. A plot that draws nothing, or one over the limits, is refused whole. The reading is the one shared by the suite (`eh3d-parser-hpgl`). Tests in `tests/hpgl.rs`, on plots written for them, not on one exported by a drawing program.

@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The options of the command line that change a drawing before it is used: the layers that are taken.
+//! The options of the command line that change a drawing before it is used: the layers that are taken and the size.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -58,6 +58,24 @@ fn a_layer_that_is_not_there_or_a_choice_of_nothing_is_refused_and_nothing_is_wr
         &["cut", "part.dxf", "no.nc", "--skip-layer", "CUT", "--skip-layer", "MARK"],
     );
     assert!(!ok && err.contains("leave nothing"), "{err}");
+    assert!(!dir.join("no.nc").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_drawing_is_cut_at_the_scale_asked_for_from_the_same_corner() {
+    let dir = folder("scale");
+    let (ok, out, err) = run(&dir, &["layers", "part.dxf", "--only-layer", "CUT", "--scale", "250"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("100.0 mm"), "{out}");
+    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "big.dxf", "--scale", "200"]);
+    assert!(ok, "{err}");
+    let (ok, out, _) = run(&dir, &["layers", "big.dxf"]);
+    assert!(ok && out.contains("80.0 mm") && out.contains("10.0 mm"), "{out}");
+    for bad in ["0", "-5", "20000", "x"] {
+        let (ok, _, _) = run(&dir, &["cut", "part.dxf", "no.nc", "--scale", bad]);
+        assert!(!ok, "{bad}");
+    }
     assert!(!dir.join("no.nc").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

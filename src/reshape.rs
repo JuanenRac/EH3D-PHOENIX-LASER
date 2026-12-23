@@ -3,9 +3,12 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! What the command line can ask of a drawing before it is planned or written: which layers are taken. The file is never changed.
+//! What the command line can ask of a drawing before it is planned or written: which layers are taken and how large it is. The file is never changed.
 
-use crate::vector::{Drawing, GroupBy};
+use crate::vector::{Drawing, GroupBy, Pt, Source};
+
+/// The least and the most a drawing can be scaled to, percent.
+pub const SCALE_RANGE: (f64, f64) = (1.0, 10_000.0);
 
 /// The changes asked for on the command line. Nothing asked for leaves the drawing as it is read.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -14,13 +17,26 @@ pub struct Reshape {
     pub only: Vec<String>,
     /// The layers (or colours) that are left out.
     pub skip: Vec<String>,
+    /// The size in percent of the size of the file.
+    pub scale_percent: Option<f64>,
 }
 
 impl Reshape {
     /// Applies the changes. A layer that the drawing does not have is an error that names those it has (a layer spelt wrong must not be burnt or left out in silence), and so is
     /// a choice that leaves nothing.
     pub fn apply(&self, drawing: &mut Drawing, by: GroupBy) -> Result<(), String> {
-        self.filter(drawing, by)
+        self.filter(drawing, by)?;
+        if let Some(percent) = self.scale_percent {
+            if !(SCALE_RANGE.0..=SCALE_RANGE.1).contains(&percent) {
+                return Err(format!(
+                    "the scale is {percent} %: it is from {} to {} %",
+                    SCALE_RANGE.0, SCALE_RANGE.1
+                ));
+            }
+            let k = percent / 100.0;
+            map_points(drawing, |p| (p.0 * k, p.1 * k));
+        }
+        Ok(())
     }
 
     fn filter(&self, drawing: &mut Drawing, by: GroupBy) -> Result<(), String> {
@@ -48,6 +64,35 @@ impl Reshape {
         drawing.shapes = shapes;
         Ok(())
     }
+}
+
+/// Moves every point with the y axis up (as it is on the machine, whatever the kind of file) and puts the drawing back with its lower left corner where it was, so that
+/// a changed drawing starts where the file had it. The page of the file no longer fits it and is forgotten.
+fn map_points(drawing: &mut Drawing, change: impl Fn(Pt) -> Pt) {
+    let up = if drawing.source == Source::Svg {
+        -1.0
+    } else {
+        1.0
+    };
+    let corner = |d: &Drawing| {
+        d.shapes
+            .iter()
+            .flat_map(|s| s.pts.iter())
+            .fold((f64::MAX, f64::MAX), |c, p| {
+                (c.0.min(p.0), c.1.min(p.1 * up))
+            })
+    };
+    let before = corner(drawing);
+    for p in drawing.shapes.iter_mut().flat_map(|s| s.pts.iter_mut()) {
+        let q = change((p.0, p.1 * up));
+        *p = (q.0, q.1 * up);
+    }
+    let after = corner(drawing);
+    for p in drawing.shapes.iter_mut().flat_map(|s| s.pts.iter_mut()) {
+        p.0 += before.0 - after.0;
+        p.1 += up * (before.1 - after.1);
+    }
+    drawing.page_height_mm = None;
 }
 
 fn same(a: &str, b: &str) -> bool {
