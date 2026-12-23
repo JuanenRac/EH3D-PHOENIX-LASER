@@ -9,6 +9,7 @@
 
 mod cli_args;
 mod projcli;
+mod series_cli;
 mod testcli;
 
 use cli_args::{finish, flag, num, switch};
@@ -45,7 +46,6 @@ use eh3d_phoenix_laser::testfiles;
 use eh3d_phoenix_laser::text as laser_text;
 use eh3d_phoenix_laser::tone::Tone;
 use eh3d_phoenix_laser::trace;
-use eh3d_phoenix_laser::vartext;
 use eh3d_phoenix_laser::vconfig::{self, KerfSide, LayerMode, LayerParams, Settings};
 use eh3d_phoenix_laser::vector::{decode_text, Drawing, ReadOptions};
 use eh3d_phoenix_laser::verify;
@@ -89,7 +89,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
   phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
+                [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]]] [--date YYYY-MM-DD] [--time HH:MM]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -142,7 +143,9 @@ split works out the program of cut (every layer as the settings say, kerf, tabs,
 trace follows the outline of a picture (a PNG or a PGM of a logo, a silhouette or a stencil) instead of burning it dot by dot: grey levels under --threshold are ink (over it with --invert), the border is found with sub-pixel precision, simplified until no point is farther than --simplify mm from the line, and specks smaller than --min-area mm2 are dropped. The result is a layer called trace that is cut, or filled with lines with --engrave, with the settings of --config, the options of cut and every limit of the file ([trace] holds max_pixels, max_contours and max_segments).
 materials FILE lists the materials of a library: a plain text file with a [material NAME] section for each material and way of working (see the documentation). --material NAME takes the power, the speed, the passes and the rest that the library says for it, before the other options, which win; the library is --materials FILE or the file named by PHOENIX_LASER_MATERIALS.
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
-text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it.
+text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it. The fields of a CSV file may be separated by commas, semicolons or tabs.
+
+series: qr and barcode take the same options of a series as text (--csv, --counter, --counter-project, --counter-file, --preview, --rows, --name-by, --sheet, --date, --time), with the places in --text DATA. In the places, {counter:x}, {counter:X}, {counter:b36}, {counter:A} and {counter:a} write the counter in hexadecimal, base 36 or letters (1 is A, 27 is AA), after the number of figures if one is given ({counter:4X}); {NAME:4} fills a whole number of a column with zeros, {NAME:upper} and {NAME:lower} change its case; {date} and {time} (or {date:YYWW}, with YYYY YY MM DD DDD WW GGGG GG HH mm) are the date and the time of --date and --time, or of the clock of the computer in universal time. --rows 3-7 takes only those rows of the series (to burn again the ones that went wrong). --name-by COLUMN names the files after a column. --sheet 3,5 puts all the rows in one program, 3 to a line and 5 mm apart, read from the top left. --counter-file FILE takes the counter from a file that holds the next value (1 when there is no file) and moves it on once the programs are written, with --counter-step and --counter-count (the rows of the CSV file, or 1). text --fit-width 40 makes a text that is wider than 40 mm smaller until it fits.
 qr burns DATA as a QR code of its own (versions 1 to 4, byte mode, with the level of error correction --ecc L, M, Q or H and the mask of the lowest penalty), filling each dark module with lines --line-mm apart (--invert fills the light ones instead, so the symbol is left bare in a burnt plate; --no-invert undoes invert = on of the settings; --border-modules N, only with --invert, also burns a border N modules wide around it, and the square counts as the symbol for --origin, the bed and max_size_mm; --overscan-mm runs the head up that far before each line and out past it with the laser off, and is refused when it would leave the bed): --mirror turns the symbol into its mirror image, to be burnt on the back of glass or acrylic; --module-mm is the side of a module and --origin X,Y the lower left corner; leave a light margin of four modules around the symbol on the material. --print also shows the symbol as text. Data of more than max_bytes bytes, a symbol that needs a version over max_version or is larger than max_size_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [qr] section of --config holds the usual values.
 barcode burns DATA as a Code 128 barcode of its own (the characters from space to ~ in set B, and a text of an even number of figures in set C, which is half as wide), filling each bar with lines along its height --line-mm apart: --module-mm is the width of the narrowest bar, --height-mm the height of the bars, --mirror burns its mirror image (for the back of glass or acrylic) and --origin X,Y is the lower left corner; leave a light margin of ten modules at each side on the material. A byte that is not a printable character, more than max_chars characters, a barcode wider than max_width_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [barcode] section of --config holds the usual values.
 marks burns positioning marks round the rectangle --size W,H whose lower left corner is --origin X,Y: an L at each corner, on the edges of the rectangle or --margin-mm outside of them, with arms --arm-mm long, and a cross in the middle with --centre-cross, so that the material can be put back in the same place. Unlike frame, which keeps the laser off, the marks are burnt, at a low power (--power, 10 % unless the file says another): a power or a speed over the limit, an arm longer than half a side of the rectangle the marks go round, or marks that would go outside of the bed (--bed X,Y or the machine of --config) are refused, never cut down; the [marks] section of --config holds the usual values.
@@ -1755,18 +1758,12 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         (None, None) => return Err("text needs --text TEXT or --project-text PROJECT.lbrn2".into()),
     };
     // a series: one program for each row of a CSV file or each value of a counter
-    let csv_path = flag(&mut args, "--csv")?;
-    let counter_spec = flag(&mut args, "--counter")?;
-    let counter_project = flag(&mut args, "--counter-project")?;
-    let preview = switch(&mut args, "--preview");
-    let series = csv_path.is_some() || counter_spec.is_some() || counter_project.is_some();
-    if counter_spec.is_some() && counter_project.is_some() {
-        return Err("--counter and --counter-project cannot be given together".into());
-    }
-    if !series && preview {
-        return Err(
-            "--preview shows a series: it needs --csv, --counter or --counter-project".into(),
-        );
+    let series = series_cli::SeriesArgs::take(&mut args)?;
+    let fit = flag(&mut args, "--fit-width")?
+        .map(|v| num(&v, "--fit-width"))
+        .transpose()?;
+    if fit.is_some_and(|w| !(1.0..=2000.0).contains(&w)) {
+        return Err("--fit-width is from 1 to 2000 mm".into());
     }
     if let Some(v) = flag(&mut args, "--height-mm")? {
         t.height_mm = num(&v, "--height-mm")?;
@@ -1824,26 +1821,32 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         max_speed_mm_min: machine.max_speed_mm_min,
         bed_mm: machine.bed_mm,
     };
-    if series {
-        return text_series(
-            &args,
-            &words,
-            &SeriesInput {
-                csv: csv_path.as_deref(),
-                counter: counter_spec.as_deref(),
-                counter_project: counter_project.as_deref(),
-                config: config.as_deref(),
-                preview,
-            },
-            &read_options,
-            (&machine, &t, &m),
-            (
-                &settings.zones,
-                settings.verify.overscan_mm,
-                &settings.journal,
-            ),
-        );
+    // the program of a text with its lower left corner at a place; a row that is wider than --fit-width is made smaller until it fits
+    let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+        let mut t = t;
+        if let Some(width) = fit {
+            let wide = laser_text::layout(text, &t)?.width_mm;
+            if wide > width {
+                t.height_mm *= width / wide;
+            }
+        }
+        let (gcode, l) = laser_text::program(text, at, &t, &m)?;
+        Ok((gcode, (l.width_mm, l.height_mm)))
+    };
+    if series.is_series() {
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: t.max_minutes,
+            config: config.as_deref(),
+            read: &read_options,
+            what: "text with a font of strokes",
+        };
+        return series_cli::run(args.first(), &words, &series, &job, &make);
     }
+    let words = series.stamped(&words, &[])?;
     let out = args.first().ok_or("text needs an output file")?;
     if config
         .as_deref()
@@ -1853,7 +1856,15 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let (gcode, l) = laser_text::program(&words, machine.origin, &t, &m)?;
+    let (gcode, _) = make(&words, machine.origin)?;
+    let mut drawn = t;
+    if let Some(width) = fit {
+        let wide = laser_text::layout(&words, &drawn)?.width_mm;
+        if wide > width {
+            drawn.height_mm *= width / wide;
+        }
+    }
+    let l = laser_text::layout(&words, &drawn)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {
         generator: "phoenix-laser",
@@ -1874,174 +1885,6 @@ fn text_job(mut args: Vec<String>) -> Result<(), String> {
         l.width_mm,
         l.height_mm,
         l.strokes.len(),
-        t.power_percent,
-        t.speed_mm_min
-    );
-    Ok(())
-}
-
-/// What a series of `text` is made from.
-struct SeriesInput<'a> {
-    csv: Option<&'a str>,
-    counter: Option<&'a str>,
-    counter_project: Option<&'a str>,
-    config: Option<&'a str>,
-    preview: bool,
-}
-
-/// `--counter START[,STEP[,COUNT]]`: the first value, the step (1) and how many values (the rows of the CSV file when there is one).
-fn counter_from_spec(spec: &str, rows: Option<usize>) -> Result<vartext::Counter, String> {
-    let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
-    if parts.is_empty() || parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
-        return Err("--counter needs START[,STEP[,COUNT]]".into());
-    }
-    let whole_number = |t: &str, what: &str| {
-        t.parse::<i64>()
-            .map_err(|_| format!("{what} is '{t}': it must be a whole number"))
-    };
-    let start = whole_number(parts[0], "the start of --counter")?;
-    let step = match parts.get(1) {
-        Some(t) => whole_number(t, "the step of --counter")?,
-        None => 1,
-    };
-    let count = match parts.get(2) {
-        Some(t) => usize::try_from(whole_number(t, "the count of --counter")?)
-            .map_err(|_| "the count of --counter is not negative".to_string())?,
-        None => {
-            rows.ok_or("--counter needs a count (START,STEP,COUNT) when there is no CSV file")?
-        }
-    };
-    vartext::Counter::new(start, step, count)
-}
-
-/// The series of `text`: the text of every row is worked out and every program is checked before the first one is written.
-fn text_series(
-    args: &[String],
-    template: &str,
-    input: &SeriesInput,
-    read: &ReadOptions,
-    parts: (
-        &vconfig::Machine,
-        &vconfig::TextSettings,
-        &laser_text::Machine,
-    ),
-    held: (&[Zone], f64, &vconfig::JournalSettings),
-) -> Result<(), String> {
-    let (machine, t, m) = parts;
-    let (zones, overscan_mm, journal) = held;
-    let lim = read.limits;
-    let (csv, csv_bytes) = match input.csv {
-        Some(path) => {
-            let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
-            if meta.len() > lim.max_csv_bytes as u64 {
-                return Err(format!(
-                    "{path}: {}: the file is larger than {} bytes (max_csv_bytes)",
-                    vartext::CODE_CSV,
-                    lim.max_csv_bytes
-                ));
-            }
-            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-            let text = String::from_utf8(bytes.clone()).map_err(|_| {
-                format!("{path}: {}: the file is not UTF-8 text", vartext::CODE_CSV)
-            })?;
-            (
-                Some(vartext::parse_csv(&text, &lim).map_err(|e| format!("{path}: {e}"))?),
-                Some((path, bytes)),
-            )
-        }
-        None => (None, None),
-    };
-    let rows = csv.as_ref().map(|c| c.rows.len());
-    let counter = match (input.counter, input.counter_project) {
-        (Some(spec), _) => Some(counter_from_spec(spec, rows)?),
-        (None, Some(path)) => {
-            let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-            let project = read_project(&bytes, read).map_err(|e| format!("{path}: {e}"))?;
-            let vt = project
-                .variable_text
-                .ok_or_else(|| format!("{path}: the project has no variable text"))?;
-            Some(vt.counter().map_err(|e| format!("{path}: {e}"))?)
-        }
-        (None, None) => None,
-    };
-    let texts = vartext::plan(template, csv.as_ref(), counter.as_ref(), &lim)?;
-    if input.preview {
-        for (i, text) in texts.iter().enumerate() {
-            println!("row {}: {}", i + 1, text.replace('\n', " / "));
-        }
-        println!("{} rows, nothing written", texts.len());
-        return Ok(());
-    }
-    let out = args.first().ok_or("text needs an output file")?;
-    let out_path = Path::new(out);
-    if input
-        .config
-        .into_iter()
-        .chain(input.csv)
-        .chain(input.counter_project)
-        .any(|c| same_file(Path::new(c), out_path))
-    {
-        return Err(format!(
-            "{out}: the output would be written over a file it is made from"
-        ));
-    }
-    let width = texts.len().to_string().len().max(3);
-    let stem = out_path
-        .file_stem()
-        .map_or_else(|| "text".to_string(), |s| s.to_string_lossy().into_owned());
-    let ext = out_path
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    let mut programs: Vec<(std::path::PathBuf, String)> = Vec::new();
-    for (i, text) in texts.iter().enumerate() {
-        let (gcode, _) = laser_text::program(text, machine.origin, t, m)
-            .map_err(|e| format!("row {}: {e}", i + 1))?;
-        let gcode = machine
-            .laser_mode
-            .apply(&gcode, machine.overscan_mm)
-            .map_err(|e| format!("row {}: {e}", i + 1))?
-            .gcode;
-        let file = out_path.with_file_name(format!("{stem}_{:0width$}{ext}", i + 1));
-        programs.push((file, gcode));
-    }
-    let tools = format!(
-        "laser, S 0-{}, text with a font of strokes, one program for each row",
-        machine.s_max
-    );
-    let source = csv_bytes.as_ref().map(|(path, bytes)| {
-        let name = Path::new(path)
-            .file_name()
-            .map_or((*path).to_string(), |n| n.to_string_lossy().into_owned());
-        (name, sha256_hex(bytes))
-    });
-    // every program is checked before the first one is written
-    let limits = held_to(machine, overscan_mm);
-    let mut checked: Vec<(&std::path::PathBuf, String)> = Vec::new();
-    for (i, (file, gcode)) in programs.iter().enumerate() {
-        let head = header(&Header {
-            generator: "phoenix-laser",
-            version: env!("CARGO_PKG_VERSION"),
-            source: source.as_ref().map(|(n, h)| (n.as_str(), h.clone())),
-            tools: &tools,
-        });
-        let text = format!("{head}{gcode}");
-        gate::before_write(&text, &limits, zones).map_err(|e| format!("row {}: {e}", i + 1))?;
-        checked.push((file, text));
-    }
-    for (file, text) in &checked {
-        write_atomic(file, text)?;
-        note_in_journal(journal, &file.to_string_lossy(), text, "auto: written");
-    }
-    println!(
-        "{} programs written next to {out}, from {} to {}, at {} % and {} mm/min",
-        programs.len(),
-        programs
-            .first()
-            .map_or(String::new(), |p| p.0.display().to_string()),
-        programs
-            .last()
-            .map_or(String::new(), |p| p.0.display().to_string()),
         t.power_percent,
         t.speed_mm_min
     );
@@ -2181,6 +2024,7 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
     let mut machine = settings.machine;
     let mut b = settings.barcode;
     let data = flag(&mut args, "--text")?.ok_or("barcode needs --text DATA")?;
+    let series = series_cli::SeriesArgs::take(&mut args)?;
     if let Some(v) = flag(&mut args, "--module-mm")? {
         b.module_mm = num(&v, "--module-mm")?;
     }
@@ -2227,6 +2071,35 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
     }
     mirror_flags(&mut args, &mut b.mirror)?;
     finish(&args, 1)?;
+    let m = qr::Machine {
+        s_max: machine.s_max,
+        max_power_percent: machine.max_power_percent,
+        max_speed_mm_min: machine.max_speed_mm_min,
+        bed_mm: machine.bed_mm,
+    };
+    if series.is_series() {
+        let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+            let (gcode, code) = barcode::program(text, at, &b, &m)?;
+            let width = barcode::width_modules(&code) as f64 * b.module_mm;
+            Ok((gcode, (width, b.height_mm)))
+        };
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: b.max_minutes,
+            config: config.as_deref(),
+            read: &settings.read,
+            what: "Code 128 barcode filled with lines",
+        };
+        return series_cli::run(args.first(), &data, &series, &job, &make);
+    }
+    let data = if series.has_stamp() {
+        series.stamped(&data, &[])?
+    } else {
+        data
+    };
     let out = args.first().ok_or("barcode needs an output file")?;
     if config
         .as_deref()
@@ -2236,12 +2109,6 @@ fn barcode_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let m = qr::Machine {
-        s_max: machine.s_max,
-        max_power_percent: machine.max_power_percent,
-        max_speed_mm_min: machine.max_speed_mm_min,
-        bed_mm: machine.bed_mm,
-    };
     let (gcode, code) = barcode::program(&data, machine.origin, &b, &m)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {
@@ -2755,6 +2622,7 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
     let mut machine = settings.machine;
     let mut q = settings.qr;
     let data = flag(&mut args, "--text")?.ok_or("qr needs --text DATA")?;
+    let series = series_cli::SeriesArgs::take(&mut args)?;
     if let Some(v) = flag(&mut args, "--ecc")? {
         q.ecc = vconfig::QrEcc::from_word(&v)
             .ok_or_else(|| format!("--ecc is '{v}': it must be L, M, Q or H"))?;
@@ -2821,6 +2689,35 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
     }
     let show = switch(&mut args, "--print");
     finish(&args, 1)?;
+    let m = qr::Machine {
+        s_max: machine.s_max,
+        max_power_percent: machine.max_power_percent,
+        max_speed_mm_min: machine.max_speed_mm_min,
+        bed_mm: machine.bed_mm,
+    };
+    if series.is_series() {
+        let make = |text: &str, at: (f64, f64)| -> Result<(String, (f64, f64)), String> {
+            let (gcode, sym) = qr::program(text, at, &q, &m)?;
+            let side = qr::side_modules(&sym, &q) as f64 * q.module_mm;
+            Ok((gcode, (side, side)))
+        };
+        let job = series_cli::SeriesJob {
+            machine: &machine,
+            zones: &settings.zones,
+            overscan_mm: settings.verify.overscan_mm,
+            journal: &settings.journal,
+            max_minutes: q.max_minutes,
+            config: config.as_deref(),
+            read: &settings.read,
+            what: "QR code filled with lines",
+        };
+        return series_cli::run(args.first(), &data, &series, &job, &make);
+    }
+    let data = if series.has_stamp() {
+        series.stamped(&data, &[])?
+    } else {
+        data
+    };
     let out = args.first().ok_or("qr needs an output file")?;
     if config
         .as_deref()
@@ -2830,12 +2727,6 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
             "{out}: the output would be written over the settings it is made from"
         ));
     }
-    let m = qr::Machine {
-        s_max: machine.s_max,
-        max_power_percent: machine.max_power_percent,
-        max_speed_mm_min: machine.max_speed_mm_min,
-        bed_mm: machine.bed_mm,
-    };
     let (gcode, sym) = qr::program(&data, machine.origin, &q, &m)?;
     let gcode = machine.laser_mode.apply(&gcode, machine.overscan_mm)?.gcode;
     let head = header(&Header {

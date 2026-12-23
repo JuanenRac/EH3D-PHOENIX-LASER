@@ -18,6 +18,26 @@ All notable changes to this project are documented here.
 
 - **A forbidden zone can have a margin:** `margin_mm` (0 to 100, 0 by default) of a `[zone NAME]` keeps programs and vector jobs that far from the rectangle, for the width of the beam and the play of the head, so a burn a hair outside of a clamp no longer passes. Tests in `tests/limits_more.rs`; the margin was not measured on a machine.
 
+- **`{date}` and `{time}` in a text, a QR code or a barcode:** `{date}`, `{time}` and a format such as `{date:YYWW}` (year, month, day, day of the year, ISO week, hour and minute) are written from `--date` and `--time`, or from the clock of the computer in universal time, for date codes on plates. Tests in `tests/series_more.rs`.
+
+- **The counter of a series can be written in hexadecimal, base 36 or letters:** `{counter:x}`, `{counter:4X}`, `{counter:b36}`, `{counter:A}` and `{counter:a}`. Tests in `tests/series_more.rs`.
+
+- **A column of a CSV file can be filled with zeros or change its case in a series:** `{NAME:4}`, `{NAME:upper}` and `{NAME:lower}`; a width on a value that is not a whole number is refused. Tests in `tests/series_more.rs`.
+
+- **A CSV file separated by tabs is read**, as a spreadsheet puts it on the clipboard. Tests in `tests/series_more.rs`.
+
+- **`qr` and `barcode` write series:** they take `--csv`, `--counter`, `--counter-project` and `--preview` as `text` does, so a set of serial numbers is one command; without a series their data is taken as it is written. Tests in `tests/series_more.rs`; no code was burnt or read by a scanner.
+
+- **`--rows FIRST-LAST` writes only some rows of a series**, to burn again the pieces that went wrong; the numbers of the rows and of the files stay the ones of the whole series. Tests in `tests/series_more.rs`.
+
+- **`--name-by COLUMN` names the programs of a series after a column** of the CSV file; characters that a file name cannot have are replaced, and two rows with the same name are an error before anything is written. Tests in `tests/series_more.rs`.
+
+- **`--sheet COLUMNS[,GAP[,GAP_Y]]` puts all the rows of a series in one program**, laid out in a grid read from the top left, checked whole against the bed, the zones and the minutes it may take. Tests in `tests/series_more.rs`; no sheet was burnt.
+
+- **`--counter-file FILE` keeps the counter between runs**, with `--counter-step` and `--counter-count`: the file holds the next value, names the programs and moves on only once they are written. Tests in `tests/series_more.rs`.
+
+- **`text --fit-width MM` makes a text that is wider than the plate smaller until it fits**, row by row in a series. Tests in `tests/series_more.rs`.
+
 ### Fixed
 
 - **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/picture_more.rs`, on Exif blocks written for them, not on photos of a phone.

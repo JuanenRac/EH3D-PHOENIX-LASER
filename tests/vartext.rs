@@ -180,7 +180,7 @@ fn a_place_that_names_nothing_is_an_error_and_nothing_is_guessed() {
         ("{counter}", true, false),
         ("{counter:0}", false, true),
         ("{counter:13}", false, true),
-        ("{counter:x}", false, true),
+        ("{counter:q}", false, true),
         ("{row:3}", true, false),
         ("{name:3}", true, false),
         ("{unclosed", true, false),

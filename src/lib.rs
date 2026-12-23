@@ -61,6 +61,7 @@ pub mod report;
 pub mod reshape;
 pub mod rotary;
 pub mod safety;
+pub mod series;
 pub mod server;
 pub mod shot;
 pub mod sublayers;
