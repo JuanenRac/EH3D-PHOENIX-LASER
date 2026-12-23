@@ -247,6 +247,103 @@ fn all_the_rows_on_one_sheet() {
 }
 
 #[test]
+fn the_quantity_column_repeats_a_row_on_the_sheet() {
+    let d = Dir::new("qty");
+    std::fs::write(d.0.join("p.csv"), "name,qty\nAna,2\nBo,0\nCy,3\n").unwrap();
+    let go = [
+        "text",
+        "s.nc",
+        "--text",
+        "{name}",
+        "--csv",
+        "p.csv",
+        "--sheet",
+        "2",
+        "--qty-column",
+        "qty",
+    ];
+    assert!(d.ok(&go).contains("5 rows on one sheet"));
+    std::fs::write(d.0.join("p.csv"), "name,qty\nAna,two\n").unwrap();
+    d.fails(&go, "whole number");
+    std::fs::write(d.0.join("p.csv"), "name,qty\nAna,0\n").unwrap();
+    d.fails(&go, "asks for nothing");
+    d.fails(
+        &[
+            "text",
+            "o.nc",
+            "--text",
+            "{name}",
+            "--csv",
+            "p.csv",
+            "--qty-column",
+            "qty",
+        ],
+        "--sheet",
+    );
+}
+
+#[test]
+fn a_picture_is_turned_and_sized_by_its_height() {
+    let d = Dir::new("turn");
+    std::fs::write(d.0.join("p.pgm"), "P2\n4 2\n255\n0 0 0 0 0 0 0 0\n").unwrap();
+    let size = |extra: &[&str]| {
+        let mut args = vec!["engrave", "p.pgm", "--dry-run", "--dot-mm", "1"];
+        args.extend(extra);
+        let r = d.run(&args);
+        assert!(
+            r.status.success(),
+            "{extra:?}: {}",
+            String::from_utf8_lossy(&r.stderr)
+        );
+        String::from_utf8_lossy(&r.stdout).into_owned()
+    };
+    // 4 x 2 dots: 20 mm of width are 10 of height, and the other way round after a quarter turn
+    assert_eq!(size(&["--width-mm", "20"]), size(&["--height-mm", "10"]));
+    assert_eq!(
+        size(&["--width-mm", "20"]),
+        size(&["--width-mm", "50", "--height-mm", "10"])
+    );
+    assert_eq!(
+        size(&["--width-mm", "10", "--turn", "90"]),
+        size(&["--height-mm", "20", "--turn", "270"])
+    );
+    assert_ne!(
+        size(&["--width-mm", "20"]),
+        size(&["--width-mm", "20", "--turn", "90"])
+    );
+    d.fails(
+        &[
+            "engrave",
+            "p.pgm",
+            "--dry-run",
+            "--width-mm",
+            "10",
+            "--turn",
+            "45",
+        ],
+        "--turn",
+    );
+    d.fails(
+        &[
+            "engrave",
+            "p.pgm",
+            "--dry-run",
+            "--width-mm",
+            "10",
+            "--turn",
+            "90",
+            "--flip",
+            "vertical",
+        ],
+        "together",
+    );
+    d.fails(
+        &["engrave", "p.pgm", "--dry-run", "--height-mm", "0"],
+        "--height-mm",
+    );
+}
+
+#[test]
 fn a_counter_that_a_file_keeps_moves_on_only_when_the_programs_are_written() {
     let d = Dir::new("file");
     let go = [

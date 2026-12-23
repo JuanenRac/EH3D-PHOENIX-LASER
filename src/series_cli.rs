@@ -33,6 +33,7 @@ pub struct SeriesArgs {
     rows: Option<String>,
     name_by: Option<String>,
     sheet: Option<String>,
+    qty_column: Option<String>,
     date: Option<String>,
     time: Option<String>,
     preview: bool,
@@ -51,6 +52,7 @@ impl SeriesArgs {
             rows: flag(args, "--rows")?,
             name_by: flag(args, "--name-by")?,
             sheet: flag(args, "--sheet")?,
+            qty_column: flag(args, "--qty-column")?,
             date: flag(args, "--date")?,
             time: flag(args, "--time")?,
             preview: switch(args, "--preview"),
@@ -83,6 +85,11 @@ impl SeriesArgs {
         if a.name_by.is_some() && (a.csv.is_none() || a.sheet.is_some()) {
             return Err(
                 "--name-by names one file for each row of a --csv file: not with --sheet".into(),
+            );
+        }
+        if a.qty_column.is_some() && (a.csv.is_none() || a.sheet.is_none()) {
+            return Err(
+                "--qty-column says how many of each row of a --csv file go on the --sheet".into(),
             );
         }
         if a.counter_file.is_some() && a.rows.is_some() {
@@ -283,7 +290,26 @@ pub fn run(
     let origin = job.machine.origin;
     // the programs, each with the place of its row (or the one of the sheet)
     let mut programs: Vec<(PathBuf, String)> = Vec::new();
+    let mut on_sheet = 0;
     if let Some(sheet) = sheet {
+        // the rows as many times as their quantity says
+        let repeated: Vec<String>;
+        let chosen = match (&args.qty_column, &csv) {
+            (Some(column), Some(csv)) => {
+                let quantities = series::quantities(csv, column, lim.max_csv_rows)?;
+                repeated = chosen
+                    .iter()
+                    .zip(&quantities[first..=last])
+                    .flat_map(|(text, &n)| std::iter::repeat_n(text.clone(), n))
+                    .collect();
+                if repeated.is_empty() {
+                    return Err(format!("the column {column} asks for nothing"));
+                }
+                &repeated[..]
+            }
+            _ => chosen,
+        };
+        on_sheet = chosen.len();
         let mut cell = (0.0f64, 0.0f64);
         for (i, text) in chosen.iter().enumerate() {
             let (_, size) =
@@ -379,7 +405,7 @@ pub fn run(
     let shown =
         |p: Option<&(PathBuf, String)>| p.map_or(String::new(), |p| p.0.display().to_string());
     if sheet.is_some() {
-        println!("{} rows on one sheet, written to {out}", chosen.len());
+        println!("{on_sheet} rows on one sheet, written to {out}");
     } else {
         println!(
             "{} programs written next to {out}, from {} to {}",

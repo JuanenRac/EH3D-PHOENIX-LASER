@@ -749,7 +749,7 @@ fn tiff_orientation(t: &[u8]) -> Option<usize> {
 }
 
 /// A picture as it has to be looked at: turned and mirrored as the orientation of Exif and of TIFF says (1 is as it is stored; any other number than 2 to 8 leaves it so).
-pub(crate) fn upright(g: Gray, orientation: usize) -> Result<Gray, String> {
+pub fn upright(g: Gray, orientation: usize) -> Result<Gray, String> {
     if !(2..=8).contains(&orientation) {
         return Ok(g);
     }

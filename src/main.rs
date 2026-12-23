@@ -62,7 +62,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
 
   phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
                 [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
-                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+                [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm MM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -90,7 +90,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
   phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
-                [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]]] [--date YYYY-MM-DD] [--time HH:MM]
+                [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]] [--qty-column COLUMN]] [--date YYYY-MM-DD] [--time HH:MM]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -145,7 +145,7 @@ materials FILE lists the materials of a library: a plain text file with a [mater
 focus writes a focus test: short lines side by side, each burnt with the head at another height (Z); the sharpest and thinnest line shows where the beam is in focus. --z-step has no default because which way is down depends on the machine: check it before running the program, which moves Z. --powers P1,P2,... (up to 10) makes a focus grid instead: the same lines once for each power, side by side with a column for each, so that the power that burns the thinnest line at the height of the focus can be read off. The usual values live in the [focus] section of --config.
 text burns TEXT with a font of strokes of the program (capitals, figures, space and . , - + / : ! ? ( ) = _ '; lower case is burnt as capitals, a new line starts a row, and a character the font has not is refused): --height-mm is the height of a capital (at most max_height_mm, 100 unless the file says another), --spacing and --line-spacing are the gaps between letters and rows as a percent of the height, --align left, center or right sets where the rows of a text of several lines start, --passes burns the whole text that many times (a burning that would take more than --max-minutes, 240 unless the file says another, is refused), --mirror burns its mirror image (for the back of glass or acrylic), and --origin X,Y is the lower left corner. A text of more than max_chars characters, a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [text] section of --config holds the usual values. The text may come from a project instead (--project-text PROJECT.lbrn2, the first text of the project or the --text-number Nth: its letters are used as they are written, with the places such as {NAME} that it holds, in the font of this program and not in the font or the place of the project). A series: with --csv FILE (the first row names the columns) or --counter START,STEP,COUNT (or --counter-project, the counter of an LBRN2 project from its current value to its end), TEXT may hold {counter}, {counter:5} (five figures), {row} and {NAME} (a column of the CSV file), {{ and }} for the braces; one program is written for each row (OUT_001.nc, OUT_002.nc...), all of them checked before the first is written, and --preview only shows the text of each row. Nothing in a CSV file is ever run; max_csv_bytes, max_csv_rows and max_csv_columns of [limits] hold it. The fields of a CSV file may be separated by commas, semicolons or tabs.
 
-series: qr and barcode take the same options of a series as text (--csv, --counter, --counter-project, --counter-file, --preview, --rows, --name-by, --sheet, --date, --time), with the places in --text DATA. In the places, {counter:x}, {counter:X}, {counter:b36}, {counter:A} and {counter:a} write the counter in hexadecimal, base 36 or letters (1 is A, 27 is AA), after the number of figures if one is given ({counter:4X}); {NAME:4} fills a whole number of a column with zeros, {NAME:upper} and {NAME:lower} change its case; {date} and {time} (or {date:YYWW}, with YYYY YY MM DD DDD WW GGGG GG HH mm) are the date and the time of --date and --time, or of the clock of the computer in universal time. --rows 3-7 takes only those rows of the series (to burn again the ones that went wrong). --name-by COLUMN names the files after a column. --sheet 3,5 puts all the rows in one program, 3 to a line and 5 mm apart, read from the top left. --counter-file FILE takes the counter from a file that holds the next value (1 when there is no file) and moves it on once the programs are written, with --counter-step and --counter-count (the rows of the CSV file, or 1). text --fit-width 40 makes a text that is wider than 40 mm smaller until it fits.
+series: qr and barcode take the same options of a series as text (--csv, --counter, --counter-project, --counter-file, --preview, --rows, --name-by, --sheet, --date, --time), with the places in --text DATA. In the places, {counter:x}, {counter:X}, {counter:b36}, {counter:A} and {counter:a} write the counter in hexadecimal, base 36 or letters (1 is A, 27 is AA), after the number of figures if one is given ({counter:4X}); {NAME:4} fills a whole number of a column with zeros, {NAME:upper} and {NAME:lower} change its case; {date} and {time} (or {date:YYWW}, with YYYY YY MM DD DDD WW GGGG GG HH mm) are the date and the time of --date and --time, or of the clock of the computer in universal time. --rows 3-7 takes only those rows of the series (to burn again the ones that went wrong). --name-by COLUMN names the files after a column. --sheet 3,5 puts all the rows in one program, 3 to a line and 5 mm apart, read from the top left, and --qty-column COLUMN puts each row as many times as that column says. engrave takes --turn 90|180|270 (counterclockwise) or --flip horizontal|vertical for a picture, after --crop, and --height-mm, which gives the size by the height or, with --width-mm, makes the picture fit both without stretching it. --counter-file FILE takes the counter from a file that holds the next value (1 when there is no file) and moves it on once the programs are written, with --counter-step and --counter-count (the rows of the CSV file, or 1). text --fit-width 40 makes a text that is wider than 40 mm smaller until it fits.
 qr burns DATA as a QR code of its own (versions 1 to 4, byte mode, with the level of error correction --ecc L, M, Q or H and the mask of the lowest penalty), filling each dark module with lines --line-mm apart (--invert fills the light ones instead, so the symbol is left bare in a burnt plate; --no-invert undoes invert = on of the settings; --border-modules N, only with --invert, also burns a border N modules wide around it, and the square counts as the symbol for --origin, the bed and max_size_mm; --overscan-mm runs the head up that far before each line and out past it with the laser off, and is refused when it would leave the bed): --mirror turns the symbol into its mirror image, to be burnt on the back of glass or acrylic; --module-mm is the side of a module and --origin X,Y the lower left corner; leave a light margin of four modules around the symbol on the material. --print also shows the symbol as text. Data of more than max_bytes bytes, a symbol that needs a version over max_version or is larger than max_size_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [qr] section of --config holds the usual values.
 barcode burns DATA as a Code 128 barcode of its own (the characters from space to ~ in set B, and a text of an even number of figures in set C, which is half as wide), filling each bar with lines along its height --line-mm apart: --module-mm is the width of the narrowest bar, --height-mm the height of the bars, --mirror burns its mirror image (for the back of glass or acrylic) and --origin X,Y is the lower left corner; leave a light margin of ten modules at each side on the material. A byte that is not a printable character, more than max_chars characters, a barcode wider than max_width_mm, a fill of more than max_lines moves, a burning that would take more than --max-minutes (240 unless the file says another), a power or a speed over the limit, or work that would go outside of the bed (--bed X,Y or the machine of --config) is refused, never cut down; the [barcode] section of --config holds the usual values.
 marks burns positioning marks round the rectangle --size W,H whose lower left corner is --origin X,Y: an L at each corner, on the edges of the rectangle or --margin-mm outside of them, with arms --arm-mm long, and a cross in the middle with --centre-cross, so that the material can be put back in the same place. Unlike frame, which keeps the laser off, the marks are burnt, at a low power (--power, 10 % unless the file says another): a power or a speed over the limit, an arm longer than half a side of the rectangle the marks go round, or marks that would go outside of the bed (--bed X,Y or the machine of --config) are refused, never cut down; the [marks] section of --config holds the usual values.
@@ -3340,6 +3340,33 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 }
                 None => None,
             };
+            // the picture as it has to lie on the bed, and the height it may have
+            let orientation = match (
+                flag(&mut args, "--turn")?.as_deref(),
+                flag(&mut args, "--flip")?.as_deref(),
+            ) {
+                (None, None) => 1,
+                (Some("90"), None) => 8,
+                (Some("180"), None) => 3,
+                (Some("270"), None) => 6,
+                (None, Some("horizontal")) => 2,
+                (None, Some("vertical")) => 4,
+                (Some(_), Some(_)) => {
+                    return Err("--turn and --flip cannot be given together".into())
+                }
+                (Some(v), _) => return Err(format!("--turn is '{v}': it must be 90, 180 or 270")),
+                (_, Some(v)) => {
+                    return Err(format!(
+                        "--flip is '{v}': it must be horizontal or vertical"
+                    ))
+                }
+            };
+            let height_given = flag(&mut args, "--height-mm")?
+                .map(|v| num(&v, "--height-mm"))
+                .transpose()?;
+            if height_given.is_some_and(|h| !(h > 0.0 && h <= 2000.0)) {
+                return Err("--height-mm must be from 0 to 2000".into());
+            }
             let dry_run = switch(&mut args, "--dry-run");
             let needed = if dry_run { 1 } else { 2 };
             if args.len() < needed {
@@ -3443,10 +3470,24 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 }
                 None => (img, project_size),
             };
-            let width = width_given
-                .or(project_size.map(|s| s.0))
-                .ok_or("--width-mm is needed")?;
+            let img = eh3d_phoenix_laser::picfmt::upright(img, orientation)?;
+            // a quarter turn changes the sides of the size that a project gives too
+            let project_size = project_size.map(|(w, h)| {
+                if matches!(orientation, 6 | 8) {
+                    (h, w)
+                } else {
+                    (w, h)
+                }
+            });
             let aspect = project_size.map_or(img.h as f64 / img.w as f64, |s| s.1 / s.0);
+            // --height-mm alone gives the width; with --width-mm too, the picture is made to fit in the two without being stretched
+            let width = match (width_given, height_given.map(|h| h / aspect)) {
+                (Some(w), Some(by_height)) => w.min(by_height),
+                (w, by_height) => w
+                    .or(by_height)
+                    .or(project_size.map(|s| s.0))
+                    .ok_or("--width-mm or --height-mm is needed")?,
+            };
             if !(width.is_finite() && width > 0.0 && width <= 2000.0) {
                 return Err("--width-mm must be from 0 to 2000".into());
             }

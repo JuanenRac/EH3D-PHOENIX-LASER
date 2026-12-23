@@ -50,6 +50,12 @@ All notable changes to this project are documented here.
 
 - **`rotary --json` gives the report for a program.** Tests in `tests/nest_rotary_more.rs`.
 
+- **`--qty-column COLUMN` puts each row of a sheet as many times as its quantity says** (0 leaves it out), for an order with several pieces of one name. Tests in `tests/series_more.rs`.
+
+- **A picture can be turned or mirrored as it is engraved:** `engrave --turn 90|180|270` or `--flip horizontal|vertical`, as drawings already could, for material that lies the other way and for the back of glass. Tests in `tests/series_more.rs`; nothing was burnt.
+
+- **`engrave --height-mm` gives the size of a picture by its height**, and with `--width-mm` the picture is made to fit both without being stretched. Tests in `tests/series_more.rs`.
+
 ### Fixed
 
 - **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/picture_more.rs`, on Exif blocks written for them, not on photos of a phone.
@@ -61,6 +67,8 @@ All notable changes to this project are documented here.
 - **A probe move fails the check of a program and `G80` forgets the way of moving:** `G38.2` to `G38.5` stop where a sensor says, so they are a fault, and the lines with only X and Y after `G80` are no longer read as moves of the mode before. Tests in `tests/limits_more.rs`.
 
 - **A rotary on rollers is worked out from the roller:** the `$101` and the turns a minute were always taken from the diameter of the work, which is right for a chuck only; with `--roller-diameter MM` they come from the driving roller. Tests in `tests/nest_rotary_more.rs`; not tried on a real rotary.
+
+- **A test of the window no longer depends on timing:** the simulated server can be told to move a job one step at each reading, so the job of the pause and resume test cannot end before it is paused.
 
 ## [0.2.5] - Plot import, more drawing text and layer selection
 

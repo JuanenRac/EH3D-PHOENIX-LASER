@@ -293,6 +293,34 @@ pub fn names_by_column(csv: &Csv, column: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// The quantity of each row, from a column of whole numbers (0 leaves the row out); all together at most `max`.
+pub fn quantities(csv: &Csv, column: &str, max: usize) -> Result<Vec<usize>, String> {
+    let at = csv
+        .column(column)
+        .ok_or_else(|| format!("{CODE_SERIES}: the CSV file has no column {column}"))?;
+    let mut total = 0usize;
+    csv.rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let field = row.get(at).map_or("", String::as_str).trim();
+            let n = field.parse::<usize>().ok().filter(|n| *n <= max).ok_or_else(|| {
+                format!(
+                    "{CODE_SERIES}: row {}: the quantity '{field}' is not a whole number from 0 to {max}",
+                    i + 1
+                )
+            })?;
+            total += n;
+            if total > max {
+                return Err(format!(
+                    "{CODE_SERIES}: the quantities add up to more than {max} (max_csv_rows)"
+                ));
+            }
+            Ok(n)
+        })
+        .collect()
+}
+
 // ---------------------------------------------------------------- all the rows on one sheet
 
 /// How the rows are laid out on one sheet.
