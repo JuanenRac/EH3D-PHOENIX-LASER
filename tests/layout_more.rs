@@ -187,7 +187,7 @@ fn a_program_is_stretched_for_the_steps_that_the_controller_has() {
     );
     // the first move goes mostly along Y: its feed changes so that the skin passes as fast; the second goes along X only
     let feed = 600.0 * (30.0f64).hypot(40.0 * factor) / 50.0;
-    assert!(out.contains(&format!("F{feed:.1}")), "{out}");
+    assert!(out.contains(&format!("F{feed:.2}")), "{out}");
     assert!(
         out.lines()
             .any(|l| l.starts_with("G1 X40") && l.ends_with("F600")),
