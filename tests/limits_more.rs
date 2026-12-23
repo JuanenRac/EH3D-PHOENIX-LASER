@@ -18,7 +18,7 @@ fn a_matrix_over_the_limits_of_the_machine_is_not_written() {
     let config = dir.join("m.cfg");
     std::fs::write(
         &config,
-        "[machine]\nmax_power_percent = 40\nmax_speed_mm_min = 3000\n",
+        "[machine]\nmax_power_percent = 60\nmax_speed_mm_min = 3000\n",
     )
     .unwrap();
     let out = dir.join("m.lbrn2");
@@ -33,7 +33,7 @@ fn a_matrix_over_the_limits_of_the_machine_is_not_written() {
     };
     let config = config.to_str().unwrap();
     for (powers, feeds, extra) in [
-        ("20,50", "600", vec!["--config", config]),
+        ("20,70", "600", vec!["--config", config]),
         ("20", "600,4000", vec!["--config", config]),
         ("80", "600", vec!["--max-power", "70"]),
         ("20", "600", vec!["--max-speed", "500"]),
