@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! What the command line can ask of a drawing before it is planned or written: which layers are taken and how large it is. The file is never changed.
+//! What the command line can ask of a drawing before it is planned or written: which layers are taken, how large it is and which way round it lies. The file is never changed.
 
 use crate::vector::{Drawing, GroupBy, Pt, Source};
 
@@ -19,6 +19,19 @@ pub struct Reshape {
     pub skip: Vec<String>,
     /// The size in percent of the size of the file.
     pub scale_percent: Option<f64>,
+    /// The quarter turns, counterclockwise as seen from above the bed.
+    pub quarter_turns: u8,
+    /// The mirror image, made after the turn.
+    pub flip: Option<Flip>,
+}
+
+/// Which way a drawing is mirrored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flip {
+    /// Left for right.
+    Horizontal,
+    /// Top for bottom.
+    Vertical,
 }
 
 impl Reshape {
@@ -35,6 +48,17 @@ impl Reshape {
             }
             let k = percent / 100.0;
             map_points(drawing, |p| (p.0 * k, p.1 * k));
+        }
+        match self.quarter_turns % 4 {
+            1 => map_points(drawing, |p| (-p.1, p.0)),
+            2 => map_points(drawing, |p| (-p.0, -p.1)),
+            3 => map_points(drawing, |p| (p.1, -p.0)),
+            _ => {}
+        }
+        match self.flip {
+            Some(Flip::Horizontal) => map_points(drawing, |p| (-p.0, p.1)),
+            Some(Flip::Vertical) => map_points(drawing, |p| (p.0, -p.1)),
+            None => {}
         }
         Ok(())
     }

@@ -3,7 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The options of the command line that change a drawing before it is used: the layers that are taken and the size.
+//! The options of the command line that change a drawing before it is used: the layers that are taken, the size and which way round it lies.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -77,5 +77,36 @@ fn a_drawing_is_cut_at_the_scale_asked_for_from_the_same_corner() {
         assert!(!ok, "{bad}");
     }
     assert!(!dir.join("no.nc").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The box of the points of a drawing that `convert` writes: lowest x, lowest y, highest x, highest y.
+fn bounds(dir: &Path, name: &str) -> (f64, f64, f64, f64) {
+    let bytes = std::fs::read(dir.join(name)).unwrap();
+    let d = eh3d_phoenix_laser::dxf::read_dxf(&bytes, &Default::default()).unwrap();
+    let ((x0, y0), (x1, y1)) = d.bounds().unwrap();
+    (x0, y0, x1, y1)
+}
+
+#[test]
+fn a_drawing_is_turned_and_mirrored_from_the_same_corner() {
+    let dir = folder("turn");
+    // the drawing is 25 mm wide and 10 mm high
+    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "turned.dxf", "--turn", "90"]);
+    assert!(ok, "{err}");
+    let b = bounds(&dir, "turned.dxf");
+    assert!((b.0, b.1) == (0.0, 0.0) && (b.2 - 10.0).abs() < 1e-6 && (b.3 - 25.0).abs() < 1e-6, "{b:?}");
+    // mirrored left for right, the line of MARK is at the left
+    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "flipped.dxf", "--flip", "horizontal", "--only-layer", "MARK"]);
+    assert!(ok, "{err}");
+    let (ok, _, err) = run(&dir, &["convert", "part.dxf", "both.dxf", "--flip", "horizontal"]);
+    assert!(ok, "{err}");
+    let both = eh3d_phoenix_laser::dxf::read_dxf(&std::fs::read(dir.join("both.dxf")).unwrap(), &Default::default()).unwrap();
+    let mark = both.shapes.iter().find(|s| s.layer == "MARK").unwrap();
+    assert!(mark.pts.iter().all(|p| p.0 <= 5.0 + 1e-6), "{:?}", mark.pts);
+    for bad in [["--turn", "45"], ["--flip", "x"]] {
+        let (ok, _, _) = run(&dir, &["cut", "part.dxf", "no.nc", bad[0], bad[1]]);
+        assert!(!ok, "{bad:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

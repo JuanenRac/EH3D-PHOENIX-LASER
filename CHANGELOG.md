@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A drawing can be turned and mirrored when it is read:** `--turn 90|180|270` (counterclockwise, seen from above the bed) and `--flip horizontal|vertical` (for work that is burnt from the back of a clear sheet, or to check a project that comes in as a mirror image) on the commands that read a drawing, from its lower left corner. Tests in `tests/reshape_cli.rs`.
+
 - **A drawing can be scaled when it is read:** `--scale PERCENT` (1 to 10000) makes a drawing larger or smaller on the commands that read one, from its lower left corner; the file is not changed, and the limits of the machine are checked on the result. The beam width and the other settings in millimetres are not scaled. Tests in `tests/reshape_cli.rs`.
 
 - **The layers of a drawing can be chosen on the command line:** `--only-layer NAME` and `--skip-layer NAME` (each as often as needed, names or colours as `layers` lists them) on the commands that read a drawing, such as `cut`, `vector`, `split`, `convert` and `nest`. A layer that the drawing does not have is refused with the list of those it has, and so is a choice that leaves nothing. Tests in `tests/reshape_cli.rs`.

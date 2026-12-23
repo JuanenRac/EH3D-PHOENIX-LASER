@@ -74,7 +74,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
                 [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
                 [--objects FILE] [--object ID=key:value,...] [--object-excess reject|clamp]
-                [--only-layer NAME ...] [--skip-layer NAME ...] [--scale PERCENT]
+                [--only-layer NAME ...] [--skip-layer NAME ...] [--scale PERCENT] [--turn 90|180|270] [--flip horizontal|vertical]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
@@ -543,6 +543,21 @@ fn drawing_settings(
     }
     if let Some(v) = flag(args, "--scale")? {
         s.reshape.scale_percent = Some(num(&v, "--scale")?);
+    }
+    if let Some(v) = flag(args, "--turn")? {
+        s.reshape.quarter_turns = match v.as_str() {
+            "90" => 1,
+            "180" => 2,
+            "270" => 3,
+            _ => return Err(format!("--turn is '{v}': it must be 90, 180 or 270")),
+        };
+    }
+    if let Some(v) = flag(args, "--flip")? {
+        s.reshape.flip = Some(match v.to_ascii_lowercase().as_str() {
+            "horizontal" => eh3d_phoenix_laser::reshape::Flip::Horizontal,
+            "vertical" => eh3d_phoenix_laser::reshape::Flip::Vertical,
+            _ => return Err(format!("--flip is '{v}': it must be horizontal or vertical")),
+        });
     }
     s.validate()?;
     // the ceiling of the material holds over the options of the command line too
