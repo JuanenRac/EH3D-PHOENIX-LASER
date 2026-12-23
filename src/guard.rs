@@ -21,6 +21,9 @@ pub const MAX_ZONE_NAME_CHARS: usize = 80;
 /// The largest number (mm) a place or a size of a zone may be.
 pub const MAX_ZONE_MM: f64 = 100_000.0;
 
+/// The widest margin of a zone, mm.
+pub const MAX_ZONE_MARGIN_MM: f64 = 100.0;
+
 /// What a zone forbids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZoneKind {
@@ -66,6 +69,8 @@ pub struct Zone {
     pub width_mm: f64,
     pub height_mm: f64,
     pub kind: ZoneKind,
+    /// Free space kept around the rectangle, mm: the beam has a width and the head has play, so a path this close to the zone reaches it.
+    pub margin_mm: f64,
 }
 
 impl Default for Zone {
@@ -78,6 +83,7 @@ impl Default for Zone {
             height_mm: 0.0,
             // the strongest rule is the one a zone has when its kind is not said
             kind: ZoneKind::NoGo,
+            margin_mm: 0.0,
         }
     }
 }
@@ -116,13 +122,32 @@ impl Zone {
             }
         };
         size("width_mm", self.width_mm)?;
-        size("height_mm", self.height_mm)
+        size("height_mm", self.height_mm)?;
+        if !(self.margin_mm.is_finite() && (0.0..=MAX_ZONE_MARGIN_MM).contains(&self.margin_mm)) {
+            return Err(format!(
+                "zone {}: margin_mm is {}: it must be from 0 to {MAX_ZONE_MARGIN_MM}",
+                self.name, self.margin_mm
+            ));
+        }
+        Ok(())
+    }
+
+    /// The rectangle that is kept out of: the zone and its margin, as the lower left and the upper right corner.
+    pub fn kept_out(&self) -> (Pt, Pt) {
+        let m = self.margin_mm;
+        (
+            (self.x_mm - m, self.y_mm - m),
+            (
+                self.x_mm + self.width_mm + m,
+                self.y_mm + self.height_mm + m,
+            ),
+        )
     }
 
     /// Whether the straight move from `a` to `b` touches the zone (its edges count as inside, so a move along an edge is a hit).
     pub fn hits(&self, a: Pt, b: Pt) -> bool {
-        let (x0, x1) = (self.x_mm, self.x_mm + self.width_mm);
-        let (y0, y1) = (self.y_mm, self.y_mm + self.height_mm);
+        let (lo, hi) = self.kept_out();
+        let (x0, x1, y0, y1) = (lo.0, hi.0, lo.1, hi.1);
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let (mut t0, mut t1) = (0.0f64, 1.0f64);
         for (p, q) in [
@@ -168,13 +193,18 @@ impl Zone {
     /// The zone as a sentence: its name, its kind and its place.
     pub fn describe(&self) -> String {
         format!(
-            "{} ({}, {},{} to {},{} mm)",
+            "{} ({}, {},{} to {},{} mm{})",
             self.name,
             self.kind.word(),
             self.x_mm,
             self.y_mm,
             self.x_mm + self.width_mm,
-            self.y_mm + self.height_mm
+            self.y_mm + self.height_mm,
+            if self.margin_mm > 0.0 {
+                format!(", kept {} mm away", self.margin_mm)
+            } else {
+                String::new()
+            }
         )
     }
 }
@@ -363,6 +393,7 @@ mod tests {
             width_mm: w,
             height_mm: h,
             kind,
+            margin_mm: 0.0,
         }
     }
 

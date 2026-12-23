@@ -8,8 +8,8 @@
 //! The pictures of an LBRN2 project (`Shape` of type `Bitmap`): the `Data` attribute holds the picture as base64 text, and in every real project that has one it is a PNG. The text is
 //! decoded within the limits of `[limits]` (its length, the pixels the picture claims before anything is allocated, and how many pictures there are), the PNG is read by the reader of
 //! pictures of the suite (a PGM too), and the picture is turned and mirrored as the transform of the shape places it, so that its first row is the top of the picture as it will be seen
-//! on the machine. A BMP, a GIF and a JPEG are read too (see [`crate::picfmt`]). A picture that is rotated by something other than a quarter turn, that is of another format (a TIFF, a
-//! progressive JPEG, say) or that is over a limit is refused with a stable code that
+//! on the machine. The other formats of [`crate::picfmt`] (BMP, GIF, JPEG, the PBM family, TIFF, TGA and QOI) are read too (see [`crate::picfmt`]). A picture that is rotated by something other than a quarter turn, that is of another format (a WebP, say,
+//! or an arithmetic JPEG) or that is over a limit is refused with a stable code that
 //! says why, and nothing of it is engraved.
 
 use crate::tone::Tone;
@@ -129,14 +129,15 @@ pub fn decode_picture(data: &str, lim: &Limits) -> Result<Gray, String> {
         g
     } else if bytes.starts_with(b"BM") {
         crate::picfmt::from_bmp(&bytes, lim.max_bitmap_pixels)?
-    } else if crate::picfmt::sniff(&bytes) == crate::picfmt::Format::Gif {
-        crate::picfmt::from_gif(&bytes, lim.max_bitmap_pixels)?
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        crate::picfmt::from_jpeg(&bytes, lim.max_bitmap_pixels)?
     } else {
-        return Err(format!(
-            "{CODE_FORMAT}: the picture is not a PNG, a PGM, a BMP, a GIF or a JPEG (any other format is not read)"
-        ));
+        match crate::picfmt::sniff(&bytes) {
+            crate::picfmt::Format::Other | crate::picfmt::Format::Png => {
+                return Err(format!(
+                    "{CODE_FORMAT}: the picture is not of a format that is read (PNG, PGM, PBM, PPM, PAM, BMP, GIF, JPEG, TIFF, TGA or QOI)"
+                ));
+            }
+            _ => crate::picfmt::from_any(&bytes, lim.max_bitmap_pixels)?,
+        }
     };
     Ok(gray)
 }

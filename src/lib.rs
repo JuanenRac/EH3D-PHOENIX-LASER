@@ -50,6 +50,7 @@ pub mod order;
 pub mod panels;
 pub mod pathlist;
 pub mod picfmt;
+pub mod picmore;
 pub mod presets;
 pub mod preview;
 pub mod qr;

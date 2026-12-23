@@ -27,7 +27,6 @@ use eh3d_phoenix_laser::gate;
 use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
 use eh3d_phoenix_laser::grblset;
 use eh3d_phoenix_laser::guard::Zone;
-use eh3d_phoenix_laser::image::from_bytes;
 use eh3d_phoenix_laser::job;
 use eh3d_phoenix_laser::lang::{Lang, Msg};
 use eh3d_phoenix_laser::lasermode::LaserMode;
@@ -66,7 +65,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
                 [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline]
+  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser ytest OUT.lbrn2
   phoenix-laser presets BOOK.cfg [--lang CODE]
   phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -778,7 +777,8 @@ fn trace_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(&args[0]).map_err(|e| format!("{}: {e}", args[0]))?;
-    let img = from_bytes(&bytes).map_err(|e| format!("{}: {e}", args[0]))?;
+    let img = eh3d_phoenix_laser::picfmt::from_any(&bytes, settings.read.limits.max_bitmap_pixels)
+        .map_err(|e| format!("{}: {e}", args[0]))?;
     let drawing = trace::trace(&img, width, &settings.trace, settings.read.limits)?;
     let planned = plan(&drawing, &settings)?;
     let points: usize = drawing.shapes.iter().map(|s| s.pts.len()).sum();
@@ -2726,7 +2726,8 @@ fn align_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
-    let img = eh3d_phoenix_laser::image::from_bytes(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    let img = eh3d_phoenix_laser::picfmt::from_any(&bytes, settings.read.limits.max_bitmap_pixels)
+        .map_err(|e| format!("{path}: {e}"))?;
     let r = register::register(&img, &strokes, &search).map_err(|e| format!("{path}: {e}"))?;
     println!(
         "found {} marks: they lie {:+.2}, {:+.2} mm from where they should be and are turned {:+.2} degrees (off by {:.2} mm at the most from one piece)",
@@ -2872,6 +2873,20 @@ fn qr_job(mut args: Vec<String>) -> Result<(), String> {
 /// they are asked for.
 /// `matrix`: the power-against-speed matrix as a project that another program can open: one layer for each pair, named after it.
 fn matrix_job(mut args: Vec<String>) -> Result<(), String> {
+    let config = flag(&mut args, "--config")?;
+    let mut settings = match &config {
+        Some(path) => vconfig::load(Path::new(path))?,
+        None => Settings::default(),
+    };
+    take_profile(&mut args, &mut settings, config.is_some())?;
+    let mut machine = settings.machine;
+    if let Some(v) = flag(&mut args, "--max-power")? {
+        machine.max_power_percent = num(&v, "--max-power")?;
+    }
+    if let Some(v) = flag(&mut args, "--max-speed")? {
+        machine.max_speed_mm_min = num(&v, "--max-speed")?;
+    }
+    safety::validate_max(machine.max_power_percent)?;
     let powers = series(
         &flag(&mut args, "--powers")?.ok_or("--powers is needed")?,
         "--powers",
@@ -2892,10 +2907,25 @@ fn matrix_job(mut args: Vec<String>) -> Result<(), String> {
     finish(&args, 1)?;
     let out = args.first().ok_or("matrix needs an output file")?;
     project_name_check(out)?;
+    if config
+        .as_deref()
+        .is_some_and(|c| same_file(Path::new(c), Path::new(out)))
+    {
+        return Err(format!(
+            "{out}: the output would be written over the settings it is made from"
+        ));
+    }
+    // the project is cut by another program, which does not know the limits of this machine: they are held here
+    for &p in &powers {
+        safety::check_power("a power of --powers", p, machine.max_power_percent)?;
+    }
+    for &f in &feeds {
+        safety::check_speed("a feed of --feeds", f, machine.max_speed_mm_min)?;
+    }
     let text = testfiles::matrix_project(&powers, &feeds, square, gap, !outline)?;
     write_atomic(Path::new(out), &text)?;
     println!(
-        "{} powers x {} feeds = {} layers written; the power and the speed of each square are those of its layer, and the limits of the machine hold when the project is cut",
+        "{} powers x {} feeds = {} layers written; the power and the speed of each square are those of its layer; they are within the limits given here, but the program that cuts the project does not know them",
         powers.len(),
         feeds.len(),
         powers.len() * feeds.len()
@@ -3959,7 +3989,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "info" => {
             finish(&args, 1)?;
             let path = args.first().ok_or("info needs an image")?;
-            let img = from_bytes(&pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?)?;
+            let img = eh3d_phoenix_laser::picfmt::from_any(
+                &pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?,
+                ReadOptions::default().limits.max_bitmap_pixels,
+            )?;
             let mean =
                 img.data.iter().map(|&v| u64::from(v)).sum::<u64>() as f64 / img.data.len() as f64;
             println!("{} x {} pixels, mean grey {:.1} of 255", img.w, img.h, mean);

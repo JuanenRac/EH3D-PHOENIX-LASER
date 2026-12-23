@@ -487,6 +487,7 @@ mod tests {
             width_mm: 5.0,
             height_mm: 2.0,
             kind: ZoneKind::NoBurn,
+            margin_mm: 0.0,
         }];
         let guard = Guard {
             zones: &zones,

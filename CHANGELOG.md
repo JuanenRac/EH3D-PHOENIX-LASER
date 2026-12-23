@@ -4,6 +4,30 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **PBM, PPM and PAM pictures are read:** `engrave`, `trace`, `align`, `info` and the pictures of a project take the portable bitmap family, in text or in bytes, of 8 or 16 bits, and what is see-through in a PAM is paper. The size is held to the limit of pixels before anything is allocated. Tests in `tests/picture_more.rs`, on pictures written byte by byte.
+
+- **TIFF pictures are read:** the first picture of a TIFF of either byte order, black and white, grey, with a palette or in colour, in strips that are not compressed or are PackBits or LZW, with its orientation tag applied; tiles, other compressions and separate planes are refused with their code. Tests in `tests/picture_more.rs`; no file of a scanner or a drawing program was tried.
+
+- **TGA pictures are read:** true colour, grey and palette, run-length coded or not, from whichever corner the file starts. Tests in `tests/picture_more.rs`.
+
+- **QOI pictures are read**, with three or four channels. Tests in `tests/picture_more.rs`.
+
+- **The window opens every picture format that the command line reads:** before, only PNG and PGM could be opened or dropped on it, so a JPEG or a BMP had to be engraved from the command line. The window was not looked at on a screen for this change.
+
+- **A forbidden zone can have a margin:** `margin_mm` (0 to 100, 0 by default) of a `[zone NAME]` keeps programs and vector jobs that far from the rectangle, for the width of the beam and the play of the head, so a burn a hair outside of a clamp no longer passes. Tests in `tests/limits_more.rs`; the margin was not measured on a machine.
+
+### Fixed
+
+- **A photo that says how it has to be turned is engraved that way up:** the orientation tag of the Exif block of a JPEG, which phone cameras write instead of turning the picture, is applied; before, such a photo was burnt lying on its side or upside down. Tests in `tests/picture_more.rs`, on Exif blocks written for them, not on photos of a phone.
+
+- **`matrix` is held to the limits of the machine:** it takes `--config`, `--profile`, `--max-power` and `--max-speed` and refuses a power or a feed over them, where before it wrote a project with up to 100 % and 30000 mm/min whatever the settings said. The program that cuts the project still does not know these limits. Tests in `tests/limits_more.rs`.
+
+- **The time limit of a project covers the whole reading:** `max_ms` was counted anew after the file had been parsed and was not looked at for shapes that draw nothing or between pictures; now one clock runs over the elements, the shapes and the pictures.
+
+- **A probe move fails the check of a program and `G80` forgets the way of moving:** `G38.2` to `G38.5` stop where a sensor says, so they are a fault, and the lines with only X and Y after `G80` are no longer read as moves of the mode before. Tests in `tests/limits_more.rs`.
+
 ## [0.2.5] - Plot import, more drawing text and layer selection
 
 ### Added

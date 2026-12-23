@@ -22,6 +22,12 @@ pub enum Format {
     Bmp,
     Gif,
     Jpeg,
+    /// PBM, PPM or PAM.
+    Pnm,
+    Tiff,
+    /// No signature of its own: told by its header.
+    Tga,
+    Qoi,
     Other,
 }
 
@@ -37,6 +43,15 @@ pub fn sniff(bytes: &[u8]) -> Format {
         Format::Gif
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         Format::Jpeg
+    } else if matches!(bytes, [b'P', b'1' | b'3' | b'4' | b'6' | b'7', s, ..] if s.is_ascii_whitespace())
+    {
+        Format::Pnm
+    } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+        Format::Tiff
+    } else if bytes.starts_with(b"qoif") {
+        Format::Qoi
+    } else if crate::picmore::looks_like_tga(bytes) {
+        Format::Tga
     } else {
         Format::Other
     }
@@ -85,11 +100,15 @@ pub fn from_any(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         Format::Bmp => from_bmp(bytes, max_pixels),
         Format::Gif => from_gif(bytes, max_pixels),
         Format::Jpeg => from_jpeg(bytes, max_pixels),
+        Format::Pnm => crate::picmore::from_pnm(bytes, max_pixels),
+        Format::Tiff => crate::picmore::from_tiff(bytes, max_pixels),
+        Format::Tga => crate::picmore::from_tga(bytes, max_pixels),
+        Format::Qoi => crate::picmore::from_qoi(bytes, max_pixels),
         _ => eh3d_image::from_bytes(bytes),
     }
 }
 
-fn claim(w: usize, h: usize, max_pixels: usize) -> Result<(), String> {
+pub(crate) fn claim(w: usize, h: usize, max_pixels: usize) -> Result<(), String> {
     let px = w.saturating_mul(h);
     if w == 0 || h == 0 || px > max_pixels {
         Err(format!(
@@ -100,11 +119,11 @@ fn claim(w: usize, h: usize, max_pixels: usize) -> Result<(), String> {
     }
 }
 
-fn damaged(why: &str) -> String {
+pub(crate) fn damaged(why: &str) -> String {
     format!("{CODE_DATA}: {why}")
 }
 
-fn refused(why: &str) -> String {
+pub(crate) fn refused(why: &str) -> String {
     format!("{CODE_FORMAT}: {why}")
 }
 
@@ -124,7 +143,7 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
     ]))
 }
 
-fn luma(r: u8, g: u8, b: u8) -> u8 {
+pub(crate) fn luma(r: u8, g: u8, b: u8) -> u8 {
     ((u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114 + 500) / 1000) as u8
 }
 
@@ -677,6 +696,84 @@ fn idct(coef: &[i32; 64], c: &[[f32; 8]; 8], out: &mut [u8; 64]) {
 
 /// Reads a JPEG of the sequential kind into the grey levels of its luminance.
 pub fn from_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
+    let gray = decode_jpeg(bytes, max_pixels)?;
+    upright(gray, exif_orientation(bytes).unwrap_or(1))
+}
+
+/// The orientation that the Exif block of a JPEG gives (the tag 0x0112, from 1 to 8), when it has one. A block that cannot be followed gives nothing: the picture is taken as it is stored.
+pub fn exif_orientation(bytes: &[u8]) -> Option<usize> {
+    let mut at = 2usize;
+    loop {
+        let head = bytes.get(at..at + 4)?;
+        // the blocks before the first scan are the ones that describe the picture
+        if head[0] != 0xFF || head[1] == 0xDA {
+            return None;
+        }
+        let len = usize::from(u16::from_be_bytes([head[2], head[3]]));
+        let seg = bytes.get(at + 4..at + 2 + len)?;
+        if head[1] == 0xE1 && seg.starts_with(b"Exif\0\0") {
+            return tiff_orientation(&seg[6..]);
+        }
+        at += 2 + len;
+    }
+}
+
+fn tiff_orientation(t: &[u8]) -> Option<usize> {
+    let big = match t.get(..2)? {
+        b"MM" => true,
+        b"II" => false,
+        _ => return None,
+    };
+    let u16_at = |a: usize| {
+        let v: [u8; 2] = t.get(a..a.checked_add(2)?)?.try_into().ok()?;
+        Some(usize::from(if big {
+            u16::from_be_bytes(v)
+        } else {
+            u16::from_le_bytes(v)
+        }))
+    };
+    let u32_at = |a: usize| {
+        let v: [u8; 4] = t.get(a..a.checked_add(4)?)?.try_into().ok()?;
+        Some(if big {
+            u32::from_be_bytes(v)
+        } else {
+            u32::from_le_bytes(v)
+        } as usize)
+    };
+    let directory = u32_at(4)?;
+    (0..u16_at(directory)?)
+        .map(|i| directory.saturating_add(2 + 12 * i))
+        .find(|&e| u16_at(e) == Some(0x0112))
+        .and_then(|e| u16_at(e + 8))
+        .filter(|v| (1..=8).contains(v))
+}
+
+/// A picture as it has to be looked at: turned and mirrored as the orientation of Exif and of TIFF says (1 is as it is stored; any other number than 2 to 8 leaves it so).
+pub(crate) fn upright(g: Gray, orientation: usize) -> Result<Gray, String> {
+    if !(2..=8).contains(&orientation) {
+        return Ok(g);
+    }
+    let turned = orientation >= 5;
+    let (w, h) = if turned { (g.h, g.w) } else { (g.w, g.h) };
+    let mut data = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let (sx, sy) = match orientation {
+                2 => (g.w - 1 - x, y),
+                3 => (g.w - 1 - x, g.h - 1 - y),
+                4 => (x, g.h - 1 - y),
+                5 => (y, x),
+                6 => (y, g.h - 1 - x),
+                7 => (g.w - 1 - y, g.h - 1 - x),
+                _ => (g.w - 1 - y, x),
+            };
+            data.push(g.at(sx, sy));
+        }
+    }
+    Gray::new(w, h, data)
+}
+
+fn decode_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     if !bytes.starts_with(&[0xFF, 0xD8]) {
         return Err(damaged("the JPEG has no start marker"));
     }

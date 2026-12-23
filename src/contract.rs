@@ -1288,6 +1288,13 @@ pub static ENTRIES: &[Entry] = &[
     },
     Entry {
         section: "zone",
+        key: "margin_mm",
+        kind: Kind::Number,
+        default: "0",
+        safety: true,
+    },
+    Entry {
+        section: "zone",
         key: "kind",
         kind: Kind::Word,
         default: "no_go",

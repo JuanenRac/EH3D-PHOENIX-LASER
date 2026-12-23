@@ -1975,6 +1975,7 @@ mod tests {
             width_mm: 2.0,
             height_mm: 2.0,
             kind: ZoneKind::NoBurn,
+            margin_mm: 0.0,
         });
         let e = check_before_send(PROGRAM, &zoned).unwrap_err();
         assert!(
@@ -2007,6 +2008,7 @@ mod tests {
             width_mm: 500.0,
             height_mm: 500.0,
             kind: ZoneKind::NoGo,
+            margin_mm: 0.0,
         });
         let e = check_vector_before_send(&job, &zoned).unwrap_err();
         assert!(e.contains("reaches the forbidden zone fixture"), "{e}");
