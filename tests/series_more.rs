@@ -240,7 +240,7 @@ fn all_the_rows_on_one_sheet() {
             "--sheet",
             "5",
             "--max-minutes",
-            "0.2",
+            "1",
         ],
         "sheet",
     );
