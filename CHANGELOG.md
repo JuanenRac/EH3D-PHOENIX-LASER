@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.6] - More picture formats, series of texts, nesting on several sheets and limits on file reading (not tried on a laser)
+
 ### Added
 
 - **PBM, PPM and PAM pictures are read:** `engrave`, `trace`, `align`, `info` and the pictures of a project take the portable bitmap family, in text or in bytes, of 8 or 16 bits, and what is see-through in a PAM is paper. The size is held to the limit of pixels before anything is allocated. Tests in `tests/images_more.rs`, on pictures written byte by byte.
