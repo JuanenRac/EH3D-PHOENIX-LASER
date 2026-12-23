@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.5] - Plot import, more drawing text and layer selection
+
 ### Added
 
 - **`nest --copies N` fills a sheet with copies of a part:** the drawing is taken N times (1 to 200) and all the copies are laid out, by boxes or by outlines, each with identities of its own; when they do not all fit, nothing is written and the message says how many did not. Tests in `tests/reshape_cli.rs`.
