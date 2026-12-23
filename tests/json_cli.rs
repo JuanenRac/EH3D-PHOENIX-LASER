@@ -34,3 +34,18 @@ fn the_objects_of_a_drawing_are_listed_for_a_program() {
     assert_eq!(list[0]["closed"], 1);
     assert!((list[0]["length_mm"].as_f64().unwrap() - 40.0).abs() < 1e-6);
 }
+
+#[test]
+fn the_layers_of_a_drawing_are_listed_with_their_settings_and_their_time() {
+    let v = json("layers", &["layers", "part.svg", "--json"]);
+    let list = v["layers"].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[1]["layer"], "#0000ff");
+    assert_eq!(list[1]["shapes"], 1);
+    assert_eq!(list[1]["mode"], "cut");
+    assert!(list[1]["power_percent"].as_f64().unwrap() > 0.0);
+    assert!(list[1]["seconds"].is_null());
+    assert!(list[1]["sublayers"].as_array().unwrap().is_empty());
+    let timed = json("timed", &["layers", "part.svg", "--json", "--accel", "500"]);
+    assert!(timed["layers"][0]["seconds"].as_f64().unwrap() > 0.0);
+}

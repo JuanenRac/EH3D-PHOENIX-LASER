@@ -77,7 +77,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
                 [--only-layer NAME ...] [--skip-layer NAME ...] [--scale PERCENT] [--turn 90|180|270] [--flip horizontal|vertical]
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
-  phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
+  phoenix-laser layers DRAWING [--json] [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser objects DRAWING [--json] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
@@ -846,6 +846,7 @@ fn objects_job(mut args: Vec<String>) -> Result<(), String> {
 }
 
 fn layers_job(mut args: Vec<String>) -> Result<(), String> {
+    let as_json = switch(&mut args, "--json");
     let (settings, _) = drawing_settings(&mut args, LayerMode::Cut)?;
     let accel = flag(&mut args, "--accel")?
         .map(|v| num(&v, "--accel"))
@@ -857,6 +858,45 @@ fn layers_job(mut args: Vec<String>) -> Result<(), String> {
         Some(a) => layer_times(&drawing, &settings, a)?,
         None => Vec::new(),
     };
+    if as_json {
+        let list: Vec<_> = layer_list(&drawing, &settings)
+            .iter()
+            .map(|l| {
+                let p = settings.params_for(&l.key);
+                let time = times.iter().find(|t| t.key == cut::comment_text(&l.key));
+                let sublayers: Vec<_> = eh3d_phoenix_laser::sublayers::of(&settings, &l.key)
+                    .into_iter()
+                    .map(|sub| {
+                        serde_json::json!({
+                            "label": sub.label,
+                            "mode": sub.params.mode.word(),
+                            "power_percent": sub.params.power_percent,
+                            "speed_mm_min": sub.params.speed_mm_min,
+                            "passes": sub.params.passes,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({
+                    "layer": l.key,
+                    "shapes": l.shapes,
+                    "closed": l.closed,
+                    "length_mm": l.length_mm,
+                    "mode": p.mode.word(),
+                    "power_percent": p.power_percent,
+                    "speed_mm_min": p.speed_mm_min,
+                    "passes": p.passes,
+                    // null without --accel
+                    "seconds": time.map(|t| t.seconds),
+                    "sublayers": sublayers,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::json!({ "layers": list }));
+        for note in &drawing.warnings {
+            say_note(note);
+        }
+        return Ok(());
+    }
     for l in layer_list(&drawing, &settings) {
         let p = settings.params_for(&l.key);
         println!(

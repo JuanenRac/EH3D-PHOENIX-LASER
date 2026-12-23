@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`layers --json` gives the layers and their settings for a program:** shapes, length, mode, power, speed, passes and sub-layers of each layer, and its time when `--accel` is given. Tests in `tests/json_cli.rs`.
+
 - **`objects --json` gives the list of the objects for a program:** the identity, name, layer, strokes, closed strokes and length of each, on the standard output, with the notes of the reading on the error output as before. Tests in `tests/json_cli.rs`.
 
 - **A drawing can be turned and mirrored when it is read:** `--turn 90|180|270` (counterclockwise, seen from above the bed) and `--flip horizontal|vertical` (for work that is burnt from the back of a clear sheet, or to check a project that comes in as a mirror image) on the commands that read a drawing, from its lower left corner. Tests in `tests/reshape_cli.rs`.
