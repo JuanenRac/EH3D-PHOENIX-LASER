@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **HP-GL plot files (`.plt`, `.hpgl`) are read as drawings:** `cut`, `vector`, `layers`, `convert`, `nest` and the other commands that take a drawing, the window and the projects of the suite now take a plot file, with a layer for each pen (`pen1`, `pen2`...) and what the reader could not follow said as notes with their line. A plot that draws nothing, or one over the limits, is refused whole. The reading is the one shared by the suite (`eh3d-parser-hpgl`). Tests in `tests/hpgl.rs`, on plots written for them, not on one exported by a drawing program.
+
 - **Style rules of an SVG that look around an element are applied:** descendant and child selectors (`g path`, `.cut > path`, `#frame .score`) now give their paint to the elements they match, so a drawing that sorts its cut and score lines by group comes in with the right colours and layers of settings; before, such rules were skipped with a note. Siblings, attributes and pseudo classes are still not read. Tests in `tests/svg_css.rs`.
 
 - **The attributes of the blocks of a DXF are drawn:** the values of the attributes of an inserted block (`ATTRIB`, such as a serial number or a part name on a title block) and the constant attributes of its definition are drawn with the stroke font, unless the drawing hides them; before, they were skipped as an entity that is not supported. Tests in `tests/drawn_text.rs`, on drawings written for them.

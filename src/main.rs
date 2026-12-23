@@ -590,7 +590,7 @@ fn text_of_project(path: &str, number: u32, opts: &ReadOptions) -> Result<String
         })
 }
 
-/// Reads an SVG, DXF or LBRN2 file, with the limit on its size that the settings give.
+/// Reads an SVG, DXF, HP-GL or LBRN2 file, with the limit on its size that the settings give.
 fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> {
     let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
     if meta.len() > s.read.limits.max_file_bytes as u64 {
@@ -608,7 +608,8 @@ fn read_drawing(path: &str, s: &Settings) -> Result<(Vec<u8>, Drawing), String> 
         "svg" => read_svg(&bytes, &s.read),
         "dxf" => read_dxf(&bytes, &s.read),
         "lbrn2" | "lbrn" => read_lbrn2(&bytes, &s.read),
-        _ => Err("it is not an SVG, a DXF or an LBRN2 file".to_string()),
+        "plt" | "hpgl" => eh3d_phoenix_laser::hpgl::read_hpgl(&bytes, &s.read),
+        _ => Err("it is not an SVG, a DXF, an HP-GL or an LBRN2 file".to_string()),
     }
     .map_err(|e| format!("{path}: {e}"))?;
     Ok((bytes, drawing))

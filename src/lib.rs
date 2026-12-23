@@ -31,6 +31,7 @@ pub mod grblset;
 pub mod guard;
 #[cfg(feature = "gui")]
 pub mod gui;
+pub mod hpgl;
 pub mod job;
 pub mod journal;
 pub mod lang;

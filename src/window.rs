@@ -112,7 +112,9 @@ impl Job {
     /// The extensions the list of files shows.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            Job::OpenImage => &["png", "pgm", "svg", "dxf", "lbrn2", "lbrn"],
+            Job::OpenImage => &[
+                "png", "pgm", "svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn",
+            ],
             Job::OpenConfig | Job::OpenObjects | Job::SaveObjects => &["cfg"],
             Job::ExportGcode => &["nc", "ngc", "gcode", "gc", "tap", "txt"],
             Job::OpenMaterials => &["cfg"],
@@ -121,7 +123,7 @@ impl Job {
             Job::OpenController => &["txt", "log", "cfg"],
             Job::MergeMaterials => &["cfg"],
             Job::SuiteOpen | Job::SuiteSaveAs => &["eh3d"],
-            Job::SuiteImport => &["svg", "dxf", "lbrn2", "lbrn"],
+            Job::SuiteImport => &["svg", "dxf", "plt", "hpgl", "lbrn2", "lbrn"],
             Job::SuiteExtract => &[],
         }
     }
@@ -880,6 +882,8 @@ pub fn opens_file(path: &Path) -> bool {
             | "eh3d"
             | "svg"
             | "dxf"
+            | "plt"
+            | "hpgl"
             | "lbrn2"
             | "lbrn"
             | "png"
@@ -915,7 +919,8 @@ pub(crate) fn parse_drawing(
         "svg" => read_svg(bytes, opts),
         "dxf" => read_dxf(bytes, opts),
         "lbrn2" | "lbrn" => read_lbrn2(bytes, opts),
-        _ => Err("not a drawing this program reads (SVG, DXF, LBRN2)".to_string()),
+        "plt" | "hpgl" => crate::hpgl::read_hpgl(bytes, opts),
+        _ => Err("not a drawing this program reads (SVG, DXF, HP-GL, LBRN2)".to_string()),
     }
 }
 
@@ -2094,7 +2099,7 @@ impl Window {
     pub fn open_dropped(&mut self, path: &Path) -> bool {
         match extension_of(path).as_str() {
             "eh3d" => self.suite_open(path),
-            "svg" | "dxf" | "lbrn2" | "lbrn" => self.open_vector(path),
+            "svg" | "dxf" | "plt" | "hpgl" | "lbrn2" | "lbrn" => self.open_vector(path),
             "png" | "pgm" => self.open_image(path),
             "nc" | "ngc" | "gcode" | "gc" | "tap" => self.open_gcode(path),
             _ => {

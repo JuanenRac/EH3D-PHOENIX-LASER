@@ -136,7 +136,8 @@ fn parse_drawing(name: &str, bytes: &[u8], opts: &ReadOptions) -> Result<Drawing
         "svg" => read_svg(bytes, opts),
         "dxf" => read_dxf(bytes, opts),
         "lbrn2" | "lbrn" => read_project(bytes, opts).map(|p| p.drawing),
-        _ => Err("it is not an SVG, a DXF or an LBRN2 file".to_string()),
+        "plt" | "hpgl" => crate::hpgl::read_hpgl(bytes, opts),
+        _ => Err("it is not an SVG, a DXF, an HP-GL or an LBRN2 file".to_string()),
     }
     .map_err(|e| format!("{name}: {e}"))
 }
@@ -144,7 +145,7 @@ fn parse_drawing(name: &str, bytes: &[u8], opts: &ReadOptions) -> Result<Drawing
 /// What kind of thing a file taken from another branch is.
 fn artifact_of(name: &str) -> &'static str {
     match extension_of(name).as_str() {
-        "svg" | "dxf" | "lbrn2" | "lbrn" => "outline2d",
+        "svg" | "dxf" | "plt" | "hpgl" | "lbrn2" | "lbrn" => "outline2d",
         "stl" | "obj" | "3mf" | "step" | "stp" => "mesh3d",
         _ => "file",
     }
