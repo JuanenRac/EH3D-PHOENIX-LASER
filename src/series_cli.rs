@@ -140,6 +140,9 @@ pub struct SeriesJob<'a> {
     pub what: &'a str,
 }
 
+/// What makes the program of a text with its lower left corner at a place, with its size in millimetres.
+pub type Make<'a> = dyn Fn(&str, (f64, f64)) -> Result<(String, (f64, f64)), String> + 'a;
+
 /// `--counter START[,STEP[,COUNT]]`: the first value, the step (1) and how many values (the rows of the CSV file when there is one).
 fn counter_from_spec(spec: &str, rows: Option<usize>) -> Result<vartext::Counter, String> {
     let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
@@ -204,7 +207,7 @@ pub fn run(
     template: &str,
     args: &SeriesArgs,
     job: &SeriesJob,
-    make: &dyn Fn(&str, (f64, f64)) -> Result<(String, (f64, f64)), String>,
+    make: &Make,
 ) -> Result<(), String> {
     let lim = job.read.limits;
     let (csv, csv_bytes) = match &args.csv {
