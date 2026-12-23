@@ -78,7 +78,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
   phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
   phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
-  phoenix-laser objects DRAWING [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser objects DRAWING [--json] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
@@ -798,11 +798,34 @@ fn trace_job(mut args: Vec<String>) -> Result<(), String> {
 /// `layers`: what is in a drawing and what would be done with it.
 /// `objects`: lists the objects of a drawing with the identity each has (the one an override names), its name when the file gives one, its group and its size.
 fn objects_job(mut args: Vec<String>) -> Result<(), String> {
+    let as_json = switch(&mut args, "--json");
     let (settings, _) = drawing_settings(&mut args, LayerMode::Cut)?;
     finish(&args, 1)?;
     let path = args.first().ok_or("objects needs a drawing")?;
     let (_, drawing) = read_drawing(path, &settings)?;
-    for o in eh3d_phoenix_laser::objects::list(&drawing, &settings) {
+    let objects = eh3d_phoenix_laser::objects::list(&drawing, &settings);
+    if as_json {
+        // the notes go to the error output as always: the output is only the list
+        let list: Vec<_> = objects
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "id": o.id,
+                    "name": o.name,
+                    "layer": o.layer,
+                    "strokes": o.strokes,
+                    "closed": o.closed,
+                    "length_mm": o.length_mm,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::json!({ "objects": list }));
+        for note in &drawing.warnings {
+            say_note(note);
+        }
+        return Ok(());
+    }
+    for o in objects {
         println!(
             "{}: {} stroke(s) ({} closed), {:.1} mm, layer {}{}",
             o.id,
