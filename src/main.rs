@@ -82,7 +82,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--config FILE] [--dpi N] [--tolerance MM]
+  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--config FILE] [--dpi N] [--tolerance MM]
   phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N]
   phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
   phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
@@ -1268,6 +1268,10 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
         },
         None => false,
     };
+    let copies = match flag(&mut args, "--copies")? {
+        Some(v) => whole(&v, "--copies")?,
+        None => 1,
+    };
     finish(&args, 2)?;
     let [input, output] = args.as_slice() else {
         return Err("nest needs a drawing and the file to write (OUT.svg or OUT.dxf)".into());
@@ -1292,6 +1296,8 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
     };
     layout.validate()?;
     let (_, drawing) = read_drawing(input, &settings)?;
+    let drawing = eh3d_phoenix_laser::reshape::copies(&drawing, copies)
+        .map_err(|e| format!("{input}: {e}"))?;
     let made = if by_shape {
         eh3d_phoenix_laser::nest::nest_by_shape(&drawing, &layout)
     } else {

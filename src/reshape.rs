@@ -119,6 +119,36 @@ fn map_points(drawing: &mut Drawing, change: impl Fn(Pt) -> Pt) {
     drawing.page_height_mm = None;
 }
 
+/// The most copies of a drawing that can be asked for.
+pub const MAX_COPIES: u32 = 200;
+
+/// The drawing `copies` times, side by side with a millimetre between them: the parts for a layout on a sheet. Each copy has identities of its own.
+pub fn copies(drawing: &Drawing, copies: u32) -> Result<Drawing, String> {
+    if !(1..=MAX_COPIES).contains(&copies) {
+        return Err(format!(
+            "{copies} copies: they are from 1 to {MAX_COPIES}"
+        ));
+    }
+    let Some((lo, hi)) = drawing.bounds() else {
+        return Err("the drawing has no shape to copy".to_string());
+    };
+    let step = hi.0 - lo.0 + 1.0;
+    let mut out = drawing.clone();
+    for k in 1..copies {
+        for shape in &drawing.shapes {
+            let mut s = shape.clone();
+            for p in &mut s.pts {
+                p.0 += f64::from(k) * step;
+            }
+            if !s.id.is_empty() {
+                s.id = format!("{}~n{}", s.id, k + 1);
+            }
+            out.shapes.push(s);
+        }
+    }
+    Ok(out)
+}
+
 fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }

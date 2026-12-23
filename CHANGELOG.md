@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **`nest --copies N` fills a sheet with copies of a part:** the drawing is taken N times (1 to 200) and all the copies are laid out, by boxes or by outlines, each with identities of its own; when they do not all fit, nothing is written and the message says how many did not. Tests in `tests/reshape_cli.rs`.
+
 - **`layers --json` gives the layers and their settings for a program:** shapes, length, mode, power, speed, passes and sub-layers of each layer, and its time when `--accel` is given. Tests in `tests/json_cli.rs`.
 
 - **`objects --json` gives the list of the objects for a program:** the identity, name, layer, strokes, closed strokes and length of each, on the standard output, with the notes of the reading on the error output as before. Tests in `tests/json_cli.rs`.

@@ -110,3 +110,20 @@ fn a_drawing_is_turned_and_mirrored_from_the_same_corner() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_sheet_is_filled_with_the_copies_asked_for_or_nothing_is_written() {
+    let dir = folder("copies");
+    let (ok, out, err) = run(&dir, &["nest", "part.dxf", "sheet.dxf", "--sheet", "200,100", "--copies", "4", "--only-layer", "CUT"]);
+    assert!(ok, "{err}");
+    assert!(out.starts_with("4 parts"), "{out}");
+    let (ok, out, _) = run(&dir, &["layers", "sheet.dxf"]);
+    assert!(ok && out.contains("4 shapes (4 closed), 160.0 mm"), "{out}");
+    // copies that do not fit, and a number that is none
+    for (copies, sheet) in [("50", "30,30"), ("0", "200,100"), ("201", "200,100"), ("2.5", "200,100")] {
+        let (ok, _, _) = run(&dir, &["nest", "part.dxf", "no.dxf", "--sheet", sheet, "--copies", copies]);
+        assert!(!ok, "{copies}");
+    }
+    assert!(!dir.join("no.dxf").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
