@@ -1963,6 +1963,11 @@ impl Window {
         Ok((power, speed))
     }
 
+    /// The full power of the controller as the box says it, when it is a number in range.
+    pub(crate) fn typed_s_max(&self) -> Option<u32> {
+        self.whole(Key::SMax, 1.0, 100_000.0).ok()
+    }
+
     /// The parameters of the laser from the settings, checked the way the command line checks them.
     pub fn params(&self) -> Result<Params, Status> {
         let feed = self.number(Key::Feed)?;
