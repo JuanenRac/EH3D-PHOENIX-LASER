@@ -330,6 +330,10 @@ fn an_import_keeps_the_original_and_a_branch_is_extracted_without_writing_over()
 
 #[test]
 fn a_project_never_loosens_the_limits_of_the_person_and_no_token_goes_into_one() {
+    a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of_reading();
+    a_project_does_not_loosen_a_limit_typed_in_the_window();
+    the_files_of_a_project_keep_the_size_limits_of_files_on_disk();
+    no_secret_of_the_server_goes_into_a_project();
     let dir = folder("limits");
     let theirs = file(
         &dir,
@@ -494,7 +498,6 @@ fn project_with(dir: &Path, name: &str, settings: &str) -> PathBuf {
     project
 }
 
-#[test]
 fn a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of_reading() {
     let dir = folder("tighten");
     let loose = project_with(
@@ -527,7 +530,6 @@ fn a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of
     assert_eq!(w.settings.read.limits.max_nodes, 100);
 }
 
-#[test]
 fn a_project_does_not_loosen_a_limit_typed_in_the_window() {
     let dir = folder("typed");
     let loose = project_with(
@@ -550,7 +552,6 @@ fn a_project_does_not_loosen_a_limit_typed_in_the_window() {
     assert_eq!(smax.text, "255");
 }
 
-#[test]
 fn the_files_of_a_project_keep_the_size_limits_of_files_on_disk() {
     let dir = folder("sizes");
     let comment = |bytes: usize| format!("#{}\n", "x".repeat(bytes));
@@ -581,7 +582,6 @@ fn the_files_of_a_project_keep_the_size_limits_of_files_on_disk() {
     }
 }
 
-#[test]
 fn no_secret_of_the_server_goes_into_a_project() {
     let dir = folder("secrets");
     let sample = ["made", "up"].concat();
