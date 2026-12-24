@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **A key that is not known in the settings, materials or objects of a project no longer refuses the project:** the window opens it, tells each such key and leaves it out; saving keeps the files of the project with those keys. An unknown section, a bad value and every file of yours on disk are refused as before, and a project still only tightens your limits. Nothing was tried on a laser.
+
 ## [0.2.7] - Secrets kept out of projects, limits only tighten
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.

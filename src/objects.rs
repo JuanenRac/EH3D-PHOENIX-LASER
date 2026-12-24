@@ -142,6 +142,17 @@ pub struct ObjectSettings {
     pub on_excess: OnExcess,
     /// The most overrides this job holds (at most [`MAX_OVERRIDES`]; a file can only lower it).
     pub max_overrides: usize,
+    /// The lines of a project with a key this version does not know, to be written back into a project.
+    pub kept: Vec<KeptLine>,
+}
+
+/// A line of a file of objects with a key that is not known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptLine {
+    /// The object of the line; `None` for the section `[objects]`.
+    pub object: Option<String>,
+    /// The line as `key = value`.
+    pub text: String,
 }
 
 impl Default for ObjectSettings {
@@ -150,6 +161,7 @@ impl Default for ObjectSettings {
             overrides: Vec::new(),
             on_excess: OnExcess::Reject,
             max_overrides: MAX_OVERRIDES,
+            kept: Vec::new(),
         }
     }
 }
@@ -215,6 +227,9 @@ fn number(key: &str, value: &str) -> Result<f64, String> {
             )
         })
 }
+
+/// The keys of the section of one object.
+const OBJECT_KEYS: [&str; 5] = ["power", "speed", "passes", "mode", "layer"];
 
 /// Sets one key of an override (`power`, `speed`, `passes`, `mode` or `layer`); a key given twice, a value that is not valid and a number out of its range are errors.
 pub fn set_key(ov: &mut ObjectOverride, key: &str, value: &str) -> Result<(), String> {
@@ -327,6 +342,18 @@ pub fn parse_spec(spec: &str) -> Result<ObjectOverride, String> {
 /// Reads a file of objects: the section `[objects]` (`on_excess`, `max_overrides`) and one section `[object ID]` for each object (`power`, `speed`, `passes`, `mode`, `layer`). The
 /// identity of an object is read as written (capitals count). Lines that start with `#` or `;` are notes.
 pub fn parse(text: &str) -> Result<ObjectSettings, String> {
+    parse_text(text, None)
+}
+
+/// The same for the file kept in a project, which may be written by a newer version: a key that is not known is told (one line each)
+/// and held in [`ObjectSettings::kept`] instead of refusing the file.
+pub fn parse_project(text: &str) -> Result<(ObjectSettings, Vec<String>), String> {
+    let mut unknown = Vec::new();
+    let settings = parse_text(text, Some(&mut unknown))?;
+    Ok((settings, unknown))
+}
+
+fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<ObjectSettings, String> {
     enum Section {
         None,
         Objects,
@@ -343,6 +370,10 @@ pub fn parse(text: &str) -> Result<ObjectSettings, String> {
         max: usize,
     ) -> Result<(), String> {
         if let Some(ov) = current.take() {
+            // a section with nothing but keys that are not known changes nothing
+            if ov.is_empty() && out.kept.iter().any(|k| k.object.as_ref() == Some(&ov.id)) {
+                return Ok(());
+            }
             let keep = out.max_overrides;
             out.max_overrides = max;
             let result = out.add(ov);
@@ -434,17 +465,37 @@ pub fn parse(text: &str) -> Result<ObjectSettings, String> {
                     max = v as usize;
                 }
                 _ => {
-                    return Err(err(
+                    let why = err(
                         CODE_BAD_KEY,
                         format!("line {at}: '{key}' is not on_excess or max_overrides"),
-                    ))
+                    );
+                    let Some(list) = unknown.as_deref_mut() else {
+                        return Err(why);
+                    };
+                    list.push(why);
+                    out.kept.push(KeptLine {
+                        object: None,
+                        text: t.to_string(),
+                    });
                 }
             },
             Section::Object => {
                 let ov = current
                     .as_mut()
                     .ok_or_else(|| err(CODE_SYNTAX, "no object"))?;
-                set_key(ov, &key, value).map_err(|e| format!("line {at}: {e}"))?;
+                match unknown.as_deref_mut() {
+                    Some(list) if !OBJECT_KEYS.contains(&key.as_str()) => {
+                        list.push(err(
+                            CODE_BAD_KEY,
+                            format!("line {at}: '{key}' is not a setting of an object"),
+                        ));
+                        out.kept.push(KeptLine {
+                            object: Some(ov.id.clone()),
+                            text: t.to_string(),
+                        });
+                    }
+                    _ => set_key(ov, &key, value).map_err(|e| format!("line {at}: {e}"))?,
+                }
             }
         }
     }
@@ -746,6 +797,45 @@ pub fn to_text(o: &ObjectSettings) -> String {
         }
         if let Some(v) = &ov.layer {
             out.push_str(&format!("layer = {v}\n"));
+        }
+    }
+    out
+}
+
+/// [`to_text`] with the lines of a project that this version does not know put back into their sections: for a project only, because
+/// a file of the person with such a line is refused.
+pub fn to_project_text(o: &ObjectSettings) -> String {
+    let lines_of = |object: Option<&str>| -> String {
+        o.kept
+            .iter()
+            .filter(|k| k.object.as_deref() == object)
+            .map(|k| format!("{}\n", k.text))
+            .collect()
+    };
+    let mut out = String::new();
+    let mut section: Option<String> = None;
+    let mut written = HashSet::new();
+    let mut open = false;
+    for line in to_text(o).split_inclusive('\n') {
+        if let Some(head) = line.strip_prefix('[') {
+            // the lines kept of a section go at its end, so none before the first header
+            if open {
+                out.push_str(&lines_of(section.as_deref()));
+            }
+            open = true;
+            section = head
+                .strip_prefix("object ")
+                .map(|rest| rest.trim_end().trim_end_matches(']').to_string());
+            written.extend(section.clone());
+        }
+        out.push_str(line);
+    }
+    out.push_str(&lines_of(section.as_deref()));
+    for k in &o.kept {
+        if let Some(id) = &k.object {
+            if written.insert(id.clone()) {
+                out.push_str(&format!("\n[object {id}]\n{}", lines_of(Some(id))));
+            }
         }
     }
     out

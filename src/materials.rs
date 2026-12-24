@@ -276,6 +276,18 @@ fn set(m: &mut Material, key: &str, value: &str) -> Result<(), String> {
 
 /// Reads the text of a library. A line that is not understood, a key that is not known, a value out of its range and a name used twice are errors that name the line.
 pub fn parse(text: &str) -> Result<Library, String> {
+    parse_text(text, None)
+}
+
+/// The same for the library kept in a project, which may be written by a newer version: a key that is not known is left out and told
+/// (one line each) instead of refusing the file.
+pub fn parse_project(text: &str) -> Result<(Library, Vec<String>), String> {
+    let mut unknown = Vec::new();
+    let library = parse_text(text, Some(&mut unknown))?;
+    Ok((library, unknown))
+}
+
+fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Library, String> {
     let mut lib = Library::default();
     for (n, raw) in text.lines().enumerate() {
         let line = n + 1;
@@ -320,7 +332,14 @@ pub fn parse(text: &str) -> Result<Library, String> {
                 "line {line}: a setting is outside of every [material NAME]"
             ));
         };
-        set(current, key.trim(), value).map_err(|e| format!("line {line}: {e}"))?;
+        if let Err(e) = set(current, key.trim(), value) {
+            match unknown.as_deref_mut() {
+                Some(list) if e == format!("'{}' is not a setting of a material", key.trim()) => {
+                    list.push(format!("line {line}: {e}"));
+                }
+                _ => return Err(format!("line {line}: {e}")),
+            }
+        }
     }
     for m in &lib.materials {
         m.check_limits(m.power, m.speed)?;

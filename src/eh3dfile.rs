@@ -216,6 +216,19 @@ pub fn save(
     contents.config = inputs.config.as_ref().map(small).transpose()?;
     contents.materials = inputs.materials.as_ref().map(small).transpose()?;
     contents.objects = inputs.objects.as_ref().map(small).transpose()?;
+    // the files of the person are held to every key, before anything is written
+    let strict = |held: &Held, check: fn(&str) -> Result<(), String>| {
+        check(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))
+    };
+    if let Some(held) = &contents.config {
+        strict(held, |t| vconfig::parse(t).map(drop))?;
+    }
+    if let Some(held) = &contents.materials {
+        strict(held, |t| materials::parse(t).map(drop))?;
+    }
+    if let Some(held) = &contents.objects {
+        strict(held, |t| crate::objects::parse(t).map(drop))?;
+    }
     for file in &inputs.programs {
         let bytes = bounded(Path::new(file), MAX_PROGRAM_BYTES)?;
         let name = file_name(Path::new(file)).map_err(describe)?;
@@ -252,13 +265,16 @@ pub fn save_contents(
                 held.name
             ));
         }
-        vconfig::parse(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
+        // keys of a newer version come back from a project and stay in it; `save` holds the files of the person to every key
+        vconfig::parse_project(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
     }
     if let Some(held) = &contents.materials {
-        materials::parse(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
+        materials::parse_project(&text_of(&held.bytes))
+            .map_err(|e| format!("{}: {e}", held.name))?;
     }
     if let Some(held) = &contents.objects {
-        crate::objects::parse(&text_of(&held.bytes)).map_err(|e| format!("{}: {e}", held.name))?;
+        crate::objects::parse_project(&text_of(&held.bytes))
+            .map_err(|e| format!("{}: {e}", held.name))?;
     }
     let programs: Vec<(String, Vec<u8>)> = contents
         .programs
