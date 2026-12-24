@@ -19,6 +19,7 @@ use eh3d_phoenix_laser::suitetext::S;
 use eh3d_phoenix_laser::suitewin::{Source, Step};
 use eh3d_phoenix_laser::vector::ReadOptions;
 use eh3d_phoenix_laser::window::{Job, Key, Mode, Status, Window};
+use eh3d_phoenix_laser::{materials, objects, vconfig};
 use eh3d_project::{
     BranchUpdate, Ed25519Signer, NewProject, OpenOptions, Project, SaveOptions, Writer,
 };
@@ -328,12 +329,79 @@ fn an_import_keeps_the_original_and_a_branch_is_extracted_without_writing_over()
     assert_eq!(fs::read(out.join("origin/part.svg")).unwrap(), b"mine");
 }
 
+/// Keys that this version does not know in the files of a project are told, left out and written back; the same keys in a file of the
+/// person refuse it, and a known key with a bad value refuses both.
+fn keys_of_a_newer_version_are_told_and_stay_in_the_project_only() {
+    let cfg = "viewer.later_mb = 3\n[interlocks]\nlater = on\n[machine]\nmax_power_percent = 90\n";
+    let library = "[material ply]\nlater = 1\npower = 30\n";
+    let objects =
+        "[objects]\nlater = 1\n\n[object a]\npower = 20\nglow = 2\n\n[object b]\nglow = 3\n";
+    assert!(vconfig::parse(cfg).is_err());
+    assert!(materials::parse(library).is_err());
+    assert!(objects::parse(objects).is_err());
+    assert_eq!(vconfig::parse_project(cfg).unwrap().1.len(), 2);
+    assert!(vconfig::parse_project("[machine]\nmax_power_percent = 500\n").is_err());
+    assert!(vconfig::parse_project("[later]\nx = 1\n").is_err());
+    let (read, told) = objects::parse_project(objects).unwrap();
+    assert_eq!((read.overrides.len(), told.len()), (1, 3));
+    let (again, told) = objects::parse_project(&objects::to_project_text(&read)).unwrap();
+    assert_eq!((again, told.len()), (read, 3));
+
+    let dir = folder("newer");
+    let project = dir.join("job.eh3d");
+    foreign(&project);
+    write_branch(
+        &project,
+        "laser",
+        &[
+            ("settings/laser.cfg", cfg.as_bytes()),
+            ("settings/materials.cfg", library.as_bytes()),
+            ("settings/objects.cfg", objects.as_bytes()),
+            (
+                "laser.json",
+                br#"{"schema":1,"settings":"settings/laser.cfg","materials":"settings/materials.cfg","objects":"settings/objects.cfg"}"#,
+            ),
+        ],
+    );
+    let mut w = Window::new(Lang::En);
+    assert!(w.suite_open(&project), "{:?}", w.status);
+    assert_eq!(w.settings.machine.max_power_percent, 90.0);
+    let warnings = w.suite.extra.join("\n");
+    for key in [
+        "viewer.later_mb",
+        "'later'",
+        "'glow'",
+        "settings/objects.cfg",
+    ] {
+        assert!(warnings.contains(key), "{key}: {warnings}");
+    }
+    let copy = dir.join("copy.eh3d");
+    assert_eq!(w.suite_save_as(&copy), Step::Done, "{:?}", w.status);
+    let saved = eh3dfile::held(&copy).unwrap();
+    assert_eq!(saved.files["settings/laser.cfg"], cfg.as_bytes());
+    assert_eq!(saved.files["settings/materials.cfg"], library.as_bytes());
+    let kept = String::from_utf8(saved.files["settings/objects.cfg"].clone()).unwrap();
+    assert!(kept.contains("glow = 2") && kept.contains("glow = 3") && kept.contains("later = 1"));
+    let inputs = Inputs {
+        config: Some(file(&dir, "mine.cfg", cfg).display().to_string()),
+        ..Inputs::default()
+    };
+    let refused = eh3dfile::save(
+        &dir.join("no.eh3d"),
+        &inputs,
+        &Identity::default(),
+        &ReadOptions::default(),
+    );
+    assert!(refused.is_err() && !dir.join("no.eh3d").exists());
+}
+
 #[test]
 fn a_project_never_loosens_the_limits_of_the_person_and_no_token_goes_into_one() {
     a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of_reading();
     a_project_does_not_loosen_a_limit_typed_in_the_window();
     the_files_of_a_project_keep_the_size_limits_of_files_on_disk();
     no_secret_of_the_server_goes_into_a_project();
+    keys_of_a_newer_version_are_told_and_stay_in_the_project_only();
     let dir = folder("limits");
     let theirs = file(
         &dir,

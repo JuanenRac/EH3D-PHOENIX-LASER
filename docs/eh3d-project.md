@@ -60,3 +60,7 @@ A copy made with `take` keeps the content hash and the format of the branch it c
 ## Limits
 
 An import keeps one original at a time: a second import replaces the first and says so. A LightBurn project cannot be written back: `convert` writes SVG or DXF, without power, speed, passes or pictures. Pictures of a project are not part of the vector drawing.
+
+## Keys of a newer version
+
+A key that this version does not know in `settings/laser.cfg`, `materials.cfg` or `objects.cfg` of the branch does not refuse the project: the window lists it among the warnings, leaves it out and writes it back when the project is saved. An unknown section and a bad value of a known key are refused. A file of yours on disk, also one extracted from a project, is read as always: an unknown key refuses it.

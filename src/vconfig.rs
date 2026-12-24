@@ -2062,6 +2062,19 @@ pub fn with_passes(
 
 /// Reads the text of a settings file. The values are checked, so a file that gives a power of 500 % is refused here.
 pub fn parse(text: &str) -> Result<Settings, String> {
+    parse_text(text, None)
+}
+
+/// The same for the settings kept in a project, which may be written by a newer version: a key that is not known, in a section that is,
+/// is left out and told (one line each) instead of refusing the file. Every known key is held to the same rules, and so is a file of
+/// the person on disk, which is read with [`parse`].
+pub fn parse_project(text: &str) -> Result<(Settings, Vec<String>), String> {
+    let mut unknown = Vec::new();
+    let settings = parse_text(text, Some(&mut unknown))?;
+    Ok((settings, unknown))
+}
+
+fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Settings, String> {
     struct Entry<'a> {
         section: String,
         line: usize,
@@ -2091,6 +2104,15 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         if let Some((key, value)) = t.split_once('=') {
             if eh3d_attachpanel::PanelLimits::is_key(key) {
                 if !panel.apply(key, value) {
+                    if let Some(list) = unknown.as_deref_mut() {
+                        if !eh3d_attachpanel::PanelLimits::default().apply(key, "1") {
+                            list.push(format!(
+                                "line {line}: '{}' is not a limit of the attachments",
+                                key.trim()
+                            ));
+                            continue;
+                        }
+                    }
                     return Err(format!(
                         "line {line}: '{}' is not a limit of the attachments or its value is not a whole number from 1 to 4096",
                         key.trim()
@@ -2147,8 +2169,19 @@ pub fn parse(text: &str) -> Result<Settings, String> {
         panel,
         ..Settings::default()
     };
+    // the answer of a setter: a key that is not known is only told when the file comes from a project
+    let mut checked = |result: Result<(), String>, key: &str, line: usize| match result {
+        Ok(()) => Ok(()),
+        Err(m) => match unknown.as_deref_mut() {
+            Some(list) if m.starts_with(&format!("'{key}' is not a setting of ")) => {
+                list.push(format!("line {line}: {m}"));
+                Ok(())
+            }
+            _ => Err(format!("line {line}: {m}")),
+        },
+    };
     for e in entries.iter().filter(|e| e.section == "defaults") {
-        set_layer(&mut s.defaults, e.key, e.value).map_err(|m| format!("line {}: {m}", e.line))?;
+        checked(set_layer(&mut s.defaults, e.key, e.value), e.key, e.line)?;
     }
     for e in &entries {
         if e.section == "defaults" || e.section.starts_with("sublayer ") {
@@ -2171,8 +2204,11 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     s.profiles.len() - 1
                 }
             };
-            set_profile(&mut s.profiles[at], e.key, e.value)
-                .map_err(|m| format!("line {}: {m}", e.line))?;
+            checked(
+                set_profile(&mut s.profiles[at], e.key, e.value),
+                e.key,
+                e.line,
+            )?;
         } else if let Some(name) = e.section.strip_prefix("zone ") {
             let at = match s.zones.iter().position(|z| z.name == name) {
                 Some(i) => i,
@@ -2187,8 +2223,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     s.zones.len() - 1
                 }
             };
-            set_zone(&mut s.zones[at], e.key, e.value)
-                .map_err(|m| format!("line {}: {m}", e.line))?;
+            checked(set_zone(&mut s.zones[at], e.key, e.value), e.key, e.line)?;
         } else if let Some(name) = e.section.strip_prefix("layer ") {
             let at = match s.layers.iter().position(|(n, _)| n == name) {
                 Some(i) => i,
@@ -2200,11 +2235,17 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     s.layers.len() - 1
                 }
             };
-            set_layer(&mut s.layers[at].1, e.key, e.value)
-                .map_err(|m| format!("line {}: {m}", e.line))?;
+            checked(
+                set_layer(&mut s.layers[at].1, e.key, e.value),
+                e.key,
+                e.line,
+            )?;
         } else {
-            set_global(&mut s, &e.section, e.key, e.value)
-                .map_err(|m| format!("line {}: {m}", e.line))?;
+            checked(
+                set_global(&mut s, &e.section, e.key, e.value),
+                e.key,
+                e.line,
+            )?;
         }
     }
     // a profile section with no key still names the profile
@@ -2252,8 +2293,11 @@ pub fn parse(text: &str) -> Result<Settings, String> {
     {
         let at = sublayer_at(&mut s, &e.section["sublayer ".len()..])
             .map_err(|m| format!("line {}: {m}", e.line))?;
-        set_layer(&mut s.sublayers[at].params, e.key, e.value)
-            .map_err(|m| format!("line {}: {m}", e.line))?;
+        checked(
+            set_layer(&mut s.sublayers[at].params, e.key, e.value),
+            e.key,
+            e.line,
+        )?;
     }
     for name in named_subs {
         sublayer_at(&mut s, &name)?;

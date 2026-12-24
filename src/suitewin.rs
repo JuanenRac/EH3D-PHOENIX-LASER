@@ -112,6 +112,8 @@ struct Loaded {
     drawing: Option<VectorFile>,
     program: Option<ProgramFile>,
     objects: Option<ObjectSettings>,
+    /// The keys of the files of the project that this version does not know, one line each.
+    unknown: Vec<String>,
 }
 
 /// The lower of each limit of the reading of a file.
@@ -356,6 +358,7 @@ impl Window {
             }
         };
         let with_settings = loaded.settings.is_some();
+        let unknown = loaded.unknown.clone();
         self.suite_show(loaded);
         let mut notes = Vec::new();
         if with_settings {
@@ -370,6 +373,7 @@ impl Window {
             .iter()
             .filter(|w| !w.starts_with("OUT OF DATE"))
             .cloned()
+            .chain(unknown)
             .collect();
         self.suite.pending = None;
         self.suite.changed = None;
@@ -417,18 +421,24 @@ impl Window {
             ))),
             found => Ok(found),
         };
+        let mut unknown = Vec::new();
+        let mut tell = |rel: &str, keys: Vec<String>| {
+            unknown.extend(keys.into_iter().map(|k| format!("{BRANCH}/{rel}: {k}")));
+        };
         let settings = match sized(&held.settings, vconfig::MAX_CONFIG_BYTES)? {
             Some((rel, bytes)) => {
-                let theirs = vconfig::parse(&eh3dfile::text_of(&bytes))
+                let (theirs, keys) = vconfig::parse_project(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
+                tell(&rel, keys);
                 Some((keep_my_limits(&mine, theirs), bytes))
             }
             None => None,
         };
         let library = match sized(&held.materials, materials::MAX_FILE_BYTES)? {
             Some((rel, bytes)) => {
-                let library = materials::parse(&eh3dfile::text_of(&bytes))
+                let (library, keys) = materials::parse_project(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
+                tell(&rel, keys);
                 Some((library, bytes))
             }
             None => None,
@@ -450,13 +460,16 @@ impl Window {
             _ => None,
         };
         let objects = match sized(&held.objects, crate::objects::MAX_FILE_BYTES)? {
-            Some((rel, bytes)) => Some(
-                crate::objects::parse(&eh3dfile::text_of(&bytes))
-                    .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?,
-            ),
+            Some((rel, bytes)) => {
+                let (objects, keys) = crate::objects::parse_project(&eh3dfile::text_of(&bytes))
+                    .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
+                tell(&rel, keys);
+                Some(objects)
+            }
             None => None,
         };
         Ok(Loaded {
+            unknown,
             objects,
             settings,
             materials: library,
@@ -555,10 +568,18 @@ impl Window {
             )?,
             objects: (!self.settings.objects.overrides.is_empty()).then(|| Held {
                 name: "objects.cfg".to_owned(),
-                bytes: crate::objects::to_text(&self.settings.objects).into_bytes(),
+                bytes: crate::objects::to_project_text(&self.settings.objects).into_bytes(),
             }),
             programs: Vec::new(),
         };
+        // a file of the person is held to every key; only what came out of a project may hold keys of a newer version
+        let text = |held: &Held| eh3dfile::text_of(&held.bytes);
+        if let (Source::Chosen, Some(held)) = (&self.suite.settings, &contents.config) {
+            vconfig::parse(&text(held)).map_err(|e| format!("{}: {e}", held.name))?;
+        }
+        if let (Source::Chosen, Some(held)) = (&self.suite.materials, &contents.materials) {
+            materials::parse(&text(held)).map_err(|e| format!("{}: {e}", held.name))?;
+        }
         // the project is a file that is passed on: no secret of the server ever goes into it
         let has_secret = contents
             .config
@@ -851,7 +872,8 @@ impl Window {
                         {
                             contents.objects = Some(Held {
                                 name: "objects.cfg".to_owned(),
-                                bytes: crate::objects::to_text(&self.settings.objects).into_bytes(),
+                                bytes: crate::objects::to_project_text(&self.settings.objects)
+                                    .into_bytes(),
                             });
                         }
                         drop_unchanged(&mut contents, &held);
