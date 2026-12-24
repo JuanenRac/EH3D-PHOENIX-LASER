@@ -23,7 +23,7 @@ use crate::linkpane::LoginStore;
 use crate::materials::{self, Library, Material};
 use crate::preview;
 use crate::qr;
-use crate::raster::{engrave, overscan_for, Params};
+use crate::raster::{engrave_cells, overscan_for, Cells, Params, Sweep};
 use crate::safety;
 use crate::server;
 use crate::suitetext::{Said, S};
@@ -269,6 +269,9 @@ pub enum Key {
     Gamma,
     Contrast,
     Brightness,
+    MinPower,
+    ScanOffset,
+    DotCorrection,
     MaxPower,
     MaxSpeed,
     ZStart,
@@ -377,6 +380,9 @@ fn default_fields() -> Vec<Field> {
         f(Key::Gamma, Msg::Gamma, Section::Image, "1"),
         f(Key::Contrast, Msg::Contrast, Section::Image, "0"),
         f(Key::Brightness, Msg::Brightness, Section::Image, "0"),
+        f(Key::MinPower, Msg::MinPower, Section::Image, "0"),
+        f(Key::ScanOffset, Msg::ScanOffset, Section::Image, "0"),
+        f(Key::DotCorrection, Msg::DotCorrection, Section::Image, "0"),
         f(Key::Feed, Msg::Feed, Section::Laser, "3000"),
         f(Key::Power, Msg::Power, Section::Laser, "50"),
         f(Key::SMax, Msg::SMax, Section::Laser, "1000"),
@@ -1474,6 +1480,10 @@ pub struct Window {
     pub tone_invert: bool,
     /// The tone curve stretches the darkest level to black and the lightest to white.
     pub tone_auto_level: bool,
+    /// The power of each dot of a picture follows its grey level, with no dots made.
+    pub grayscale: bool,
+    /// Every line of a picture is burnt from left to right.
+    pub one_way: bool,
     /// The library of materials that is loaded, and the file it came from.
     pub materials: Option<Library>,
     pub materials_path: Option<PathBuf>,
@@ -1578,6 +1588,8 @@ impl Window {
             kind: Kind::FloydSteinberg,
             tone_invert: false,
             tone_auto_level: false,
+            grayscale: false,
+            one_way: false,
             materials: None,
             materials_path: None,
             material: None,
@@ -1811,6 +1823,33 @@ impl Window {
             self.tone_auto_level = on;
             self.mark_stale();
         }
+    }
+
+    pub fn set_grayscale(&mut self, on: bool) {
+        if self.grayscale != on {
+            self.grayscale = on;
+            self.mark_stale();
+        }
+    }
+
+    pub fn set_one_way(&mut self, on: bool) {
+        if self.one_way != on {
+            self.one_way = on;
+            self.mark_stale();
+        }
+    }
+
+    /// How the lines of a picture are burnt, from the switches and the boxes.
+    pub fn sweep(&self) -> Result<Sweep, Status> {
+        let sweep = Sweep {
+            one_way: self.one_way,
+            scan_offset_mm: self.number(Key::ScanOffset)?,
+            dot_correction_mm: self.number(Key::DotCorrection)?,
+        };
+        sweep
+            .validate(self.number(Key::DotMm)?)
+            .map_err(Status::Failed)?;
+        Ok(sweep)
     }
 
     pub fn set_trace_invert(&mut self, on: bool) {
@@ -2330,6 +2369,11 @@ impl Window {
         self.put(Key::Brightness, t(s.tone.brightness));
         self.tone_invert = s.tone.invert;
         self.tone_auto_level = s.tone.auto_level;
+        self.grayscale = s.raster.grayscale;
+        self.one_way = s.raster.one_way;
+        self.put(Key::MinPower, t(s.raster.min_power_percent));
+        self.put(Key::ScanOffset, t(s.raster.scan_offset_mm));
+        self.put(Key::DotCorrection, t(s.raster.dot_correction_mm));
         self.put(Key::TraceThreshold, s.trace.threshold.to_string());
         self.put(Key::TraceSimplify, t(s.trace.simplify_mm));
         self.put(Key::TraceMinArea, t(s.trace.min_area_mm2));
@@ -3148,8 +3192,18 @@ impl Window {
             .round()
             .max(1.0) as usize;
         let resized = pic.gray.resize(w, h).map_err(Status::Failed)?;
-        let dots = dither(&tone.apply(&resized).map_err(Status::Failed)?, method);
-        let mut e = engrave(&dots, &p).map_err(Status::Failed)?;
+        let shaded = tone.apply(&resized).map_err(Status::Failed)?;
+        let sweep = self.sweep()?;
+        let min_power = if self.grayscale {
+            Some(self.number(Key::MinPower)?)
+        } else {
+            None
+        };
+        let cells = match min_power {
+            Some(min) => Cells::grayscale(&shaded, &p, min).map_err(Status::Failed)?,
+            None => Cells::of_dots(&dither(&shaded, method), &p),
+        };
+        let mut e = engrave_cells(&cells, &p, &sweep).map_err(Status::Failed)?;
         // the run-up of a picture is its overscan
         let written = self
             .laser_mode
@@ -3160,14 +3214,20 @@ impl Window {
         Ok(Done {
             gcode: e.gcode,
             source: Some((pic.name.clone(), sha256_hex(&pic.bytes))),
-            tools: format!("laser, S 0-{} ({} %)", p.s_max, p.power_percent),
+            tools: match min_power {
+                Some(min) => format!(
+                    "laser, S 0-{} (grayscale {min} to {} %)",
+                    p.s_max, p.power_percent
+                ),
+                None => format!("laser, S 0-{} ({} %)", p.s_max, p.power_percent),
+            },
             s_max: p.s_max,
             line_mm: p.pixel_mm,
             summary: Summary::Engraved {
-                dots_w: dots.w,
-                dots_h: dots.h,
-                width_mm: dots.w as f64 * p.pixel_mm,
-                height_mm: dots.h as f64 * p.pixel_mm,
+                dots_w: cells.w,
+                dots_h: cells.h,
+                width_mm: cells.w as f64 * p.pixel_mm,
+                height_mm: cells.h as f64 * p.pixel_mm,
                 rows: e.rows,
                 runs: e.runs,
                 burn_mm: e.burn_mm,
@@ -4244,6 +4304,7 @@ impl Window {
 mod tests {
     use super::*;
     use crate::image::from_bytes;
+    use crate::raster::engrave;
 
     #[test]
     fn the_files_the_window_opens_are_told_apart_from_the_ones_of_the_attachments() {

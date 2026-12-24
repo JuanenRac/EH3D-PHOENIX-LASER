@@ -480,6 +480,128 @@ pub fn interval_test(
     Ok(out)
 }
 
+/// The test of the offset of the returning lines: a row of squares of lines that run one way and then the other, each square with the lines that run from right to left written `offset`
+/// millimetres to the right (to the left when negative), so that the square whose left and right edges are straight gives the offset of the machine. Every line has a run-up and a
+/// run-out of `overscan_mm` with the laser off, so that the head is at speed while it burns.
+pub fn scan_offset_test(
+    offsets_mm: &[f64],
+    line_mm: f64,
+    power_percent: f64,
+    feed_mm_min: f64,
+    overscan_mm: f64,
+    g: &Grid,
+    label_mm: Option<f64>,
+) -> Result<String, String> {
+    let max = crate::raster::MAX_SCAN_OFFSET_MM;
+    if offsets_mm.is_empty() || offsets_mm.len() > MAX_CELLS {
+        return Err(format!(
+            "the test of the offset needs from 1 to {MAX_CELLS} offsets"
+        ));
+    }
+    if offsets_mm.iter().any(|v| !v.is_finite() || v.abs() > max) {
+        return Err(format!("an offset must be from -{max} to {max} mm"));
+    }
+    if !(g.square_mm.is_finite()
+        && (1.0..=50.0).contains(&g.square_mm)
+        && g.gap_mm.is_finite()
+        && (0.0..=50.0).contains(&g.gap_mm))
+    {
+        return Err("the size of the squares or the gap is out of range".into());
+    }
+    if !(line_mm.is_finite() && (0.05..=g.square_mm).contains(&line_mm)) {
+        return Err(
+            "the distance between the lines must be from 0.05 mm to the side of a square".into(),
+        );
+    }
+    if !(overscan_mm.is_finite() && (0.0..=50.0).contains(&overscan_mm)) {
+        return Err("the overscan must be from 0 to 50 mm".into());
+    }
+    if !(power_percent.is_finite() && power_percent > 0.0 && power_percent <= 100.0) {
+        return Err("a power must be a percent above 0 and up to 100".into());
+    }
+    if !(feed_mm_min.is_finite() && (1.0..=30_000.0).contains(&feed_mm_min)) {
+        return Err("a feed must be from 1 to 30000 mm/min".into());
+    }
+    if g.s_max == 0 || g.s_max > 100_000 {
+        return Err(format!("s_max is {}: it must be from 1 to 100000", g.s_max));
+    }
+    let s = crate::safety::spindle(g.s_max, power_percent);
+    if s == 0 {
+        return Err(format!(
+            "a power of {power_percent} % of S{} is less than one step of S",
+            g.s_max
+        ));
+    }
+    let pitch = g.square_mm + g.gap_mm;
+    let oy = match label_mm {
+        Some(h) => {
+            if !(h.is_finite() && (1.0..=MAX_LABEL_MM).contains(&h)) {
+                return Err(format!(
+                    "the height of the figures must be from 1 to {MAX_LABEL_MM} mm"
+                ));
+            }
+            if offsets_mm
+                .iter()
+                .any(|v| text_width(&spacing_text(*v), h) > pitch)
+            {
+                return Err(
+                    "the figures are wider than a square and its gap: make them lower (--label-mm) or leave them out (--no-labels)"
+                        .into(),
+                );
+            }
+            h + 1.5
+        }
+        None => 0.0,
+    };
+    // room on the left for the run-up and for a line that is moved to the left
+    let left = overscan_mm + max;
+    let feed = n(feed_mm_min)?;
+    let mut out = String::from("G21\nG90\nM4 S0\n");
+    for (col, offset) in offsets_mm.iter().enumerate() {
+        let x0 = left + col as f64 * pitch;
+        out.push_str(&format!("(offset {} mm)\n", n(*offset)?));
+        let lines = (g.square_mm / line_mm + 1e-6).floor() as usize + 1;
+        for k in 0..lines {
+            let y = oy + (k as f64 * line_mm).min(g.square_mm);
+            let (from, to, dir) = if k % 2 == 0 {
+                (x0, x0 + g.square_mm, 1.0)
+            } else {
+                (x0 + g.square_mm + offset, x0 + offset, -1.0)
+            };
+            out.push_str(&format!(
+                "S0\nG0 X{} Y{}\n",
+                n(from - dir * overscan_mm)?,
+                n(y)?
+            ));
+            if overscan_mm > 0.0 {
+                out.push_str(&format!("G1 X{} S0 F{feed}\n", n(from)?));
+            }
+            out.push_str(&format!("G1 X{} S{s} F{feed}\n", n(to)?));
+            if overscan_mm > 0.0 {
+                out.push_str(&format!("G1 X{} S0 F{feed}\n", n(to + dir * overscan_mm)?));
+            }
+        }
+    }
+    if let Some(h) = label_mm {
+        for (col, offset) in offsets_mm.iter().enumerate() {
+            let text = spacing_text(*offset);
+            let x =
+                left + col as f64 * pitch + ((g.square_mm - text_width(&text, h)) / 2.0).max(0.0);
+            for stroke in text_strokes(&text, x, 0.0, h) {
+                let Some(((fx, fy), rest)) = stroke.split_first() else {
+                    continue;
+                };
+                out.push_str(&format!("S0\nG0 X{} Y{}\n", n(*fx)?, n(*fy)?));
+                for (px, py) in rest {
+                    out.push_str(&format!("G1 X{} Y{} S{s} F{feed}\n", n(*px)?, n(*py)?));
+                }
+            }
+        }
+    }
+    out.push_str("M5\nM2\n");
+    Ok(out)
+}
+
 /// The most strips of the test of the width of the beam.
 pub const MAX_STRIPS: u32 = 40;
 

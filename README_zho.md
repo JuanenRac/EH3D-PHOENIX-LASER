@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1466 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1479 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.2.6` |
 | 成熟度 | 可用 |
-| 测试 | 1466 |
+| 测试 | 1479 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1466 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1479 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -127,6 +127,7 @@ GPL-3.0-or-later - see LICENSE
 * **线间距与光束宽度测试**（`src/calibrate.rs`）：`phoenix-laser interval` 以不同间距填充一排方块，`phoenix-laser kerf` 把矩形切成条，由缝隙得出光束宽度；只有通过检查才写出文件，尚未实际烧制。
 * **在机器前与测试之后**（`src/winshop.rs`、`src/libedit.rs`）：窗口读取保存的 `$$` 回复，之后不会写出或发送与其相悖的内容；解释报警，并管理图层的附加工序；`report --controller` 说明控制器的回复或尚未读取；`record` 和 `merge` 扩充材料库，未经询问不覆盖任何内容；切割可以打孔（`perf_cut`、`perf_gap`），重复的线可以只切一次（`merge_doubled`）。开关 `s_max_mismatch_warns`（默认关闭）把不同的 `$30` 降为警告：功率换算错误可能导致过度烧蚀。均未在机器上试过。窗口还可以按网格重复图纸，并把附加工序写入设置文件；当服务器表示支持时，`server vector` 会发送连接桥或打孔线。
 * **更多抖动方式与重复切割提示**（`src/dither.rs`、`src/cut.rs`）：Jarvis、Stucki、Sierra 和 Burkes（窗口中也可选），以及切割图层中线段画了两次时的警告。 另有两种聚点网屏：`halftone`（方形网格）和 `newsprint`（旋转 45 度），窗口中也可选用；尚未用它们实际雕刻过。
+* **图片扫描线的烧蚀方式**（`src/raster.rs`，设置文件中的 `[raster]`）：`engrave --grayscale` 为每个点给出介于最小功率与雕刻功率之间的功率，`--one-way` 让每一行都朝同一方向走，`--scan-offset` 平移回程行，`--dot-correction` 从每段中扣除光束宽度，`scantest` 写出用于选择偏移量的方块，`preview --density` 绘出每个单元格的剂量。以上默认全部关闭；尚未实际烧蚀过任何东西。
 * **色调曲线**（`src/tone.rs`）：生成点阵之前，可以把灰度拉伸到整个范围（`--auto-level`）、调整对比度和亮度、用伽马曲线弯曲或反相，只用一张 256 项的表；使用默认值时图像完全不变。
 * **经过检查的 G 代码：**图纸的程序在交出之前逐行检查：快速移动时或没有速度时激光不会开启，`S` 不会超过满功率，不会移动到床面之外，结尾是 `M5`；文件绝不会写在它所来自的图纸或设置之上。
 * **套件工程**（`src/eh3dfile.rs`、`docs/eh3d-project.md`）：`phoenix-laser project` 将工作保存在 `.eh3d` 工程的 `laser/` 分支中（一个文件，每个程序一个分支）：`save` 放入图纸、设置、材料库和程序；`import` 逐字节保留其他程序的图纸（LBRN2、LBRN、SVG 或 DXF），并附带已读取、未读取以及导出时丢失内容的报告；`take` 从其他分支（如 `cad/`）复制轮廓或网格，记录来源的哈希和格式，当来源变化时 `list` 和 `open` 会提示已过期；`open` 和 `extract` 写出文件时从不覆盖现有文件。只写入 `laser/`：其他分支（无论是否认识）字节保持不变。目前只用虚构的工程测试过。
@@ -199,6 +200,7 @@ EH3D-PHOENIX-LASER 是 EH3D Fabrication Suite 的一个程序。它以库和命�
 phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
               [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
               [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm H] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+              [--grayscale [--min-power P]] [--one-way] [--scan-offset MM] [--dot-correction MM]
               [--material NAME --materials FILE]
 phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
@@ -243,12 +245,13 @@ phoenix-laser checklist [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf --gap MM [--strips 10]
+phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser settings [--json]
 phoenix-laser project list FILE.eh3d [--json]
 phoenix-laser project save FILE.eh3d [--drawing D] [--config FILE] [--materials FILE] [--program P.nc] [--name NAME] [--id ID]
 phoenix-laser project import FILE.eh3d DRAWING [--name NAME] [--id ID]
 phoenix-laser project open FILE.eh3d [--into DIR] | take FILE.eh3d BRANCH NAME | extract FILE.eh3d BRANCH DIR
-phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--config FILE] [--profile NAME]
+phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME]
 phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5]
               [--config FILE] [--profile NAME] | --simulate OUT.pgm --size W,H --px-per-mm S [--shift DX,DY] [--turn DEG] [--picture-px W,H]
 phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
@@ -282,7 +285,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1466 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1479 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -317,6 +320,7 @@ EH3D-PHOENIX-LASER/
 │   ├── rotary.rs                                旋转轴：在代替 Y 轴的模拟滚轴上运行程序
 │   ├── journal.rs                               作业日志
 │   ├── dither.rs                                从灰度到点：阈值、Bayer 和六种误差扩散
+│   ├── density.rs                               程序使工件每一处接收到的剂量
 │   ├── materials.rs                             材料库：功率、速度、遍数、点阵和色调
 │   ├── commonmat.rs                             通用材料数据库的起始点，按原样使用
 │   ├── preview.rs                               G-code 预览：移动、时间、风险和路径 SVG
@@ -389,6 +393,7 @@ EH3D-PHOENIX-LASER/
 │   ├── lbrn2.rs                                 LBRN2 读取器测试：自编工程、恶意文件和模糊测试
 │   ├── lbrn2_more.rs                            LBRN2 图片、y 轴、椭圆、多边形、连接桥和模糊测试
 │   ├── images_more.rs                           其他图片格式的测试
+│   ├── raster_more.rs                           图片扫描线烧蚀方式与剂量的测试
 │   ├── limits_more.rs                           更多限制的测试
 │   ├── series_more.rs                           系列和计数器的测试
 │   ├── layout_more.rs                           排料和旋转轴的测试
@@ -469,7 +474,7 @@ EH3D-PHOENIX-LASER/
 **下一步**
 
 * 在真实的激光器和材料上做第一次验证，由一个人在机器旁并伸手可及急停。
-* 在烧蚀前（设置 `laser_watts` 后，`layers` 已会打印一次走刀的能量）于板上显示功率密度，并在切割的拐角处保持功率恒定。
+* 在切割的拐角处保持功率恒定。
 * 在屏幕上查看窗口并完善它。
 * 用真实图纸和套件中的其他程序试用。
 * 有意搁置的想法见[暂不包含](docs/NOT_YET.md)。

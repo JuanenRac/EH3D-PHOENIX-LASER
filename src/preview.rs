@@ -994,7 +994,7 @@ pub fn analyse(p: &Program, o: &Options) -> Result<Report, String> {
     })
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.chars()
         .flat_map(|c| match c {
             '&' => "&amp;".chars().collect::<Vec<_>>(),

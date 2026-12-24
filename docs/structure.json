@@ -199,6 +199,19 @@
           }
         },
         {
+          "name": "density.rs",
+          "desc": {
+            "en": "the dose that each place of the work gets from a program",
+            "es": "la dosis que recibe cada lugar del trabajo con un programa",
+            "de": "die Dosis, die jede Stelle der Arbeit durch ein Programm erhält",
+            "fr": "la dose que chaque endroit du travail reçoit d'un programme",
+            "it": "la dose che ogni punto del lavoro riceve da un programma",
+            "ja": "プログラムで作業の各位置が受ける照射量",
+            "zh": "程序使工件每一处接收到的剂量",
+            "pt": "a dose que cada ponto do trabalho recebe de um programa"
+          }
+        },
+        {
           "name": "materials.rs",
           "desc": {
             "en": "the library of materials: power, speed, passes, dots and tone",
@@ -1126,6 +1139,19 @@
             "ja": "追加の画像形式のテスト",
             "zh": "其他图片格式的测试",
             "pt": "testes de mais formatos de imagem"
+          }
+        },
+        {
+          "name": "raster_more.rs",
+          "desc": {
+            "en": "tests of how the lines of a picture are burnt and of the dose",
+            "es": "pruebas de cómo se queman las líneas de una imagen y de la dosis",
+            "de": "Tests, wie die Zeilen eines Bildes gebrannt werden, und der Dosis",
+            "fr": "tests de la façon dont les lignes d'une image sont brûlées et de la dose",
+            "it": "test di come si bruciano le righe di un'immagine e della dose",
+            "ja": "画像の行の焼き方と照射量のテスト",
+            "zh": "图片扫描线烧蚀方式与剂量的测试",
+            "pt": "testes de como são queimadas as linhas de uma imagem e da dose"
           }
         },
         {

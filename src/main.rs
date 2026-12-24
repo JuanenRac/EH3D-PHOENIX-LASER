@@ -19,6 +19,7 @@ use eh3d_phoenix_laser::calibrate::{
 };
 use eh3d_phoenix_laser::contract;
 use eh3d_phoenix_laser::cut::{self, layer_times, layers as layer_list, plan, Plan};
+use eh3d_phoenix_laser::density::Density;
 use eh3d_phoenix_laser::dither::{dither, Method};
 use eh3d_phoenix_laser::dxf::read_dxf;
 use eh3d_phoenix_laser::energy::describe;
@@ -36,7 +37,7 @@ use eh3d_phoenix_laser::materials::{self, Material};
 use eh3d_phoenix_laser::pathlist;
 use eh3d_phoenix_laser::preview;
 use eh3d_phoenix_laser::qr;
-use eh3d_phoenix_laser::raster::{engrave, overscan_for, Params};
+use eh3d_phoenix_laser::raster::{engrave_cells, overscan_for, Cells, Params};
 use eh3d_phoenix_laser::register;
 use eh3d_phoenix_laser::report;
 use eh3d_phoenix_laser::safety;
@@ -63,7 +64,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
                 [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
                 [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm MM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-                [--material NAME --materials FILE]
+                [--material NAME --materials FILE] [--grayscale [--min-power P]] [--one-way] [--scan-offset MM] [--dot-correction MM]
+  phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser ytest OUT.lbrn2
@@ -107,7 +109,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
                 [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--config FILE] [--profile NAME]
+  phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME]
   phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
   phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
   phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
@@ -126,6 +128,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
 IMAGE is a PNG, PBM, PGM, PPM, PAM, BMP, GIF, TGA, QOI, TIFF or JPEG file (sequential or progressive, turned as its Exif orientation says), or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered; the gamma, the contrast and the brightness of the picture and the dither of its layer are used when neither the command line nor the material gives one). --crop LEFT,TOP,RIGHT,BOTTOM cuts a percent of each edge of the picture away before it is engraved (each from 0 to 90, the two of an axis at most 90 together). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
 The engraving is made of dots of --dot-mm on a side, so the image is scaled to --width-mm / --dot-mm dots wide.
 The tone options change the grey levels before the dots are made: --gamma (0.1 to 10, more than 1 lightens the middle greys), --contrast and --brightness (-100 to 100), --invert (black burns least) and --auto-level (the darkest level becomes black and the lightest white).
+--grayscale makes no dots: the power of every dot follows its grey level, black at --power and white not burnt, from --min-power (0) for the lightest grey; it cannot be given with --dither or --threshold. --one-way burns every line from left to right and comes back with the laser off (slower, with no shift between lines). --scan-offset MM (from -2 to 2, 0) writes the lines that run from right to left that far to the right (to the left when negative), to make up for the lag of the laser and the play of the belts: scantest burns a square for each of --offsets, and the one with straight left and right edges is the value. --dot-correction MM (from 0 to half a dot, 0) burns every run of dots that much shorter, for a beam wider than the dot. The [raster] section of --config holds the usual values.
 DRAWING is an SVG, a DXF, an HP-GL plot or an LBRN2 project file. cut follows the contours (the ones inside first), vector fills the closed shapes with lines and follows the open ones. Every layer (or colour, for an SVG) has its
 own settings in the file of --config (see the documentation); an option of the command line changes them for all the layers. Without --config, cut cuts everything and vector engraves everything.
 layers lists the layers of a drawing with what would be done with each. --project-layers (cut, vector and layers, for an LBRN2 or LBRN project) gives each layer the power, the speed and the passes of its row in the project, except for a layer that the file of --config names; --material and the other options of the command line still win over them and the limits of the machine hold over all of them. An LBRN file (the older format of a project) is read like an LBRN2 one; a text in it that has only its letters is drawn with the stroke font of the program, which is a guess at its shape and its place.
@@ -151,7 +154,7 @@ barcode burns DATA as a Code 128 barcode of its own (the characters from space t
 marks burns positioning marks round the rectangle --size W,H whose lower left corner is --origin X,Y: an L at each corner, on the edges of the rectangle or --margin-mm outside of them, with arms --arm-mm long, and a cross in the middle with --centre-cross, so that the material can be put back in the same place. Unlike frame, which keeps the laser off, the marks are burnt, at a low power (--power, 10 % unless the file says another): a power or a speed over the limit, an arm longer than half a side of the rectangle the marks go round, or marks that would go outside of the bed (--bed X,Y or the machine of --config) are refused, never cut down; the [marks] section of --config holds the usual values.
 align finds the positioning marks (the ones `marks` burns, with the same --size, --origin, --arm-mm, --margin-mm and --centre-cross or the [marks] of --config) in a picture of the bed taken from straight above, with the machine axes along the rows and the columns and the origin of the machine at the lower left corner, and says how far they lie from where they should be: the shift to add to the origin of the work (dx, dy, in mm) and the turn (degrees); it refuses a picture in which a mark is missing or further than --max-shift-mm, a turn over --max-angle-deg or marks that do not move as one piece. It reads a picture file, not a camera, and it has only been tried on pictures that --simulate draws (the marks moved by --shift and turned by --turn about the origin of the machine), never on a real camera. server works with the EH3D server (the [server] section of --config holds server_address, server_token, server_machine, server_timeout_s, server_retries and server_mdns; the token may also be in the variable PHOENIX_LASER_SERVER_TOKEN, and it is never printed): status says whether the server is there and whether an emergency stop holds the laser machine; send reads a G-code program, checks it against the limits of the machine of --config (the limit of power and of speed, the bed: a program that fails is not sent) and sends it as a job of the laser machine, which the server holds to its own limits, and --follow stays until the job ends (the job goes on without it when it is left); job, pause and resume ask after a job and hold it or let it go on; stop is the EMERGENCY STOP: the job ends at once and the machine is latched, so that no program is taken until an administrator runs release; vector sends a drawing (SVG or DXF) as a vector job, with the paths in the millimetres of the machine and one operation for each layer of --config (cut or engrave, power, speed, passes: the limits of the machine of --config are checked, and the server makes its own program from the shapes, so the kerf, the tabs and the hatch are not applied); test-fire fires the laser for a moment at a low power with no job (--power-percent above 0 and up to the limit of the machine, --seconds from 0.01 to 10, 0.05 by default) to find the focus: it lights the laser, so it is not sent without --confirm-fire, and the server refuses it while a job runs, while an emergency stop holds the machine, with the enclosure open or the air assist off, and above its own limit of a test fire. The token travels in the clear over plain HTTP: use it on a network you trust or through a tunnel.
 frame writes a program that traces the rectangle of the work with the laser OFF, to see where it will land: --size W,H from the corner --origin, or the box of what burns in --gcode PROGRAM.nc (its real place). --margin widens it. A --pilot power (a percent, at most max_pilot_percent of [frame], 5 unless the file says another, and at most the limit of power) turns the laser on weakly and only with --confirm-laser-on; the [frame] section of --config holds the usual values.
-preview reads a G-code program (this program's or another's) and says what it would do: moves, burnt and travelled length, the box, the powers, a time that counts the corners (--accel in mm/s2), with --laser-watts the energy that the program burns (the power of each move as a part of the full power --smax, over the time it burns) and its mean power, and what looks dangerous (the laser on during a rapid move, a burning move with no feed, S above --smax, work outside --bed, no end); with OUT.svg it also draws the path. It only reads text.
+preview reads a G-code program (this program's or another's) and says what it would do: moves, burnt and travelled length, the box, the powers, a time that counts the corners (--accel in mm/s2), with --laser-watts the energy that the program burns (the power of each move as a part of the full power --smax, over the time it burns) and its mean power, and what looks dangerous (the laser on during a rapid move, a burning move with no feed, S above --smax, work outside --bed, no end); with OUT.svg it also draws the path. --density CELL_MM adds up the dose of the burns in square cells of that side (from 0.05 to 50 mm): the picture then shows the cells, darker where the board gets more (a place burnt twice or slowly stands out), and the highest one is said, in J/mm2 with --laser-watts and in seconds of full power per mm2 without; the size of the spot and what the material does with the heat are not worked out. It only reads text.
 verify reads a G-code program as text (it never runs it) and says its SHA-256, what it does and whether it passes: under the limit of power and of speed, inside the bed (--overscan-mm lets the head go that far past the bed with the laser off, as the overscan of another program does; burning outside the bed always fails, and [verify] overscan_mm of --config sets the same), with the laser off during every rapid move and a feed on every burning move; --expect-sha256 HASH ties the check to a program that was authorised: when the SHA-256 of the file is not that one (64 hex digits) the program fails, so a program that was changed after it was looked at is not run by mistake; --json gives the report for another program to keep, and the exit code is 1 when it fails.
 verify also fails a program that holds a command of the controller ($), a part that is not a letter with a number, G93 or G95, an M code that other controllers use to switch a laser, a character GRBL obeys at once, a number of S or F below zero, a program too long to be read whole, or M3 left on while the head waits, pauses, moves only its height or ends; spaces inside a line count for nothing and a comment in brackets ends at the first ), as for GRBL. It fails a line GRBL would refuse (a word it does not know beside other words, two words that cannot share a line, a checksum, more than 79 characters), a move or M3/M4 after M2 or M30, and G10, G28.1 and G30.1. The commands that write a program run this check first (without the interlocks) and write nothing when it fails. --controller SETTINGS.txt compares the saved answer of the controller to $$ with the limits and the program: laser mode off or unknown and a full power $30 that is not s_max fail it. s_max_mismatch_warns = on in [verify] (off by default) turns a $30 that is not s_max into a warning: a wrongly scaled power can burn more than asked, so leave it off unless you know why they differ.
 record writes what a test showed into a material of a library (adding the material when it is not there): the power, the speed and the passes of the square chosen on a grid, and the width of the beam, given with --kerf or worked out from the gap of the strips of kerf with --gap and --strips. What is written is marked verified = off; a value the material already has is not written over without --replace; a power or a speed over a limit is refused. merge brings the materials of OTHER into LIBRARY, marked verified = off; when both have a material with other values nothing is written until --keep-mine or --take-theirs says which stays, and a max_power or max_speed is never raised. report --controller adds the comparison of the saved answer to $$ to the report, which otherwise says that it was not read.
@@ -214,6 +217,8 @@ struct MachineLimits {
     s_max: Option<u32>,
     /// The tone curve of the settings file (the default curve when there is no file).
     tone: Tone,
+    /// How a picture is burnt line by line (everything off when there is no file).
+    raster: vconfig::RasterSettings,
     /// The settings file, when there is one.
     config: Option<String>,
     /// The test grid made from a material and its figures (the defaults when there is no file).
@@ -244,6 +249,7 @@ fn machine_limits(args: &mut Vec<String>) -> Result<MachineLimits, String> {
     let mut max_speed = s.machine.max_speed_mm_min;
     let s_max = config.as_ref().map(|_| s.machine.s_max);
     let tone = s.tone;
+    let raster = s.raster;
     let calibrate = s.calibrate;
     let read = s.read;
     let (laser_mode, run_up_mm) = (s.machine.laser_mode, s.machine.overscan_mm);
@@ -261,6 +267,7 @@ fn machine_limits(args: &mut Vec<String>) -> Result<MachineLimits, String> {
         max_speed,
         s_max,
         tone,
+        raster,
         config,
         calibrate,
         read,
@@ -3314,11 +3321,36 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .as_ref()
                 .and_then(|(m, _)| m.threshold)
                 .map_or(128.0, f64::from);
-            let threshold = flag(&mut args, "--threshold")?
+            let threshold_word = flag(&mut args, "--threshold")?;
+            let threshold_given = threshold_word.is_some();
+            let threshold = threshold_word
                 .map(|v| num(&v, "--threshold"))
                 .transpose()?
                 .unwrap_or(material_threshold)
                 .clamp(0.0, 255.0) as u8;
+            // how the lines are burnt: the settings file, then the command line
+            let mut raster = limits.raster;
+            let gray_flag = switch(&mut args, "--grayscale");
+            if gray_flag && (args.iter().any(|a| a == "--dither") || threshold_given) {
+                return Err("--grayscale has no dots to make: it cannot be given with --dither or --threshold".into());
+            }
+            // a dither asked for on the command line wins over `grayscale = on` of the file
+            raster.grayscale =
+                gray_flag || (raster.grayscale && !args.iter().any(|a| a == "--dither"));
+            if let Some(v) = flag(&mut args, "--min-power")? {
+                if !raster.grayscale {
+                    return Err("--min-power does nothing without --grayscale".into());
+                }
+                raster.min_power_percent = num(&v, "--min-power")?;
+            }
+            raster.one_way = switch(&mut args, "--one-way") || raster.one_way;
+            if let Some(v) = flag(&mut args, "--scan-offset")? {
+                raster.scan_offset_mm = num(&v, "--scan-offset")?;
+            }
+            if let Some(v) = flag(&mut args, "--dot-correction")? {
+                raster.dot_correction_mm = num(&v, "--dot-correction")?;
+            }
+            raster.validate()?;
             let word_given = flag(&mut args, "--dither")?
                 .or_else(|| material.as_ref().and_then(|(m, _)| m.dither.clone()));
             let word = word_given.clone().unwrap_or_else(|| "fs".to_string());
@@ -3507,8 +3539,13 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
             let w = (width / p.pixel_mm).round().max(1.0) as usize;
             let h = ((w as f64) * aspect).round().max(1.0) as usize;
-            let dots = dither(&tone.apply(&img.resize(w, h)?)?, method);
-            let mut e = engrave(&dots, &p)?;
+            let shaded = tone.apply(&img.resize(w, h)?)?;
+            let cells = if raster.grayscale {
+                Cells::grayscale(&shaded, &p, raster.min_power_percent)?
+            } else {
+                Cells::of_dots(&dither(&shaded, method), &p)
+            };
+            let mut e = engrave_cells(&cells, &p, &raster.sweep())?;
             // the run-up of a picture is its overscan
             let written = limits.laser_mode.apply(&e.gcode, p.overscan_mm)?;
             e.gcode = written.gcode;
@@ -3521,7 +3558,14 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 let name = std::path::Path::new(&args[0])
                     .file_name()
                     .map_or(args[0].clone(), |n| n.to_string_lossy().into_owned());
-                let tools = format!("laser, S 0-{} ({} %)", p.s_max, p.power_percent);
+                let tools = if raster.grayscale {
+                    format!(
+                        "laser, S 0-{} (grayscale {} to {} %)",
+                        p.s_max, raster.min_power_percent, p.power_percent
+                    )
+                } else {
+                    format!("laser, S 0-{} ({} %)", p.s_max, p.power_percent)
+                };
                 let head = header(&Header {
                     generator: "phoenix-laser",
                     version: env!("CARGO_PKG_VERSION"),
@@ -3542,7 +3586,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     &limits.journal,
                 )?;
             }
-            println!("{} x {} dots ({:.1} x {:.1} mm), {} lines, {} runs, {:.0} mm burned, about {:.0} s", dots.w, dots.h, dots.w as f64 * p.pixel_mm, dots.h as f64 * p.pixel_mm, e.rows, e.runs, e.burn_mm, e.seconds);
+            println!("{} x {} dots ({:.1} x {:.1} mm), {} lines, {} runs, {:.0} mm burned, about {:.0} s", cells.w, cells.h, cells.w as f64 * p.pixel_mm, cells.h as f64 * p.pixel_mm, e.rows, e.runs, e.burn_mm, e.seconds);
             Ok(())
         }
         "calibrate" => calibrate_job(args),
@@ -3587,6 +3631,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "record" => testcli::record_job(args),
         "merge" => testcli::merge_job(args),
         "interval" => testcli::interval_job(args),
+        "scantest" => testcli::scan_test_job(args),
         "kerf" => testcli::kerf_job(args),
         "trace" => trace_job(args),
         "focus" => {
@@ -3890,6 +3935,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 .map(|v| num(&v, "--width-px"))
                 .transpose()?
                 .unwrap_or(900.0);
+            let density = flag(&mut args, "--density")?
+                .map(|v| num(&v, "--density"))
+                .transpose()?;
             finish(&args, 2)?;
             let input = args.first().ok_or("preview needs a G-code file")?;
             let meta = fs::metadata(input).map_err(|e| format!("{input}: {e}"))?;
@@ -3904,6 +3952,13 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             if r.moves == 0 {
                 return Err(format!("{input}: the program has no move in the plane"));
             }
+            let dose = match density {
+                Some(cell) => {
+                    let s_max = o.s_max.unwrap_or(Settings::default().machine.s_max);
+                    Some(Density::of(&program, s_max, o.laser_watts, cell)?)
+                }
+                None => None,
+            };
             if let Some(out) = args.get(1) {
                 let out_path = Path::new(out);
                 if same_file(Path::new(input), out_path)
@@ -3918,8 +3973,26 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 let name = Path::new(input)
                     .file_name()
                     .map_or(input.clone(), |n| n.to_string_lossy().into_owned());
-                write_atomic(out_path, &preview::svg(&program, &r, &o, &name, width_px)?)?;
+                let picture = match &dose {
+                    Some(d) => d.svg(&name, width_px)?,
+                    None => preview::svg(&program, &r, &o, &name, width_px)?,
+                };
+                write_atomic(out_path, &picture)?;
                 println!("picture written to {out}");
+            }
+            if let Some(d) = &dose {
+                println!(
+                    "dose in cells of {} mm: darkest {:.4} {}",
+                    d.cell_mm,
+                    d.peak(),
+                    d.unit()
+                );
+                if d.without_feed > 0 {
+                    eprintln!(
+                        "note: {} burning move(s) have no feed and are left out of the dose",
+                        d.without_feed
+                    );
+                }
             }
             for n in &r.notes {
                 eprintln!("note: {n}");

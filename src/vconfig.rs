@@ -985,6 +985,47 @@ impl JournalSettings {
     }
 }
 
+/// How a picture is burnt line by line (`[raster]`). Everything is off unless the file says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RasterSettings {
+    /// The power of each dot follows its grey level, with no dithering.
+    pub grayscale: bool,
+    /// The power of the lightest grey that is burnt in grayscale, a percent of full power.
+    pub min_power_percent: f64,
+    /// Every line from left to right.
+    pub one_way: bool,
+    /// Lines from right to left are written this far to the right (mm).
+    pub scan_offset_mm: f64,
+    /// Every run of burnt dots is this much shorter (mm).
+    pub dot_correction_mm: f64,
+}
+
+impl RasterSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        let range = |key: &str, v: f64, lo: f64, hi: f64| {
+            if v.is_finite() && v >= lo && v <= hi {
+                Ok(())
+            } else {
+                Err(format!(
+                    "[raster] {key} is {v}: it must be from {lo} to {hi}"
+                ))
+            }
+        };
+        range("min_power_percent", self.min_power_percent, 0.0, 100.0)?;
+        let o = crate::raster::MAX_SCAN_OFFSET_MM;
+        range("scan_offset_mm", self.scan_offset_mm, -o, o)?;
+        range("dot_correction_mm", self.dot_correction_mm, 0.0, 2.5)
+    }
+
+    pub fn sweep(&self) -> crate::raster::Sweep {
+        crate::raster::Sweep {
+            one_way: self.one_way,
+            scan_offset_mm: self.scan_offset_mm,
+            dot_correction_mm: self.dot_correction_mm,
+        }
+    }
+}
+
 /// Where the rows of a text of several lines start (`phoenix-laser text --align`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextAlign {
@@ -1308,6 +1349,8 @@ pub struct Settings {
     pub live: LiveSettings,
     /// The tone curve of a picture before it becomes dots (`phoenix-laser engrave` and the window).
     pub tone: Tone,
+    /// How a picture is burnt line by line (`[raster]`).
+    pub raster: RasterSettings,
     pub defaults: LayerParams,
     /// The settings of the layers that the file names, by name (lower case).
     pub layers: Vec<(String, LayerParams)>,
@@ -1357,6 +1400,7 @@ impl Default for Settings {
             job: JobSettings::default(),
             live: LiveSettings::default(),
             tone: Tone::default(),
+            raster: RasterSettings::default(),
             defaults: LayerParams::default(),
             layers: Vec::new(),
             panel: eh3d_attachpanel::PanelLimits::default(),
@@ -1473,6 +1517,7 @@ impl Settings {
         for z in &self.zones {
             z.validate()?;
         }
+        self.raster.validate()?;
         self.tone.validate()?;
         self.defaults.validate(m.max_passes)?;
         if self.defaults.mode != LayerMode::Skip {
@@ -1668,6 +1713,11 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
                 .map_err(|_| "serial_baud is too large".to_string())?
         }
         ("grbl", "serial_settle_ms") => s.grbl.serial_settle_ms = whole(value)?,
+        ("raster", "grayscale") => s.raster.grayscale = switch(value)?,
+        ("raster", "min_power_percent") => s.raster.min_power_percent = number(value)?,
+        ("raster", "one_way") => s.raster.one_way = switch(value)?,
+        ("raster", "scan_offset_mm") => s.raster.scan_offset_mm = number(value)?,
+        ("raster", "dot_correction_mm") => s.raster.dot_correction_mm = number(value)?,
         ("journal", "auto") => s.journal.auto = switch(value)?,
         ("journal", "file") => {
             let v = value.trim();
@@ -2057,7 +2107,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "grbl" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "grbl" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -2074,7 +2124,7 @@ pub fn parse(text: &str) -> Result<Settings, String> {
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }
