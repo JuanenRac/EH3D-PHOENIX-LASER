@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gui` with a surplus argument or an unknown option is a wrong use (fix, changes behaviour):** an option was taken as the picture to open, and a second word ended with 1. Both now end with 2.
+
 ### Added
 
 - **Grayscale engraving:** `engrave --grayscale [--min-power P]`, `[raster] grayscale` in the settings and a box of the window give each dot a power between the least one and the one of the engraving, in proportion to how dark it is; white is not burnt and no dot gets more than the power asked. It is off by default. Tests in `tests/raster_more.rs`; no picture was burnt.
