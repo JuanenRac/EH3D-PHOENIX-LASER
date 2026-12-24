@@ -18,7 +18,7 @@ use eh3d_phoenix_laser::suitecore;
 use eh3d_phoenix_laser::suitetext::S;
 use eh3d_phoenix_laser::suitewin::{Source, Step};
 use eh3d_phoenix_laser::vector::ReadOptions;
-use eh3d_phoenix_laser::window::{Job, Mode, Status, Window};
+use eh3d_phoenix_laser::window::{Job, Key, Mode, Status, Window};
 use eh3d_project::{
     BranchUpdate, Ed25519Signer, NewProject, OpenOptions, Project, SaveOptions, Writer,
 };
@@ -474,4 +474,146 @@ fn a_take_and_an_import_do_not_write_over_what_another_program_saved() {
     assert_eq!(fs::read(&project).unwrap(), bytes);
     w.suite_dismiss_changed();
     assert!(w.suite.changed.is_none());
+}
+
+/// A project that holds these settings, saved by the writer of the program.
+fn project_with(dir: &Path, name: &str, settings: &str) -> PathBuf {
+    let config = file(dir, &format!("{name}.cfg"), settings);
+    let project = dir.join(format!("{name}.eh3d"));
+    let inputs = Inputs {
+        config: Some(config.display().to_string()),
+        ..Inputs::default()
+    };
+    eh3dfile::save(
+        &project,
+        &inputs,
+        &Identity::default(),
+        &ReadOptions::default(),
+    )
+    .unwrap();
+    project
+}
+
+#[test]
+fn a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of_reading() {
+    let dir = folder("tighten");
+    let loose = project_with(
+        &dir,
+        "loose",
+        "[machine]\ns_max = 100000\nmax_passes = 1000\n[live]\npower_min_percent = 1\npower_max_percent = 200\nspeed_min_percent = 1\nspeed_max_percent = 200\n[limits]\nmax_file_bytes = 1073741824\nmax_depth = 1000\nmax_nodes = 50000000\nmax_points = 100000000\nmax_ms = 600000\n[order]\ntwo_opt_budget = 999999999999\n[hatch]\nmax_lines = 99999999\n",
+    );
+    let mut w = Window::new(Lang::En);
+    let before = w.settings.clone();
+    assert!(w.suite_open(&loose), "{:?}", w.status);
+    assert_eq!(w.settings.machine.s_max, before.machine.s_max);
+    assert_eq!(w.settings.machine.max_passes, before.machine.max_passes);
+    assert_eq!(w.settings.live, before.live);
+    assert_eq!(w.settings.read.limits, before.read.limits);
+    assert_eq!(w.settings.two_opt_budget, before.two_opt_budget);
+    assert_eq!(w.settings.max_hatch_lines, before.max_hatch_lines);
+
+    // what the project holds tighter than the person stays
+    let tight = project_with(
+        &dir,
+        "tight",
+        "[machine]\ns_max = 255\nmax_passes = 2\n[live]\npower_max_percent = 60\nspeed_min_percent = 80\n[limits]\nmax_nodes = 100\n",
+    );
+    let mut w = Window::new(Lang::En);
+    assert!(w.suite_open(&tight), "{:?}", w.status);
+    assert_eq!(w.settings.machine.s_max, 255);
+    assert_eq!(w.settings.machine.max_passes, 2);
+    assert_eq!(w.settings.live.power_max_percent, 60.0);
+    assert_eq!(w.settings.live.speed_min_percent, 80.0);
+    assert_eq!(w.settings.read.limits.max_nodes, 100);
+}
+
+#[test]
+fn a_project_does_not_loosen_a_limit_typed_in_the_window() {
+    let dir = folder("typed");
+    let loose = project_with(
+        &dir,
+        "loose",
+        "[machine]\nmax_power_percent = 100\nmax_speed_mm_min = 30000\ns_max = 1000\n",
+    );
+    let mut w = Window::new(Lang::En);
+    for (key, text) in [
+        (Key::MaxPower, "20"),
+        (Key::MaxSpeed, "900"),
+        (Key::SMax, "255"),
+    ] {
+        let i = w.fields.iter().position(|f| f.key == key).unwrap();
+        w.set_field(i, text.to_owned());
+    }
+    assert!(w.suite_open(&loose), "{:?}", w.status);
+    assert_eq!(w.limits().unwrap(), (20.0, 900.0));
+    let smax = w.fields.iter().find(|f| f.key == Key::SMax).unwrap();
+    assert_eq!(smax.text, "255");
+}
+
+#[test]
+fn the_files_of_a_project_keep_the_size_limits_of_files_on_disk() {
+    let dir = folder("sizes");
+    let comment = |bytes: usize| format!("#{}\n", "x".repeat(bytes));
+    let cases: [(&str, &str, usize); 3] = [
+        ("settings", "settings/laser.cfg", 1 << 20),
+        ("materials", "settings/materials.cfg", 1 << 20),
+        ("objects", "settings/objects.cfg", 256 << 10),
+    ];
+    for (what, rel, limit) in cases {
+        let big = file(&dir, &format!("{what}.cfg"), &comment(limit));
+        let project = dir.join(format!("{what}.eh3d"));
+        let path = Some(big.display().to_string());
+        let mut inputs = Inputs::default();
+        match what {
+            "settings" => inputs.config = path,
+            "materials" => inputs.materials = path,
+            _ => inputs.objects = path,
+        }
+        eh3dfile::save(
+            &project,
+            &inputs,
+            &Identity::default(),
+            &ReadOptions::default(),
+        )
+        .unwrap();
+        let mut w = Window::new(Lang::En);
+        assert!(!w.suite_open(&project), "{rel} over its limit was read");
+    }
+}
+
+#[test]
+fn no_secret_of_the_server_goes_into_a_project() {
+    let dir = folder("secrets");
+    let sample = ["made", "up"].concat();
+    for (n, line) in [
+        format!("[server]\nserver_station_key = eh3dst_{sample}\n"),
+        format!("[server]\n# server_token = {sample}\n"),
+        format!("[server]\n;; SERVER_STATION_KEY=eh3dst_{sample}\n"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let config = file(&dir, &format!("{n}.cfg"), line);
+        let project = dir.join(format!("{n}.eh3d"));
+        let inputs = Inputs {
+            config: Some(config.display().to_string()),
+            ..Inputs::default()
+        };
+        let refused = eh3dfile::save(
+            &project,
+            &inputs,
+            &Identity::default(),
+            &ReadOptions::default(),
+        )
+        .unwrap_err();
+        assert!(!refused.contains(&sample), "{refused}");
+        assert!(!project.exists(), "{line}");
+
+        let mut w = window_with_drawing(&dir);
+        assert!(w.run_job(Job::OpenConfig, &config), "{:?}", w.status);
+        let saved = dir.join(format!("window-{n}.eh3d"));
+        assert_eq!(w.suite_save_as(&saved), Step::Done);
+        assert!(words(&w).contains(&S::SettingsWithToken), "{line}");
+        assert_eq!(eh3dfile::held(&saved).unwrap().settings, None);
+    }
 }
