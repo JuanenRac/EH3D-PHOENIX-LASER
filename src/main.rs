@@ -3257,6 +3257,18 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     bind_paths(&args)?;
     let cmd = args.remove(0);
     if cmd == "gui" {
+        // the window takes one picture at most
+        if args.iter().any(|a| a == "--help" || a == "-h") {
+            println!("{HELP}");
+            return Ok(());
+        }
+        if let Some(extra) = args
+            .iter()
+            .find(|a| a.starts_with('-'))
+            .or_else(|| args.get(1))
+        {
+            return Err(format!("{extra}: unexpected argument (see help)"));
+        }
         // a build with the window never gets here (main opens it): this one is only a command line
         return Err("this build has no window: build it with --features gui".into());
     }
@@ -4173,7 +4185,7 @@ fn window_request(args: &[String]) -> Option<Option<String>> {
     match args {
         [] => Some(None),
         [a] if a == "gui" => Some(None),
-        [a, f] if a == "gui" => Some(Some(f.clone())),
+        [a, f] if a == "gui" && !f.starts_with('-') => Some(Some(f.clone())),
         [f] if !f.starts_with('-')
             && std::path::Path::new(f).extension().is_some()
             && std::path::Path::new(f).is_file() =>

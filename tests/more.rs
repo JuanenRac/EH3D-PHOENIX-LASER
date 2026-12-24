@@ -453,6 +453,12 @@ fn the_help_and_a_missing_command_are_not_errors_and_a_wrong_one_is() {
     let (code, _, err) = run(&["burn"]);
     assert_eq!(code, Some(2));
     assert!(err.contains("burn: unknown command"), "{err}");
+    // more than the window takes, or an option it does not have, is a wrong use in every build
+    for a in [&["gui", "--nonsense"][..], &["gui", "a.png", "b.png"]] {
+        let (code, _, err) = run(a);
+        assert_eq!(code, Some(2), "{a:?}: {err}");
+        assert!(err.contains("unexpected argument"), "{a:?}: {err}");
+    }
 }
 
 #[test]
