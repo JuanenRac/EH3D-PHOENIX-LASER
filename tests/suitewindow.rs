@@ -554,7 +554,7 @@ fn a_project_does_not_loosen_a_limit_typed_in_the_window() {
 
 fn the_files_of_a_project_keep_the_size_limits_of_files_on_disk() {
     let dir = folder("sizes");
-    let comment = |bytes: usize| format!("#{}\n", "x".repeat(bytes));
+    let comment = |bytes: usize| format!("#{}\n", "x".repeat(99)).repeat(bytes / 101 + 1);
     let cases: [(&str, &str, usize); 3] = [
         ("settings", "settings/laser.cfg", 1 << 20),
         ("materials", "settings/materials.cfg", 1 << 20),
