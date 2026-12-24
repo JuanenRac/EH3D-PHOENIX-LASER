@@ -500,7 +500,7 @@ fn a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of
     let loose = project_with(
         &dir,
         "loose",
-        "[machine]\ns_max = 100000\nmax_passes = 1000\n[live]\npower_min_percent = 1\npower_max_percent = 200\nspeed_min_percent = 1\nspeed_max_percent = 200\n[limits]\nmax_file_bytes = 1073741824\nmax_depth = 1000\nmax_nodes = 50000000\nmax_points = 100000000\nmax_ms = 600000\n[order]\ntwo_opt_budget = 999999999999\n[hatch]\nmax_lines = 99999999\n",
+        "[machine]\ns_max = 100000\nmax_passes = 1000\n[live]\npower_min_percent = 1\npower_max_percent = 200\nspeed_min_percent = 1\nspeed_max_percent = 200\n[limits]\nmax_file_bytes = 1073741824\nmax_depth = 1000\nmax_nodes = 50000000\nmax_points = 100000000\nmax_ms = 600000\n[order]\ntwo_opt_budget = 999999999999\n[hatch]\nmax_lines = 10000000\n",
     );
     let mut w = Window::new(Lang::En);
     let before = w.settings.clone();

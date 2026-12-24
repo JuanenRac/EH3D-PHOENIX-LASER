@@ -15,11 +15,13 @@
 use std::path::{Path, PathBuf};
 
 use crate::eh3dfile::{self, Contents, Held, Identity, Opened, BRANCH};
+use crate::live::LiveSettings;
 use crate::materials::{self, Library};
 use crate::objects::ObjectSettings;
 use crate::suitecore::{self, name_of, ProjectView};
 use crate::suitetext::{Said, S};
 use crate::vconfig::{self, Settings};
+use crate::vector::Limits;
 use crate::window::{read_vector, Job, Mode, ProgramFile, Status, VectorFile, Window};
 
 /// The largest settings file or library of materials that is put into a project.
@@ -112,6 +114,79 @@ struct Loaded {
     objects: Option<ObjectSettings>,
 }
 
+/// The lower of each limit of the reading of a file.
+fn lower_limits(a: Limits, b: Limits) -> Limits {
+    Limits {
+        max_file_bytes: a.max_file_bytes.min(b.max_file_bytes),
+        max_depth: a.max_depth.min(b.max_depth),
+        max_nodes: a.max_nodes.min(b.max_nodes),
+        max_shapes: a.max_shapes.min(b.max_shapes),
+        max_points: a.max_points.min(b.max_points),
+        max_curve_segments: a.max_curve_segments.min(b.max_curve_segments),
+        max_coordinate_mm: a.max_coordinate_mm.min(b.max_coordinate_mm),
+        max_bitmaps: a.max_bitmaps.min(b.max_bitmaps),
+        max_bitmap_bytes: a.max_bitmap_bytes.min(b.max_bitmap_bytes),
+        max_bitmap_pixels: a.max_bitmap_pixels.min(b.max_bitmap_pixels),
+        max_csv_bytes: a.max_csv_bytes.min(b.max_csv_bytes),
+        max_csv_rows: a.max_csv_rows.min(b.max_csv_rows),
+        max_csv_columns: a.max_csv_columns.min(b.max_csv_columns),
+        max_ms: a.max_ms.min(b.max_ms),
+    }
+}
+
+/// The range of the live adjustment that both allow: never raised higher, never lowered under the higher of the two floors.
+fn narrower_live(a: LiveSettings, b: LiveSettings) -> LiveSettings {
+    let power_max_percent = a.power_max_percent.min(b.power_max_percent);
+    let speed_max_percent = a.speed_max_percent.min(b.speed_max_percent);
+    LiveSettings {
+        power_min_percent: a
+            .power_min_percent
+            .max(b.power_min_percent)
+            .min(power_max_percent),
+        power_max_percent,
+        speed_min_percent: a
+            .speed_min_percent
+            .max(b.speed_min_percent)
+            .min(speed_max_percent),
+        speed_max_percent,
+    }
+}
+
+/// The caps of the work (sizes, lengths, times): each is the lower of the two.
+fn lower_caps(s: &mut Settings, mine: &Settings) {
+    macro_rules! lower {
+        ($($($field:ident).+),* $(,)?) => {
+            $(if mine.$($field).+ < s.$($field).+ {
+                s.$($field).+ = mine.$($field).+;
+            })*
+        };
+    }
+    lower!(
+        join_max_paths,
+        order_max_items,
+        containment_max_items,
+        two_opt_budget,
+        two_opt_max_items,
+        offset_max_points,
+        max_hatch_lines,
+        qr.max_bytes,
+        qr.max_version,
+        qr.max_size_mm,
+        qr.max_lines,
+        qr.max_minutes,
+        barcode.max_chars,
+        barcode.max_width_mm,
+        barcode.max_lines,
+        barcode.max_minutes,
+        text.max_height_mm,
+        text.max_chars,
+        text.max_minutes,
+        trace.max_pixels,
+        trace.max_contours,
+        trace.max_segments,
+    );
+}
+
 /// The settings of a project over the settings of the person: how the work is done comes from the project, and the server, what is
 /// held back before a send, the interlocks and the profiles stay as the person has them. Limits are the lower of the two and the
 /// forbidden zones of both hold, so a project never loosens anything.
@@ -124,7 +199,12 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
         machine.max_power_percent = machine.max_power_percent.min(own.max_power_percent);
         machine.max_speed_mm_min = machine.max_speed_mm_min.min(own.max_speed_mm_min);
         machine.bed_mm = own.bed_mm.or(machine.bed_mm);
+        machine.s_max = machine.s_max.min(own.s_max);
+        machine.max_passes = machine.max_passes.min(own.max_passes);
     }
+    s.read.limits = lower_limits(s.read.limits, mine.read.limits);
+    s.live = narrower_live(s.live, mine.live);
+    lower_caps(&mut s, mine);
     s.profiles = mine.profiles.clone();
     s.profile = mine.profile.clone();
     s.frame.max_pilot_percent = s.frame.max_pilot_percent.min(mine.frame.max_pilot_percent);
@@ -304,17 +384,48 @@ impl Window {
         true
     }
 
+    /// The settings of the person: those kept aside while a project is in force, or those in force, with the limits that were typed
+    /// into the boxes of the window since.
+    fn person_settings(&self) -> Settings {
+        let mut mine = self.suite.own.as_deref().unwrap_or(&self.settings).clone();
+        let now = &self.settings.machine;
+        if let Ok((power, speed)) = self.limits() {
+            if power != now.max_power_percent {
+                mine.machine.max_power_percent = power;
+                mine.base_machine.max_power_percent = power;
+            }
+            if speed != now.max_speed_mm_min {
+                mine.machine.max_speed_mm_min = speed;
+                mine.base_machine.max_speed_mm_min = speed;
+            }
+        }
+        if let Some(s_max) = self.typed_s_max() {
+            if s_max != now.s_max {
+                mine.machine.s_max = s_max;
+                mine.base_machine.s_max = s_max;
+            }
+        }
+        mine
+    }
+
     fn suite_read(&self, path: &Path, held: &Opened) -> Result<Loaded, Status> {
-        let mine = self.suite.own.as_deref().unwrap_or(&self.settings);
-        let settings = match file_of(held, &held.settings)? {
+        let mine = self.person_settings();
+        // a file of a project is held to the same size as the file read from disk
+        let sized = |part: &Option<String>, max: u64| match file_of(held, part)? {
+            Some((rel, bytes)) if bytes.len() as u64 > max => Err(Status::Failed(format!(
+                "{BRANCH}/{rel}: the file is larger than {max} bytes"
+            ))),
+            found => Ok(found),
+        };
+        let settings = match sized(&held.settings, vconfig::MAX_CONFIG_BYTES)? {
             Some((rel, bytes)) => {
                 let theirs = vconfig::parse(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
-                Some((keep_my_limits(mine, theirs), bytes))
+                Some((keep_my_limits(&mine, theirs), bytes))
             }
             None => None,
         };
-        let library = match file_of(held, &held.materials)? {
+        let library = match sized(&held.materials, materials::MAX_FILE_BYTES)? {
             Some((rel, bytes)) => {
                 let library = materials::parse(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
@@ -338,7 +449,7 @@ impl Window {
             }),
             _ => None,
         };
-        let objects = match file_of(held, &held.objects)? {
+        let objects = match sized(&held.objects, crate::objects::MAX_FILE_BYTES)? {
             Some((rel, bytes)) => Some(
                 crate::objects::parse(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?,
@@ -371,8 +482,9 @@ impl Window {
         self.mode = Mode::Engrave;
         self.work_mode = Mode::Engrave;
         // the settings of the project of before go, and those of the person come back
-        if let Some(own) = self.suite.own.take() {
-            self.apply_settings(*own);
+        let mine = self.person_settings();
+        if self.suite.own.take().is_some() || loaded.settings.is_some() {
+            self.apply_settings(mine);
         }
         self.suite.settings = Source::Nothing;
         if let Some((settings, bytes)) = loaded.settings {
@@ -447,12 +559,12 @@ impl Window {
             }),
             programs: Vec::new(),
         };
-        // the project is a file that is passed on: the token of the server never goes into it
-        let has_token = contents
+        // the project is a file that is passed on: no secret of the server ever goes into it
+        let has_secret = contents
             .config
             .as_ref()
-            .is_some_and(|held| suitecore::sets_key(&held.bytes, "server_token"));
-        if has_token {
+            .is_some_and(|held| eh3dfile::secret_of(&held.bytes).is_some());
+        if has_secret {
             contents.config = None;
             notes.push(Said::plain(S::SettingsWithToken));
         }

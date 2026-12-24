@@ -39,6 +39,8 @@ const MAX_PROGRAM_BYTES: u64 = 256 << 20;
 /// A settings file or a library of materials larger than this is not put into a project.
 const MAX_SETTINGS_BYTES: u64 = 4 << 20;
 const DRAWING_DIR: &str = "drawing/";
+/// The secrets of the settings file: none of them goes into a project.
+const SECRET_KEYS: [&str; 2] = ["server_token", "server_station_key"];
 
 const KIT: BranchKit<'static> = BranchKit::new(BRANCH, FORMAT, MANIFEST, env!("CARGO_PKG_VERSION"));
 
@@ -123,6 +125,30 @@ fn describe(e: BranchError) -> String {
 
 fn said(notices: Vec<Notice>) -> Vec<String> {
     notices.iter().map(ToString::to_string).collect()
+}
+
+/// The secret a settings file gives a value to, in a setting or left in a comment. The explanations that the program and its examples
+/// write beside these keys are not secrets.
+pub(crate) fn secret_of(bytes: &[u8]) -> Option<&'static str> {
+    for line in String::from_utf8_lossy(bytes).split(['\n', '\r']) {
+        let line = line.to_ascii_lowercase();
+        for key in SECRET_KEYS {
+            for (at, _) in line.match_indices(key) {
+                let rest = line[at + key.len()..].trim_start();
+                let Some(value) = rest.strip_prefix('=').map(str::trim) else {
+                    continue;
+                };
+                let explained = line[..at].contains(['#', ';'])
+                    && (value.starts_with('(')
+                        || value.starts_with("the ")
+                        || value == "a-token-of-this-program");
+                if !value.is_empty() && !explained {
+                    return Some(key);
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The text of a settings file or of a library, as its loader reads it.
@@ -219,10 +245,10 @@ pub fn save_contents(
         None => None,
     };
     if let Some(held) = &contents.config {
-        // a project is a file that is passed on: the token of the server never goes into it
-        if eh3d_project::suiteview::sets_key(&held.bytes, "server_token") {
+        // a project is a file that is passed on: no secret of the server ever goes into it
+        if let Some(key) = secret_of(&held.bytes) {
             return Err(format!(
-                "{}: it holds server_token, the token of the server, so it is not put in the project (take the line out or leave the settings out)",
+                "{}: it holds {key}, a secret of the server, so it is not put in the project (take the line out or leave the settings out)",
                 held.name
             ));
         }
