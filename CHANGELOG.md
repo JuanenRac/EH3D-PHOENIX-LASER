@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.7] - Secrets kept out of projects, limits only tighten
+
 ### Fixed
 
 - **A project only tightens your limits, and takes no secret of the server (security, changes behaviour):** the settings of an `.eh3d` could raise `s_max`, `max_passes`, the range of `[live]`, the `[limits]` of reading and the caps of sizes and times; each is now the stricter of yours (with what is typed in the boxes) and of the project. The settings, materials and objects of a project have the size limits of the files on disk. `server_station_key`, like `server_token`, keeps a settings file out of a project, also when its value is left in a comment. Tests in `tests/suitewindow.rs`; nothing was tried on a laser.
