@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real laser, a real material or a real server: the G-code is checked by the program's own reader, the server is a stand-in, and the pictures for the marks are simulated.
 
-The register has 264 requirements: 223 implemented, 37 prototype, 4 planned and 0 validated. By progress: 223 done, 37 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 270 requirements: 229 implemented, 37 prototype, 4 planned and 0 validated. By progress: 229 done, 37 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -313,3 +313,9 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-262 | A counter kept in a file moves on only when the programs are written. | implemented | done | host-test | `tests/series_more::a_counter_that_a_file_keeps_moves_on_only_when_the_programs_are_written` | One program at a time: the file is not locked against a second one. |
 | PLAS-263 | Nesting goes on to further sheets, fills one with copies and leaves the zones of the settings free. | implemented | done | host-test | `tests/layout_more::what_does_not_fit_a_sheet_is_given_back_and_a_zone_is_left_free` | Command line only; nothing was cut. |
 | PLAS-264 | A program can be written stretched for the steps the controller has, for a rotary on a chuck or on rollers. | implemented | done | host-test | `tests/layout_more::the_command_writes_the_stretched_program_only_when_the_check_passes` | Tried on the simulated roller only. |
+| PLAS-265 | A picture can be engraved in grayscale: each dot takes a power between a least one and the one of the engraving, and white is not burnt. | implemented | done | host-test | `tests/raster_more::grayscale_burns_each_level_in_proportion_and_leaves_white_alone` | Off by default; the tone of a burnt picture was not tried on a material. |
+| PLAS-266 | A picture can be engraved with every line in the same direction. | implemented | done | host-test | `tests/raster_more::one_way_runs_every_line_from_left_to_right_with_the_laser_off_on_the_way_back` | Off by default; nothing was burnt. |
+| PLAS-267 | The returning lines of an engraving can be shifted to meet the others. | implemented | done | host-test | `tests/raster_more::the_offset_moves_only_the_returning_lines` | Zero by default; the offset is measured by the person, nothing was burnt. |
+| PLAS-268 | The burnt runs of an engraving can be shortened by the width of the beam. | implemented | done | host-test | `tests/raster_more::the_width_of_the_beam_shortens_each_run_once_at_each_end` | Zero by default; the width of a beam was not measured. |
+| PLAS-269 | A test program gives one filled square for each offset of the returning lines. | implemented | done | host-test | `tests/raster_more::the_offset_test_moves_the_returning_lines_of_each_square_by_its_offset` | Command line only; nothing was burnt. |
+| PLAS-270 | The preview can draw the dose that each place of the work gets. | implemented | done | host-test | `tests/raster_more::the_dose_adds_up_what_each_place_gets` | Command line only; a calculation from the program, not a measurement of a beam. |

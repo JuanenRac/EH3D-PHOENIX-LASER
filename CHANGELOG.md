@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Grayscale engraving:** `engrave --grayscale [--min-power P]`, `[raster] grayscale` in the settings and a box of the window give each dot a power between the least one and the one of the engraving, in proportion to how dark it is; white is not burnt and no dot gets more than the power asked. It is off by default. Tests in `tests/raster_more.rs`; no picture was burnt.
+
+- **Engraving in one direction:** `engrave --one-way`, `[raster] one_way` or the window runs every line from left to right. It is off by default. Tests in `tests/raster_more.rs`; nothing was burnt.
+
+- **Offset of the returning lines:** `engrave --scan-offset MM` (up to 2 mm either way), `[raster] scan_offset_mm` or the window shifts the lines that run from right to left, for the delay of a head that goes to and fro. It is zero by default. Tests in `tests/raster_more.rs`; no offset was measured on a machine.
+
+- **Width of the beam in engraving:** `engrave --dot-correction MM`, `[raster] dot_correction_mm` or the window takes that much off both ends of each burnt run (up to half a dot). It is zero by default. Tests in `tests/raster_more.rs`; no beam was measured.
+
+- **Test of the offset:** `phoenix-laser scantest` writes one filled square for each offset, within the limits of power and speed, and writes nothing that does not pass the check. Tests in `tests/raster_more.rs`; command line only, nothing was burnt.
+
+- **Map of the dose:** `preview --density CELL_MM` draws what each cell of the work gets from a program, in J/mm2 with `--laser-watts` and in seconds of full power without it. Tests in `tests/raster_more.rs`; it is a calculation from the program, not a measurement.
+
 ### Changed
 
 - **The tests also run as the 32-bit Windows release is built** (CI job `release-32bit`): the release profile with the overflow checks on, for `i686-pc-windows-msvc`, so that an integer that overflows or a size that does not fit in 32 bits fails the build.

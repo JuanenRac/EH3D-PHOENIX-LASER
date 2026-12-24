@@ -17,7 +17,7 @@ key = value
 key = value
 ```
 
-Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[interlocks]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
+Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[interlocks]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
 does not name, and also what every `[layer NAME]` starts from (wherever in the file `[defaults]` is written). The switches are `on` and `off`.
 
 The window keeps the arrangement of its panels in the same file, as lines that start with `dock.` (for example `dock.version=1`). The reader of the settings leaves those lines alone wherever they are, the window writes them back without touching any other line, and a line that is not a setting and does not start with `dock.` is still an error.
@@ -274,6 +274,20 @@ The tone curve of a picture before it becomes dots. It is the starting point of 
 | `auto_level` | off | the darkest level of the picture becomes black and the lightest becomes white |
 
 The keys of `[tone]` are `gamma`, `contrast`, `brightness`, `invert` and `auto_level`.
+
+### `[raster]`
+
+How the lines of a picture are burnt, by `phoenix-laser engrave` (when `--config` is given; the options of the command are applied over it) and by the window. With the default values the program is the same as without this section.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `grayscale` | off | each dot takes a power in proportion to how dark it is, instead of dots that are burnt or not; white is not burnt. `--dither` on the command line wins over it |
+| `min_power_percent` | 0 | the power of the lightest dot that is burnt, from 0 to the power of the engraving (percent of full power) |
+| `one_way` | off | every line runs from left to right |
+| `scan_offset_mm` | 0 | shift of the lines that run from right to left, from -2 to 2 mm; `phoenix-laser scantest` helps to choose it |
+| `dot_correction_mm` | 0 | taken off both ends of each burnt run, from 0 up to half a dot, for the width of the beam |
+
+The keys of `[raster]` are `grayscale`, `min_power_percent`, `one_way`, `scan_offset_mm` and `dot_correction_mm`.
 
 ### `[verify]`
 

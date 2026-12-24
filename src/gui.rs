@@ -909,7 +909,12 @@ impl App {
                 // the single power is not used while the grid of powers is
                 Key::FocusPower if self.win.focus_powers_given() => continue,
                 Key::Accel if !self.win.overscan_auto => continue,
-                Key::Threshold if self.win.kind != Kind::Threshold => continue,
+                Key::Threshold if self.win.grayscale || self.win.kind != Kind::Threshold => {
+                    continue
+                }
+                Key::MinPower if !self.win.grayscale => continue,
+                // every line runs the same way: there is no returning line to move
+                Key::ScanOffset if self.win.one_way => continue,
                 // the grid is made from the two lists, or from a material and its ladder
                 Key::Powers | Key::Feeds if self.win.cal_material.is_some() => continue,
                 Key::CalSteps | Key::CalSpread | Key::CalMinPower | Key::CalMinFeed
@@ -1105,17 +1110,28 @@ impl App {
             .default_open(true)
             .show(ui, |ui| {
                 self.fields_of(ui, Section::Image);
-                ui.label(Msg::Dither.tr(lang));
-                let mut kind = self.win.kind;
-                egui::ComboBox::from_id_salt("dither")
-                    .selected_text(kind.label().tr(lang))
-                    .show_ui(ui, |ui| {
-                        for k in Kind::ALL {
-                            ui.selectable_value(&mut kind, k, k.label().tr(lang));
-                        }
-                    });
-                if kind != self.win.kind {
-                    self.win.set_kind(kind);
+                let mut gray = self.win.grayscale;
+                if ui.checkbox(&mut gray, Msg::Grayscale.tr(lang)).changed() {
+                    self.win.set_grayscale(gray);
+                }
+                let mut one_way = self.win.one_way;
+                if ui.checkbox(&mut one_way, Msg::OneWay.tr(lang)).changed() {
+                    self.win.set_one_way(one_way);
+                }
+                // grayscale makes no dots, so there is no way of making them to choose
+                if !self.win.grayscale {
+                    ui.label(Msg::Dither.tr(lang));
+                    let mut kind = self.win.kind;
+                    egui::ComboBox::from_id_salt("dither")
+                        .selected_text(kind.label().tr(lang))
+                        .show_ui(ui, |ui| {
+                            for k in Kind::ALL {
+                                ui.selectable_value(&mut kind, k, k.label().tr(lang));
+                            }
+                        });
+                    if kind != self.win.kind {
+                        self.win.set_kind(kind);
+                    }
                 }
                 let mut invert = self.win.tone_invert;
                 if ui.checkbox(&mut invert, Msg::Invert.tr(lang)).changed() {

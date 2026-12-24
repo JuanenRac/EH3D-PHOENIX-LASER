@@ -11,7 +11,9 @@
 
 use crate::cli_args::{finish, flag, num, switch};
 use crate::{take_profile, whole};
-use eh3d_phoenix_laser::calibrate::{interval_test, kerf_from_gap, kerf_test, series, Grid, Kerf};
+use eh3d_phoenix_laser::calibrate::{
+    interval_test, kerf_from_gap, kerf_test, scan_offset_test, series, Grid, Kerf,
+};
 use eh3d_phoenix_laser::gcode_out::{header, sha256_hex, Header};
 use eh3d_phoenix_laser::grblcodes;
 use eh3d_phoenix_laser::grblset;
@@ -152,6 +154,68 @@ pub fn interval_job(mut args: Vec<String>) -> Result<(), String> {
         &format!("laser, S 0-{}, test of the spacing of the lines", g.s_max),
     )?;
     println!("{} squares written to {out}", spacings.len());
+    Ok(())
+}
+
+pub fn scan_test_job(mut args: Vec<String>) -> Result<(), String> {
+    let (s, config) = machine(&mut args)?;
+    let offsets = series(
+        &flag(&mut args, "--offsets")?.ok_or("--offsets is needed")?,
+        "--offsets",
+    )?;
+    let power = required(&mut args, "--power")?;
+    let feed = required(&mut args, "--feed")?;
+    safety::check_power("--power", power, s.machine.max_power_percent)?;
+    safety::check_speed("--feed", feed, s.machine.max_speed_mm_min)?;
+    let mut g = Grid {
+        s_max: s.machine.s_max,
+        ..Grid::default()
+    };
+    if let Some(v) = flag(&mut args, "--square-mm")? {
+        g.square_mm = num(&v, "--square-mm")?;
+    }
+    if let Some(v) = flag(&mut args, "--gap-mm")? {
+        g.gap_mm = num(&v, "--gap-mm")?;
+    }
+    let line = flag(&mut args, "--line-mm")?
+        .map(|v| num(&v, "--line-mm"))
+        .transpose()?
+        .unwrap_or(0.2);
+    let label = flag(&mut args, "--label-mm")?
+        .map(|v| num(&v, "--label-mm"))
+        .transpose()?;
+    let no_labels = switch(&mut args, "--no-labels");
+    if no_labels && label.is_some() {
+        return Err("--label-mm and --no-labels cannot be given together".into());
+    }
+    let label = (!no_labels).then_some(label.unwrap_or(2.0));
+    finish(&args, 1)?;
+    let out = args.first().ok_or("scantest needs an output file")?;
+    let program = scan_offset_test(
+        &offsets,
+        line,
+        power,
+        feed,
+        s.machine.overscan_mm,
+        &g,
+        label,
+    )?;
+    let program = s
+        .machine
+        .laser_mode
+        .apply(&program, s.machine.overscan_mm)?
+        .gcode;
+    write_checked(
+        out,
+        &config,
+        &s,
+        &program,
+        &format!(
+            "laser, S 0-{}, test of the offset of the returning lines",
+            g.s_max
+        ),
+    )?;
+    println!("{} squares written to {out}", offsets.len());
     Ok(())
 }
 

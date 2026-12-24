@@ -16,6 +16,7 @@ pub mod calibrate;
 pub mod commonmat;
 pub mod contract;
 pub mod cut;
+pub mod density;
 pub mod dither;
 pub mod dxf;
 pub mod eh3dfile;
