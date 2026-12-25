@@ -4,7 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+**No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.
+
+### Security
+
+- **`.eh3d` project files are read more strictly:** this version is built with EH3D-COMMON 0.5.3, so the checks of a project file and the reading of it always apply to the same content. Update to this version.
+
 ### Changed
+
+- The workflows build against the newest released versions of the sibling libraries of the suite.
 
 - **A key that is not known in the settings, materials or objects of a project no longer refuses the project:** the window opens it, tells each such key and leaves it out; saving keeps the files of the project with those keys. An unknown section, a bad value and every file of yours on disk are refused as before, and a project still only tightens your limits. Nothing was tried on a laser.
 
