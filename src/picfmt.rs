@@ -7,8 +7,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //! The shared reader of pictures (`eh3d-image`) reads a PGM and a PNG. A picture inside a project, or given to `engrave`, can also be a BMP, a GIF or a JPEG, so this module reads those into
 //! grey levels, written from the public description of the formats and nothing else. A BMP is read when it is not compressed (1, 4, 8, 24 or 32 bits) or run-length coded (4 or 8 bits); of a GIF only the first picture is read; a JPEG; a JPEG is read when it is of the
-//! sequential kind (baseline or extended, 8 bits, grey or three components, one scan) or of the progressive kind (spectral selection and successive approximation, at most 256 scans) and only
-//! its luminance is kept. Arithmetic and lossless JPEGs, a BMP with its own masks, a sequential picture of several scans and a CMYK picture are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
+//! sequential kind (baseline or extended, 8 bits, grey or three components, in one scan or in one scan for each component) or of the progressive kind (spectral selection and successive approximation, at most 256 scans) and only
+//! its luminance is kept. Arithmetic and lossless JPEGs, a BMP with its own masks, a sequential picture with scans of two of its three components and a CMYK JPEG are refused with `PHOENIX-LASER-LBRN2-BITMAP-FORMAT`; a damaged picture is `-DATA` and one with more pixels than the limit is `-PIXELS`,
 //! and the size is read from the header before anything is allocated. Nothing here ever reads outside of the bytes it is given.
 
 use crate::lbrn2_pic::{CODE_DATA, CODE_FORMAT, CODE_PIXELS};
@@ -929,6 +929,19 @@ fn decode_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                 at += used;
             }
             0xDA => {
+                // a picture whose components come one scan each: the ones that are not the luminance are passed over
+                if let Some((_, _, comps)) = frame.as_ref() {
+                    if seg.first() == Some(&1)
+                        && comps.len() > 1
+                        && seg.get(1) != Some(&comps[0].id)
+                    {
+                        if !comps.iter().any(|c| seg.get(1) == Some(&c.id)) {
+                            return Err(damaged("the scan names a component that is not there"));
+                        }
+                        at += entropy_len(&bytes[at..]);
+                        continue;
+                    }
+                }
                 let Some((w, h, mut comps)) = frame.take() else {
                     return Err(damaged("the JPEG has a scan before its frame"));
                 };
@@ -936,7 +949,7 @@ fn decode_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                     *seg.first()
                         .ok_or_else(|| damaged("the scan is cut short"))?,
                 );
-                if n != comps.len() {
+                if n != comps.len() && n != 1 {
                     return Err(refused("the JPEG has its components in several scans"));
                 }
                 if seg.len() < 1 + 2 * n + 3 {
@@ -954,21 +967,62 @@ fn decode_jpeg(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                         return Err(damaged("the scan names a table that is not there"));
                     }
                 }
-                return decode_scan(
+                if n == comps.len() {
+                    return decode_scan(
+                        &bytes[at..],
+                        w,
+                        h,
+                        &comps,
+                        &quant,
+                        &dc_tables,
+                        &ac_tables,
+                        restart,
+                        &zz,
+                    );
+                }
+                // the luminance alone: its blocks are not interleaved, and it may be smaller than the picture
+                let hmax = comps.iter().map(|c| c.h).max().unwrap_or(1);
+                let vmax = comps.iter().map(|c| c.v).max().unwrap_or(1);
+                let l = &comps[0];
+                let (lw, lh) = ((w * l.h).div_ceil(hmax), (h * l.v).div_ceil(vmax));
+                let alone = [Component {
+                    id: l.id,
+                    h: 1,
+                    v: 1,
+                    tq: l.tq,
+                    dc: l.dc,
+                    ac: l.ac,
+                }];
+                let small = decode_scan(
                     &bytes[at..],
-                    w,
-                    h,
-                    &comps,
+                    lw,
+                    lh,
+                    &alone,
                     &quant,
                     &dc_tables,
                     &ac_tables,
                     restart,
                     &zz,
-                );
+                )?;
+                let mut grey = Vec::with_capacity(w * h);
+                for y in 0..h {
+                    let sy = (y * l.v / vmax).min(lh.saturating_sub(1));
+                    for x in 0..w {
+                        grey.push(small.at((x * l.h / hmax).min(lw.saturating_sub(1)), sy));
+                    }
+                }
+                return Gray::new(w, h, grey);
             }
             _ => {}
         }
     }
+}
+
+/// How many bytes of entropy-coded data there are before the next marker (a stuffed zero and a restart marker are part of the data).
+fn entropy_len(data: &[u8]) -> usize {
+    data.windows(2)
+        .position(|p| p[0] == 0xFF && !matches!(p[1], 0x00 | 0xFF | 0xD0..=0xD7))
+        .unwrap_or(data.len())
 }
 
 /// The most scans a progressive JPEG may have (a real one has about ten; a bound against a file that repeats a scan for ever).

@@ -171,6 +171,224 @@ fn parts_of(shapes: &[Shape]) -> Vec<usize> {
         .collect()
 }
 
+/// The most sides of holes that are looked at while small parts are put into holes; what is left then stays out of them.
+const HOLE_BUDGET: usize = 40_000_000;
+
+/// A hole of a part: a closed outline on the layer of the outline of the part, right inside it, with nothing drawn in it.
+struct Hole {
+    host: usize,
+    shape: usize,
+    lo: Pt,
+    hi: Pt,
+    /// The boxes of the parts that were put in it.
+    used: Vec<(Pt, (f64, f64))>,
+}
+
+/// The sides of a stroke (the closing one too when it is closed).
+fn sides(s: &Shape) -> impl Iterator<Item = (Pt, Pt)> + '_ {
+    let n = s.pts.len();
+    let count = if s.closed { n } else { n.saturating_sub(1) };
+    (0..count).map(move |i| (s.pts[i], s.pts[(i + 1) % n]))
+}
+
+fn turn(a: Pt, b: Pt, c: Pt) -> f64 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+/// Whether two sides cross each other (an end that only touches is not a crossing).
+fn cross(a: (Pt, Pt), b: (Pt, Pt)) -> bool {
+    turn(a.0, a.1, b.0) * turn(a.0, a.1, b.1) < 0.0
+        && turn(b.0, b.1, a.0) * turn(b.0, b.1, a.1) < 0.0
+}
+
+/// Whether a side touches the box from `lo` to `hi`.
+fn side_in_box(a: Pt, b: Pt, lo: Pt, hi: Pt) -> bool {
+    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+    let d = (b.0 - a.0, b.1 - a.1);
+    for (p, q) in [
+        (-d.0, a.0 - lo.0),
+        (d.0, hi.0 - a.0),
+        (-d.1, a.1 - lo.1),
+        (d.1, hi.1 - a.1),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+        } else if p < 0.0 {
+            t0 = t0.max(q / p);
+        } else {
+            t1 = t1.min(q / p);
+        }
+    }
+    t0 <= t1
+}
+
+/// The first free place of a box of `size` in a hole, `gap` away from its outline and from the parts that are already in it, looking from the lower left corner.
+fn place_in_hole(
+    outline: &Shape,
+    hole: &Hole,
+    size: (f64, f64),
+    gap: f64,
+    budget: &mut usize,
+) -> Option<Pt> {
+    let room = (hole.hi.0 - hole.lo.0, hole.hi.1 - hole.lo.1);
+    if size.0 + 2.0 * gap > room.0 || size.1 + 2.0 * gap > room.1 {
+        return None;
+    }
+    let step = (room.0.max(room.1) / 200.0).max(0.25);
+    let cost = outline.pts.len() + hole.used.len() + 1;
+    // the box that must be clear is a hair smaller than the part with its gap, so that a part that fits exactly is taken
+    let slack = gap - 1e-7;
+    let mut y = hole.lo.1 + gap;
+    while y + size.1 + gap <= hole.hi.1 + 1e-9 {
+        let mut x = hole.lo.0 + gap;
+        while x + size.0 + gap <= hole.hi.0 + 1e-9 {
+            *budget = budget.checked_sub(cost)?;
+            let apart = hole.used.iter().all(|(at, d)| {
+                x + size.0 + gap <= at.0 + 1e-9
+                    || at.0 + d.0 + gap <= x + 1e-9
+                    || y + size.1 + gap <= at.1 + 1e-9
+                    || at.1 + d.1 + gap <= y + 1e-9
+            });
+            let lo = (x - slack, y - slack);
+            let hi = (x + size.0 + slack, y + size.1 + slack);
+            if apart
+                && inside(&outline.pts, (x + size.0 / 2.0, y + size.1 / 2.0))
+                && !sides(outline).any(|(a, b)| side_in_box(a, b, lo, hi))
+            {
+                return Some((x, y));
+            }
+            x += step;
+        }
+        y += step;
+    }
+    None
+}
+
+/// Puts small parts into the holes of larger ones, before the layout: a part that is moved into a hole belongs to the part with the hole from then on, so it goes wherever that part is
+/// laid. Only a part with a closed outline is moved, and only into a closed outline that is on the same layer as the outline of its part, right inside it and with nothing drawn in it
+/// (an engraved shape on another layer is never taken for a hole), `gap_mm` away from the outline of the hole and from the others in it, also turned a quarter when the settings let
+/// it. A part that was put in a hole is not given parts of its own. Returns the drawing and how many parts were put into holes.
+pub fn fill_holes(drawing: &Drawing, s: &NestSettings) -> Result<(Drawing, usize), String> {
+    s.validate()?;
+    if drawing.shapes.len() > MAX_SHAPES {
+        return Err(format!(
+            "the drawing has {} strokes: nesting takes at most {MAX_SHAPES}",
+            drawing.shapes.len()
+        ));
+    }
+    if drawing
+        .shapes
+        .iter()
+        .any(|x| x.pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()))
+    {
+        return Err("a point of the drawing is not a number".to_string());
+    }
+    let shapes = &drawing.shapes;
+    let root = parts_of(shapes);
+    let mut members: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for (i, r) in root.iter().enumerate() {
+        if !shapes[i].pts.is_empty() {
+            members.entry(*r).or_default().push(i);
+        }
+    }
+    if members.len() > MAX_PARTS {
+        return Err(format!(
+            "the drawing has {} parts: nesting takes at most {MAX_PARTS}",
+            members.len()
+        ));
+    }
+    let outline = |i: usize| shapes[i].closed && shapes[i].pts.len() >= 3;
+    let mut boxes: std::collections::BTreeMap<usize, Box2> = Default::default();
+    for (r, of) in &members {
+        let pts = of.iter().flat_map(|&i| shapes[i].pts.iter().copied());
+        if let Some((lo, hi)) = bounds_of(pts) {
+            boxes.insert(*r, Box2 { lo, hi });
+        }
+    }
+    let mut holes: Vec<Hole> = Vec::new();
+    for (&r, of) in &members {
+        if !outline(r) {
+            continue;
+        }
+        for &i in of {
+            if i == r || !outline(i) || shapes[i].layer != shapes[r].layer {
+                continue;
+            }
+            let empty = of.iter().filter(|&&j| j != r && j != i).all(|&j| {
+                !shapes[j].pts.iter().any(|&p| inside(&shapes[i].pts, p))
+                    && !(outline(j) && inside(&shapes[j].pts, shapes[i].pts[0]))
+                    && !sides(&shapes[j]).any(|a| sides(&shapes[i]).any(|b| cross(a, b)))
+            });
+            if let Some(b) = box_of(&shapes[i]).filter(|_| empty) {
+                holes.push(Hole {
+                    host: r,
+                    shape: i,
+                    lo: b.lo,
+                    hi: b.hi,
+                    used: Vec::new(),
+                });
+            }
+        }
+    }
+    let area = |r: &usize| boxes.get(r).map_or(0.0, |b| b.w() * b.h());
+    let mut order: Vec<usize> = members.keys().copied().collect();
+    order.sort_by(|a, b| area(b).total_cmp(&area(a)).then(a.cmp(b)));
+    let mut out = drawing.clone();
+    let mut moved: Vec<(usize, usize)> = Vec::new();
+    let mut budget = HOLE_BUDGET;
+    for part in order {
+        if !outline(part) {
+            continue;
+        }
+        let Some(&b) = boxes.get(&part) else { continue };
+        let mut ways = vec![((b.w(), b.h()), false)];
+        if s.rotate == Rotate::Quarter {
+            ways.push(((b.h(), b.w()), true));
+        }
+        let mut found = None;
+        'holes: for (at, hole) in holes.iter().enumerate() {
+            if hole.host == part || moved.iter().any(|&(p, _)| p == hole.host) {
+                continue;
+            }
+            for &(size, turned) in &ways {
+                if let Some(to) =
+                    place_in_hole(&shapes[hole.shape], hole, size, s.gap_mm, &mut budget)
+                {
+                    found = Some((at, to, size, turned));
+                    break 'holes;
+                }
+            }
+        }
+        let Some((at, to, size, turned)) = found else {
+            continue;
+        };
+        for &i in members.get(&part).into_iter().flatten() {
+            out.shapes[i].pts = shapes[i]
+                .pts
+                .iter()
+                .map(|p| {
+                    let (px, py) = (p.0 - b.lo.0, p.1 - b.lo.1);
+                    if turned {
+                        (to.0 + py, to.1 + (b.w() - px))
+                    } else {
+                        (to.0 + px, to.1 + py)
+                    }
+                })
+                .collect();
+        }
+        holes[at].used.push((to, size));
+        moved.push((part, holes[at].host));
+    }
+    // every part that was moved must now be seen as a piece of the part with the hole, or the layout would tear them apart
+    let after = parts_of(&out.shapes);
+    if moved.iter().any(|&(part, host)| after[part] != after[host]) {
+        return Err("a part could not be kept inside its hole: nothing was laid out".to_string());
+    }
+    Ok((out, moved.len()))
+}
+
 /// Lays the parts of `drawing` out on the sheet. A drawing with nothing in it, or a part that does not fit the sheet, is an error and nothing is changed.
 pub fn nest(drawing: &Drawing, s: &NestSettings) -> Result<Nested, String> {
     nest_boxes(drawing, s, &[], None)

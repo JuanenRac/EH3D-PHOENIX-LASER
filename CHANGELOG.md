@@ -4,11 +4,23 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The book of presets is on by default (changes behaviour):** the window keeps the links of the layers in `presets-phoenix-laser.cfg` of your settings folder; `[presets] book = none` keeps none and a path names another file. A project of the suite still cannot name it. Tests in `tests/winpanes.rs` and `tests/suitewindow.rs`.
+
 ### Added
+
+- **Air assist in the program:** `[machine] air_command = m7|m8` (none by default) together with `air = on` in a layer (off by default) writes the word and `M9` round the layer; a project never sets the word. The server of the suite takes `M8`, not `M7`. Tests in `tests/outputs.rs`; no air was switched.
+
+- **Post-processors:** `phoenix-laser post` writes a program again for Smoothieware, Marlin or a description of your own made of data only, which cannot turn the laser on; nothing is sent. Tests in `tests/outputs.rs`; never tried on a controller.
+
+- **Small parts into holes:** `nest --in-holes` and a box of the Nest window (off by default). Tests in `tests/outputs.rs`; nothing was cut.
+
+- **More picture files:** a sequential JPEG with one scan for each component, and a TIFF in CMYK of 8 bits or in colour of 16 bits. Tests in `tests/picformats.rs` and `tests/images_more.rs`.
 
 - **Camera panel in the window (simulator):** a panel over the bed that draws a simulated picture of the board of `[camera]`, calibrates it, shows it as seen or from straight above and draws the edge of the bed and the box of the work over it, with one notice in a corner of the picture that it is simulated. No camera is read. Words in the eight languages. Tests in `src/wincamera.rs`; not looked at on a screen.
 
-- **Links of the presets kept:** `[presets] book` (none by default) names the book that the window reads, writes after every change of a preset or a link and uses to give the linked layers their values again when a drawing is opened. A file that cannot be read is told and never written over. Tests in `tests/winpanes.rs`.
+- **Links of the presets kept:** `[presets] book` names the book that the window reads, writes after every change of a preset or a link and uses to give the linked layers their values again when a drawing is opened. A file that cannot be read is told and never written over. Tests in `tests/winpanes.rs`.
 
 - **Macros of the person:** `[macros] file` (none by default) gives the window buttons that send lines of your own to the machine of the server; a list of allowed words keeps any macro from turning the laser on, and each press is armed first. Tests in `tests/macros.rs`; never tried on a controller.
 

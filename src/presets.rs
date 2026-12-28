@@ -87,6 +87,7 @@ impl Preset {
             power_percent: self.power_percent,
             speed_mm_min: self.speed_mm_min,
             passes: self.passes,
+            air: self.air_assist.unwrap_or(base.air),
             ..*base
         }
     }

@@ -199,6 +199,19 @@
           }
         },
         {
+          "name": "postproc.rs",
+          "desc": {
+            "en": "post-processors: a program written again for another firmware, from data only",
+            "es": "posprocesadores: un programa reescrito para otro firmware, solo a partir de datos",
+            "de": "Postprozessoren: ein Programm für eine andere Firmware neu geschrieben, nur aus Daten",
+            "fr": "post-processeurs : un programme réécrit pour un autre micrologiciel, à partir de données seules",
+            "it": "post-processori: un programma riscritto per un altro firmware, solo da dati",
+            "ja": "ポストプロセッサ：データだけから別のファームウェア向けにプログラムを書き直す",
+            "zh": "后处理器：仅凭数据把程序改写给另一种固件",
+            "pt": "pós-processadores: um programa reescrito para outro firmware, apenas a partir de dados"
+          }
+        },
+        {
           "name": "rotary.rs",
           "desc": {
             "en": "the rotary: a program played on a simulated roller in place of the Y axis",
@@ -1659,6 +1672,19 @@
             "ja": "ウィンドウのプリセット・ライブ調整・記録を画面なしで試験",
             "zh": "窗口的预设、实时调整和日志，无需屏幕",
             "pt": "predefinições, ajuste em direto e diário da janela, sem ecrã"
+          }
+        },
+        {
+          "name": "outputs.rs",
+          "desc": {
+            "en": "tests of the air assist words, the post-processors and the parts put into holes",
+            "es": "pruebas del aire asistido, los posprocesadores y las piezas metidas en agujeros",
+            "de": "Tests der Blasluft, der Postprozessoren und der Teile in Löchern",
+            "fr": "essais de l'air d'assistance, des post-processeurs et des pièces placées dans les trous",
+            "it": "prove dell'aria di assistenza, dei post-processori e dei pezzi messi nei fori",
+            "ja": "エアアシスト、ポストプロセッサ、穴への部品配置のテスト",
+            "zh": "吹气辅助、后处理器和放入孔内零件的测试",
+            "pt": "testes do ar assistido, dos pós-processadores e das peças colocadas em furos"
           }
         }
       ]

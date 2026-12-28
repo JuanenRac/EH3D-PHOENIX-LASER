@@ -6,7 +6,7 @@ EH3D-PHOENIX-LASER works on a computer: the command line engraves pictures, cuts
 
 ## Recent work
 
-A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only. The window has a panel of that camera, a simulator, and can keep the links of the presets in the book that the settings name.
+A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only. The window has a panel of that camera, a simulator, and keeps the links of the presets in a book in the settings folder of the person (on by default). Air assist words (off by default), post-processors for two other firmwares, small parts put into holes (off by default) and two more kinds of picture files were added; none of it was tried on a machine.
 
 The window repeats a drawing in a grid and writes its extra passes into the settings file, and `server vector` sends tabs or a perforation to a server that takes them. None of it was tried on a machine or seen on a screen by a person.
 
@@ -22,7 +22,7 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 280 requirements: 237 implemented, 39 prototype, 4 planned and 0 validated. By progress: 237 done, 39 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 286 requirements: 242 implemented, 40 prototype, 4 planned and 0 validated. By progress: 242 done, 40 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -38,7 +38,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## Known technical debt and omitted tests
 
-* 1507 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
+* 1529 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
 * Nothing has been burnt: the checks read the program as text and the server is a stand-in.
 * The window has not been looked at on a screen by a person.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol.

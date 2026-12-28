@@ -538,6 +538,7 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     let entries = t.u16(directory)?;
     let (mut w, mut h, mut bits, mut compression, mut photometric) = (0, 0, 1, 1, None);
     let (mut spp, mut rows, mut planar, mut predictor, mut orientation) = (1, usize::MAX, 1, 1, 1);
+    let mut ink_set = 1;
     let (mut offsets, mut counts, mut map, mut alpha) = (Vec::new(), Vec::new(), Vec::new(), false);
     for i in 0..entries {
         let e = directory + 2 + 12 * i;
@@ -564,6 +565,7 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             284 => planar = one()?,
             317 => predictor = one()?,
             320 => map = t.values(e, 3 * 256)?,
+            332 => ink_set = one()?,
             322..=325 => return Err(refused("a TIFF in tiles is not read")),
             338 => alpha = matches!(one()?, 1 | 2),
             _ => {}
@@ -575,8 +577,10 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     claim(w, h, max_pixels)?;
     let kind_ok = match photometric {
         0 | 1 => matches!(bits, 1 | 4 | 8 | 16) && (spp == 1 || (spp == 2 && bits == 8)),
-        2 => bits == 8 && matches!(spp, 3 | 4),
+        2 => matches!(bits, 8 | 16) && matches!(spp, 3 | 4),
         3 => matches!(bits, 4 | 8) && spp == 1 && map.len() == 3 << bits,
+        // cyan, magenta, yellow and black; other sets of inks are not read
+        5 => bits == 8 && spp == 4 && ink_set == 1,
         _ => false,
     };
     if !kind_ok || planar != 1 {
@@ -645,6 +649,11 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                     } else {
                         v
                     }
+                }
+                5 => {
+                    let paper = 255 - u32::from(sample(3));
+                    let c = |k: usize| ((255 - u32::from(sample(k))) * paper / 255) as u8;
+                    luma(c(0), c(1), c(2))
                 }
                 3 => {
                     let (i, n) = (usize::from(sample(0)), 1usize << bits);

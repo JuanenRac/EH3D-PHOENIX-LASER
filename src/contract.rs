@@ -154,6 +154,13 @@ pub static ENTRIES: &[Entry] = &[
     },
     Entry {
         section: "layer",
+        key: "air",
+        kind: Kind::Switch,
+        default: "off",
+        safety: false,
+    },
+    Entry {
+        section: "layer",
         key: "order",
         kind: Kind::Number,
         default: "0",
@@ -434,6 +441,13 @@ pub static ENTRIES: &[Entry] = &[
     },
     Entry {
         section: "machine",
+        key: "air_command",
+        kind: Kind::Word,
+        default: "none",
+        safety: true,
+    },
+    Entry {
+        section: "machine",
         key: "preview_theme",
         kind: Kind::Word,
         default: "normal",
@@ -625,7 +639,7 @@ pub static ENTRIES: &[Entry] = &[
         section: "presets",
         key: "book",
         kind: Kind::Text,
-        default: "none",
+        default: "default",
         safety: true,
     },
     Entry {

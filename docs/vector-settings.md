@@ -95,7 +95,7 @@ head runs `overscan_mm` past each end of a line so that it is at speed when the 
 The program starts with `G21`, `G90` and `M4 S0` (dynamic power, as the engraving of a picture; see `laser_mode` below for constant power), moves with `G0 ... S0` while it travels, writes `S` on the first move of every cut, puts the laser off
 with `S0` after it and ends with `M5` and `M2`. Before it leaves the program, every line is checked, and a program that fails is never given:
 
-* only the words the program writes are allowed (`G0 G1 G21 G90 M4 M5 M2 X Y Z F S`); a number that is not finite is refused;
+* only the words the program writes are allowed (`G0 G1 G21 G90 M4 M5 M7 M8 M9 M2 X Y Z F S`, and `M3` in constant power); a number that is not finite is refused;
 * `S` is never more than `s_max` and never less than 0, and a power that rounds to `S0` is refused (it would not cut);
 * the laser is never on during a `G0` move or a move of the focus, and a `G1` move with the laser on needs a speed (`F` more than 0);
 * no move goes outside of the bed when `bed_x_mm` and `bed_y_mm` are given (the overscan counts);
@@ -103,6 +103,22 @@ with `S0` after it and ends with `M5` and `M2`. Before it leaves the program, ev
 
 The file written by the commands and by the window has the same header as the one of a picture (generator, units, source with its SHA-256, tools) and is never written over the drawing or
 the settings file it is made from.
+
+## Air assist
+
+Nothing switches the air on unless both say so: `air_command = m7` or `m8` in `[machine]` (the word your controller and wiring use; `none` by default) and `air = on` in the layer (off by default). The program then writes `M7` or `M8` before the block of the layer and `M9` when a layer without air follows and before the end. A layer that asks for air on a machine with no `air_command` is told in a note. A project of the suite never changes `air_command`: yours holds. The EH3D server takes `M8` and `M9` in a laser program and refuses `M7` at present, so choose `m8` for a program that goes to it. The window has no box for the air of a layer: it is written in the settings file. No air was switched on a machine.
+
+## Post-processors
+
+`phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE` writes a program of this application again for another firmware. It only writes a file: nothing is sent, and no result was tried on a controller, so read it and check the words with your firmware before running it.
+
+The program is checked first, as any other. The power is written on every `G1`, as the firmware counts it, and never rounded up (a burn that would become 0 is an error); every `G0` carries `S0`; the result is read back with the parser of the suite. `smoothie` counts the power from 0 to 1, `marlin` from 0 to 255 with its inline mode (`M3 I S0`); both write `M8` and `M9` for the air.
+
+A file of your own (at most 64 KiB) has one `key = value` for each line: `base` (`smoothie` or `marlin`, what the rest starts from), `name`, `power_max`, `decimals`, `start`, `end`, `air_on` and `air_off`; `|` separates the lines of a value. It is data and never a script, and it cannot turn the laser on: `start` and `end` may only hold `G21`, `G90`, `M2`, `M3 S0`, `M4 S0` (with `I`), `M5`, `M7`, `M8`, `M9` and `M400`, and the air keys `M7`, `M8` and `M9`.
+
+## Small parts in holes
+
+`phoenix-laser nest ... --in-holes` (and the box of the Nest window; off by default) first puts small parts into the holes of larger ones and then lays the sheet out. A hole is a closed contour of the same layer as the outline round it, with nothing inside it; the part keeps the `--gap` to its edge and to the other parts, and turns a quarter only when `--rotate quarter` allows it. Nothing was cut from such a sheet.
 
 ## Dynamic and constant power
 
@@ -192,9 +208,10 @@ comments replaced by `_`.
 | `laser_mode` | m4 | `m4` (dynamic power) or `m3` (constant power, which needs `overscan_mm` above 0): see "Dynamic and constant power" |
 | `laser_class` | none | the class of the laser as its maker states it (`1`, `1C`, `1M`, `2`, `2M`, `3R`, `3B`, `4` or `none`), told in the report; the program cannot check it |
 | `preview_theme` | normal | `normal` or `goggles_450nm` (no blue, for orange goggles): the colours of the preview of the window |
+| `air_command` | none | the word that switches the air assist on in this machine: `none`, `m7` or `m8`: see "Air assist" |
 | `profile` | none | the name of the `[profile NAME]` that is the machine (see below); `--profile` of the commands chooses another |
 
-The keys of `[machine]` are `s_max`, `overscan_mm`, `rapid_mm_min`, `laser_watts`, `origin_x`, `origin_y`, `focus_z_mm`, `bed_x_mm`, `bed_y_mm`, `max_passes`, `max_power_percent`, `max_speed_mm_min`, `laser_mode`, `laser_class`, `preview_theme` and `profile`.
+The keys of `[machine]` are `s_max`, `overscan_mm`, `rapid_mm_min`, `laser_watts`, `origin_x`, `origin_y`, `focus_z_mm`, `bed_x_mm`, `bed_y_mm`, `max_passes`, `max_power_percent`, `max_speed_mm_min`, `laser_mode`, `laser_class`, `preview_theme`, `air_command` and `profile`.
 
 In the window, a box holds `laser_watts` (the settings file and a machine profile fill it, and 0 means it is not known): the preview of what the window works out or opens then tells the energy that the program burns and its mean power, as `phoenix-laser preview --laser-watts` does.
 
@@ -376,7 +393,7 @@ The window shows one button for each macro; it works only after the box that let
 
 | Key | Default | What it is |
 | --- | --- | --- |
-| `book` | none | the book of presets where the window keeps the links of the layers; a relative path starts where the program is run |
+| `book` | default | the book of presets where the window keeps the links of the layers: `default` is `presets-phoenix-laser.cfg` in your settings folder (`%APPDATA%\EH3D` on Windows, `$XDG_CONFIG_HOME/eh3d` or `~/.config/eh3d` elsewhere), `none` keeps no book, and a path names a file of yours (a relative one starts where the program is run) |
 
 The window reads the book when it loads the settings, gives the linked layers the values of their presets again when a drawing is opened and writes the book after every preset made or changed and every link made or cut. A book that is not there yet is made at the first change; a file that cannot be read is told and never written over. The folders of `[paths] allowed` hold for it. The command line does not read this key: it takes `--presets BOOK`. A project of the suite never names this file, nor the one of `[macros]`: the ones of your own settings hold.
 
@@ -589,6 +606,7 @@ In the window, the live adjustment can write the adjusted power and speed into t
 | `hatch_angle` | 0 | -360 to 360 | degrees |
 | `hatch_spacing` | 0.1 | 0.01 to 5 | mm between the lines |
 | `hatch_cross` | off | `on`, `off` | fill a second time with lines at right angles to the first ones (`hatch_angle` + 90 degrees), in every pass; the limit of lines holds over each set |
+| `air` | off | `on`, `off` | the air assist blows while this layer is worked (with `air_command` in `[machine]`) |
 | `order` | 0 | any whole number | the layers of a kind are done from the lowest |
 
 ### `[sublayer LAYER/LABEL]`: an extra pass over a layer

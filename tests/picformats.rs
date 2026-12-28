@@ -664,3 +664,66 @@ fn a_run_length_coded_bmp_is_read_and_what_it_passes_over_is_paper() {
     // from the top is not something a run-length coded BMP does
     assert!(from_bmp(&coded(4, -1, 8, 1, &grey, &[0, 1]), LIMIT).is_err());
 }
+
+/// Three components with the chroma at half size, one scan for each; the luminance first or last.
+fn scans_apart(
+    w: usize,
+    h: usize,
+    pixel: &dyn Fn(usize, usize) -> u8,
+    luma_first: bool,
+) -> Vec<u8> {
+    let interleaved = jpeg(w, h, pixel, true, 0);
+    let at = interleaved
+        .windows(2)
+        .position(|p| p == [0xFF, 0xDA])
+        .unwrap();
+    let mut file = interleaved[..at].to_vec();
+    let zz = zigzag();
+    let scan = |id: u8, blocks: &[[i32; 64]]| {
+        let mut out = segment(0xDA, &[1, id, 0x00, 0, 63, 0]);
+        let mut wr = Writer {
+            out: Vec::new(),
+            acc: 0,
+            n: 0,
+        };
+        let mut pred = 0;
+        for b in blocks {
+            put_block(&mut wr, b, &mut pred, &zz);
+        }
+        wr.align();
+        out.extend(wr.out);
+        out
+    };
+    let mut luma = Vec::new();
+    for by in 0..h.div_ceil(8) {
+        for bx in 0..w.div_ceil(8) {
+            let mut block = [[0f32; 8]; 8];
+            for (y, row) in block.iter_mut().enumerate() {
+                for (x, v) in row.iter_mut().enumerate() {
+                    *v = f32::from(pixel((bx * 8 + x).min(w - 1), (by * 8 + y).min(h - 1)));
+                }
+            }
+            luma.push(forward(&block));
+        }
+    }
+    let chroma = vec![[0; 64]; w.div_ceil(2).div_ceil(8) * h.div_ceil(2).div_ceil(8)];
+    let parts = [scan(1, &luma), scan(2, &chroma), scan(3, &chroma)];
+    let order: [usize; 3] = if luma_first { [0, 1, 2] } else { [1, 2, 0] };
+    for k in order {
+        file.extend(&parts[k]);
+    }
+    file.extend_from_slice(&[0xFF, 0xD9]);
+    file
+}
+
+#[test]
+fn a_sequential_jpeg_with_one_scan_for_each_component_gives_its_luminance() {
+    for luma_first in [true, false] {
+        let file = scans_apart(30, 20, &pattern, luma_first);
+        let g = from_jpeg(&file, LIMIT).unwrap();
+        close(&g, 30, 20, &pattern, 2);
+        for len in 0..file.len() {
+            let _ = from_jpeg(&file[..len], LIMIT);
+        }
+    }
+}

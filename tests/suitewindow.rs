@@ -697,7 +697,19 @@ fn a_project_never_names_a_file_of_macros_or_a_book_of_presets_for_the_window() 
     let mut w = Window::new(Lang::En);
     assert!(w.suite_open(&project), "{:?}", w.status);
     assert_eq!(w.settings.macros_file, "");
-    assert_eq!(w.settings.presets_book, "");
+    assert_eq!(w.settings.presets_book, "default");
     assert!(w.macro_list.is_empty() && w.macro_note.is_none());
     assert_eq!(w.presets_pane.kept, None);
+}
+
+#[test]
+fn a_project_leaves_the_default_book_of_the_person_where_it_is() {
+    let dir = folder("default_book");
+    let project = project_with(&dir, "named", "[presets]\nbook = theirs.cfg\n");
+    let mut w = Window::new(Lang::En);
+    w.set_book_home(Some(dir.join("mine")));
+    assert!(w.suite_open(&project), "{:?}", w.status);
+    assert_eq!(w.settings.presets_book, "default");
+    assert!(!dir.join("theirs.cfg").exists());
+    assert!(!dir.join("mine").exists(), "nothing is written by opening");
 }

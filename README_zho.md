@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1505 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1521 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.2.8` |
 | 成熟度 | 可用 |
-| 测试 | 1505 |
+| 测试 | 1521 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1505 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1521 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -107,7 +107,7 @@ GPL-3.0-or-later - see LICENSE
 * **测试文件、旧版工程格式与文本形式的预设**（`src/testfiles.rs`、`src/presets.rs`、`src/dxf.rs`、`src/lbrn2.rs`）：DXF 读取器会画出 `HATCH` 和 `SOLID` 的轮廓；`.lbrn` 工程（旧格式，路径以 `V` 和 `P` 元素书写）与 `.lbrn2` 一样被读取，其中的文字用笔画字体绘制；`--project-layers` 在命令行中给工程的图层带来功率、速度和遍数；`calibrate` 接受范围（`--powers 20:80:20`）；`phoenix-laser matrix` 把功率对速度的矩阵写成工程，每一对一个图层；`phoenix-laser ytest` 写出显示 Y 轴指向的工程；预设簿以文本保存，由 `phoenix-laser presets` 列出。尚未烧制任何东西：矩阵和 Y 轴测试都没有在其他程序中打开过。
 * **面板窗口**（`src/panels.rs`、`src/gui.rs`）：窗口是套件的面板框架（`eh3d-dock`）：十三个面板（附件、视图、图层、作业设置、属性、库、材料、取景、机器、模拟与时间、作业、报告和控制台）可以移除、放回、移动、合并为标签页、浮动、折叠和最大化；四个按任务而不是按经验水平划分的工作区（准备、运行、检查、紧凑）；包含文件、编辑、视图、工具、窗口和帮助的菜单栏；作业的停止按钮和联锁状态位于所有面板之外，因此任何工作区都无法隐藏它们。布局以 `dock.` 开头的行保存在设置文件中，设置读取器会忽略这些行。面板、工作区和菜单是带测试的数据；窗口还没有人在屏幕上看过。
 * **四个视图的功能区**（`src/gui/ribbon.rs`、`src/gui/ribbonui.rs`、`src/gui/ribbonwin.rs`）：**准备**、**检查**、**运行**和**机器**，每个任务一个，取代旧的按钮栏。每个按钮都有专为本程序绘制的图案和文字，使用程序的绯红色，会响应指针，并且只在有用时才出现。急停是每个视图的第一个按钮，位于所有窗口之上，和以前一样，只有在跟踪服务器上的作业时才能按下；该作业的暂停与继续也在功能区中。尚不存在的功能列在单独的窗口里，其中没有可按的内容（`docs/NOT_YET.md`）。这段代码是在没有编译器的情况下写成的：尚未构建、运行，也没有在屏幕上看过。
-* **窗口中与图层关联的预设、实时调整和作业日志**（`src/winpresets.rs`、`src/winlive.rs`、`src/winjournal.rs`、`src/gui/toolwin.rs`）：预设簿从专用文件读取并写入（绝不覆盖其他文件），预设可复制到图层或与图层关联（关联的图层被手动修改时窗口会提示），预设的修改要么到达所有关联图层，要么一个也不到达。实时调整把降低后的功率和速度写入图层表；只有在 `[live]` 让范围超过 100 % 时才会提高，需要对所输入的百分比确认，且绝不超过机器或服务器的上限。作业日志为已计算出的确切程序添加一行，附检查结论；一行只是某人声称已雕刻的内容，并不证明什么。“发送到运行中的作业”按钮（以及 `server adjust`）会请求服务器在其为该作业给出的范围内修改正在运行的作业，提高功率或放慢激光头的调整需先确认；仅在服务器替身上试过。在没有编译器的情况下写成：尚未构建或运行。在设置文件中写入 `[presets] book`（默认没有）后，窗口会读取该预设簿、把每个链接写入其中，并在打开图纸时把数值重新赋给链接的图层。
+* **窗口中与图层关联的预设、实时调整和作业日志**（`src/winpresets.rs`、`src/winlive.rs`、`src/winjournal.rs`、`src/gui/toolwin.rs`）：预设簿从专用文件读取并写入（绝不覆盖其他文件），预设可复制到图层或与图层关联（关联的图层被手动修改时窗口会提示），预设的修改要么到达所有关联图层，要么一个也不到达。实时调整把降低后的功率和速度写入图层表；只有在 `[live]` 让范围超过 100 % 时才会提高，需要对所输入的百分比确认，且绝不超过机器或服务器的上限。作业日志为已计算出的确切程序添加一行，附检查结论；一行只是某人声称已雕刻的内容，并不证明什么。“发送到运行中的作业”按钮（以及 `server adjust`）会请求服务器在其为该作业给出的范围内修改正在运行的作业，提高功率或放慢激光头的调整需先确认；仅在服务器替身上试过。在没有编译器的情况下写成：尚未构建或运行。在设置文件中写入 `[presets] book`（默认启用：设置文件夹中的一个文件）后，窗口会读取该预设簿、把每个链接写入其中，并在打开图纸时把数值重新赋给链接的图层。
 * **通用材料数据库的起始点**（`src/commonmat.rs`，特性 `common-machining`）：材料、激光类型（二极管或 CO2）、切割或雕刻、激光功率（瓦）和厚度会给出通用数据库中的功率、速度和遍数，按原样使用，并始终显示“尚未在机器上试过”的提示；当材料不能接触激光时会给出原因（此时没有答案）。超出数据库已知范围同样没有答案，绝不猜测。该特性默认启用（构建固定到带有 `machining` 模块的 EH3D-COMMON 版本）；使用 `--no-default-features` 则不包含它。
 * **子图层**（`src/sublayers.rs`，设置文件中的 `[sublayer 图层/标签]`）：一个图层可以加工多次，例如先填充再描边，每个道次有自己的模式、功率、速度、道次数、焦点步进和填充线。子图层从其图层的设置开始，并像图层一样受机器上限约束（错误会指出图层和标签，不会悄悄降低数值）；作业先雕刻后切割，各类按其 `order` 排序，`layers` 会列出各道次及其用时。服务器只收到图层，并会说明这一点。
 * **作业放在哪里、边框和用时**（`src/job.rs`，设置文件中的 `[job]`）：作业以其外框的九个点之一（`anchor`）定位，或用 `align = page` 保持绘制时的位置；作业边框是加上 `[frame]` 边距的外框，在激光关闭时描出，若会超出工作台则被拒绝；用时是一个区间，从每段移动按自身进给且不减速，到预览中按 `accel_mm_s2` 在每个拐角减速的时间，两者都包含各道次。
@@ -121,7 +121,8 @@ GPL-3.0-or-later - see LICENSE
 * **宏与橙色护目镜视图** (`src/macros.rs`, `src/window.rs`): `[macros] file`（默认无）让窗口出现把自定义指令发送到服务器所接机器的按钮；只允许 `G0` 移动、延时、单位和气泵，因此任何宏都无法开启激光，每次按下前都需先授权。 `[machine] preview_theme = goggles_450nm`（或窗口中的勾选框）以不含蓝色的方式绘制预览，适用于 450 nm 二极管激光。仅限模拟器：未在任何控制器上试验，也未戴护目镜查看过。
 * **阵列复制、作业日志与控制器变化**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` 按给定间距将图纸排成阵列复制并写为 SVG 或 DXF，可像其他图纸一样切割；`phoenix-laser journal` 仅在要求时记录程序的 SHA-256、是否通过检查、材料和记录人，并能找回完全相同的程序；`controller --compare` 列出两次保存的 `$$` 应答之间的变化，影响光束的设置排在前面。日志中的一行并不证明已经加工，且未在任何机器上试过。 在设置中使用 `[journal] auto = on`（默认关闭）时，写出或发送程序后也会自动记一行；不是日志的文件绝不会被覆盖。
 * **更多图片格式，以及由项目文本生成的系列**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（含游程压缩）、GIF 的第一幅图像和 JPEG（顺序式或渐进式）可作为图片读取（在项目中和由 `engrave` 读取），解码器是为本程序编写的（PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件也可读取；算术编码或无损 JPEG 及其他格式会被拒绝并给出代码）；`engrave --crop 左,上,右,下` 按百分比裁去各边；项目中图片的伽马、对比度和亮度以及其图层的抖动，在命令行和材料都未指定时使用；`phoenix-laser text --project-text 项目.lbrn2 --csv 文件.csv` 由项目的文本生成系列，其中 `{NAME}` 之类的位置对应文件的列。解码器仅在为测试制作的图片上试过。
-* **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；使用 `--roller-diameter` 时工件放在两根滚轴上；除非用 `--write OUT.nc` 要求生成程序的拉伸副本，否则不写入任何内容；没有在真实旋转轴上试过。
+* **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。加上 `--in-holes`（默认关闭）时，会先把小零件放进大零件的空孔内。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；使用 `--roller-diameter` 时工件放在两根滚轴上；除非用 `--write OUT.nc` 要求生成程序的拉伸副本，否则不写入任何内容；没有在真实旋转轴上试过。
+* **吹气辅助、后处理器、孔内排料和更多图片**（`src/cut.rs`、`src/postproc.rs`、`src/nest.rs`）：`[machine]` 中的 `air_command = m7|m8` 与图层中的 `air = on` 同时设置时，在该图层前后写入 `M7` 或 `M8` 以及 `M9`（两者默认都关闭）。`phoenix-laser post` 把程序改写给 Smoothieware 或 Marlin，或改写给仅含数据、无法打开激光的自定义描述；不发送任何内容。`nest --in-holes` 把小零件放进孔内。还能读取每个分量单独扫描的 JPEG，以及 CMYK 或 16 位彩色的 TIFF。没有在任何机器或控制器上试过。
 * **DXF 填充图案的线条**（`src/dxf.rs`、`[read] dxf_hatch_fill`）：开启该设置后，`HATCH` 图案的线条（角度、基点、间距和虚线、图案的旋转与比例、按奇偶规则处理孔）会作为其图层的线段画在轮廓内；因为每条线都会被烧，默认关闭，实心填充不会被填线。
 * **读取更多图纸内容，并可在命令行修改**（`src/hpgl.rs`、`src/reshape.rs`、`src/text.rs`）：HP-GL 绘图文件（`.plt`、`.hpgl`）按图纸读取，每支笔一个图层；笔画字体增加了带重音的大写字母和标签符号；绘制 DXF 的对齐、适应和居中文字、块属性以及曲线填充边界；SVG 文字保留各行，并支持按元素所在位置选择的样式规则和 `currentColor`。`--only-layer`、`--skip-layer`、`--scale`、`--turn` 和 `--flip` 在读取时修改图纸，`nest --copies N` 排布零件的多个副本，`layers --json` 和 `objects --json` 向其他程序输出列表。仅用为测试编写的文件验证过；没有实际烧刻。
 * **更多系列、图片和排料功能**（`src/series.rs`、`src/series_cli.rs`、`src/picmore.rs`、`src/nest.rs`、`src/rotary.rs`）：`text`、`qr` 和 `barcode` 的系列支持日期和时间、十六进制、三十六进制或字母计数器、选择部分行、用某一列命名文件、按数量把所有行排在一块板上，以及保存在文件中的计数器。`engrave` 可旋转、翻转图片或按高度确定尺寸，并应用照片中记录的方向。`nest` 可用副本填满板材、继续排到下一块板，并让设置中的区域保持空白。区域可以设置边距（`margin_mm`），`matrix` 会拒绝超过功率或速度上限的方格。仅在为测试编写的文件上试过，没有烧录过任何东西。
@@ -228,7 +229,8 @@ phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
 phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
 phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--in-holes] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
+phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE [--config FILE] [--profile NAME]
 phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
 phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
 phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
@@ -290,7 +292,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1505 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1521 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -325,6 +327,7 @@ EH3D-PHOENIX-LASER/
 │   ├── testcli.rs                               interval, kerf, controller, explain, record, merge
 │   ├── repeat.rs                                图纸的阵列复制
 │   ├── nest.rs                                  自动排料：把图纸中的零件按外框成行排在板材上
+│   ├── postproc.rs                              后处理器：仅凭数据把程序改写给另一种固件
 │   ├── rotary.rs                                旋转轴：在代替 Y 轴的模拟滚轴上运行程序
 │   ├── journal.rs                               作业日志
 │   ├── dither.rs                                从灰度到点：阈值、Bayer 和六种误差扩散
@@ -437,7 +440,8 @@ EH3D-PHOENIX-LASER/
 │   ├── camera_bed.rs                            用模拟图片进行的相机标定
 │   ├── macros.rs                                宏允许的内容以及橙色护目镜主题
 │   ├── section4.rs                              针对将要发送内容的限值与联锁
-│   └── winpanes.rs                              窗口的预设、实时调整和日志，无需屏幕
+│   ├── winpanes.rs                              窗口的预设、实时调整和日志，无需屏幕
+│   └── outputs.rs                               吹气辅助、后处理器和放入孔内零件的测试
 ├── examples/
 │   ├── gradient.pgm                             试用的示例
 │   ├── plate.svg                                带孔和待雕刻面板的板（SVG）

@@ -81,6 +81,9 @@ pub enum LinkState {
     Changed,
 }
 
+/// The name of the book of `[presets] book = default` in the settings folder of the user.
+pub const BOOK_NAME: &str = "presets-phoenix-laser.cfg";
+
 impl Window {
     fn presets_say(&mut self, refused: bool, notes: Vec<String>) -> bool {
         self.presets_pane.refused = refused;
@@ -194,14 +197,25 @@ impl Window {
         }
     }
 
+    /// Gives the window the settings folder of the user, and takes the book of the settings again.
+    pub fn set_book_home(&mut self, folder: Option<PathBuf>) {
+        self.book_home = folder;
+        let book = self.settings.presets_book.clone();
+        self.load_presets_book(&book);
+    }
+
     /// Takes the book that the settings name (`[presets] book`). A file that is not there yet is made at the first link; a file that cannot be read is told and never written over. The book in
     /// use is not read again while the settings name the same file.
     pub(crate) fn load_presets_book(&mut self, file: &str) {
-        if file.is_empty() {
+        let named = if file == crate::vconfig::DEFAULT_BOOK {
+            self.book_home.as_ref().map(|folder| folder.join(BOOK_NAME))
+        } else {
+            (!file.is_empty()).then(|| PathBuf::from(file))
+        };
+        let Some(path) = named else {
             self.presets_pane.kept = None;
             return;
-        }
-        let path = PathBuf::from(file);
+        };
         if self.presets_pane.kept.as_deref() == Some(path.as_path()) {
             return;
         }
@@ -213,7 +227,7 @@ impl Window {
         self.presets_pane.chosen = 0;
         self.presets_fill_values();
         if let Err(e) = crate::pathlist::check_read(&path) {
-            self.presets_refuse(format!("{file}: {e}"));
+            self.presets_refuse(format!("{}: {e}", path.display()));
         } else if path.exists() {
             self.book_load(&path);
         } else {
@@ -239,6 +253,10 @@ impl Window {
             return self.presets_say(false, notes);
         }
         let shown = path.display().to_string();
+        // the folder of the user may not be there before the first book; a failure to make it is told by the save
+        if let Some(folder) = path.parent().filter(|f| !f.as_os_str().is_empty()) {
+            let _ = std::fs::create_dir_all(folder);
+        }
         if self.book_save(&path) {
             notes.push(crate::wincamera::word(&SAVED, self.lang).replace("{0}", &shown));
             self.presets_say(false, notes)

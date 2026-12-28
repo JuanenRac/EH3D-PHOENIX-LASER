@@ -114,6 +114,7 @@ impl App {
             });
             ui.checkbox(&mut self.win.nest_pane.quarter, W_QUARTER.get(vl));
             ui.checkbox(&mut self.win.nest_pane.by_shape, W_BY_SHAPE.get(vl));
+            ui.checkbox(&mut self.win.nest_pane.in_holes, W_IN_HOLES.get(vl));
             ui.label(RichText::new(W_NEST_KERF.get(vl)).color(DIM).small());
             ui.horizontal_wrapped(|ui| {
                 ui.label(W_FILE.get(vl));
@@ -671,14 +672,24 @@ const W_QUARTER: Word = Text8([
     "部品を90度回転してよい",
 ]);
 const W_BY_SHAPE: Word = Text8([
-    "By outlines (never into the hole of another part), not by boxes",
-    "Por contornos (nunca dentro del agujero de otra pieza), no por cajas",
-    "Per contorni (mai nel foro di un altro pezzo), non per riquadri",
-    "Nach Konturen (nie in das Loch eines anderen Teils), nicht nach Rahmen",
-    "Par contours (jamais dans le trou d'une autre pièce), pas par boîtes",
-    "Por contornos (nunca dentro do furo de outra peça), não por caixas",
-    "按外形排料（不会放进其他零件的孔内），而非按外框",
-    "輪郭で配置（他の部品の穴には入れない）。外枠では配置しません",
+    "By outlines, not by boxes",
+    "Por contornos, no por cajas",
+    "Per contorni, non per riquadri",
+    "Nach Konturen, nicht nach Rahmen",
+    "Par contours, pas par boîtes",
+    "Por contornos, não por caixas",
+    "按外形排料，而非按外框",
+    "外枠ではなく輪郭で配置",
+]);
+const W_IN_HOLES: Word = Text8([
+    "Put small parts into the holes of larger ones",
+    "Meter las piezas pequeñas en los agujeros de las grandes",
+    "Mettere i pezzi piccoli nei fori di quelli grandi",
+    "Kleine Teile in die Löcher großer Teile legen",
+    "Placer les petites pièces dans les trous des grandes",
+    "Colocar as peças pequenas nos furos das grandes",
+    "将小零件放入大零件的孔内",
+    "小さい部品を大きい部品の穴に入れる",
 ]);
 const W_NEST_KERF: Word = Text8([
     "The gap has to be more than the kerf of every layer, or neighbours cut into each other.",
@@ -1141,6 +1152,7 @@ mod tests {
         W_MARGIN,
         W_QUARTER,
         W_BY_SHAPE,
+        W_IN_HOLES,
         W_NEST_KERF,
         W_NEST_RUN,
         W_NEST_OPEN,

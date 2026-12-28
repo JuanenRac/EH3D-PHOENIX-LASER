@@ -1604,6 +1604,9 @@ pub struct Window {
     pub objects_pane: ObjectsPane,
     /// The book of presets and the layers they are linked to (`winpresets`).
     pub presets_pane: PresetsPane,
+    /// The settings folder of the user, where the book of `[presets] book = default` is kept. The program sets it when its window opens ([`Window::set_book_home`]); a window that was not
+    /// given one keeps no book of its own, so it reads and writes nothing of the person.
+    pub book_home: Option<PathBuf>,
     /// The panel of the camera over the bed, a simulator (`wincamera`).
     pub camera_pane: CameraPane,
     /// The live adjustment of the power and of the speed of a layer (`winlive`).
@@ -1679,6 +1682,7 @@ impl Window {
             shop: Shop::default(),
             objects_pane: ObjectsPane::default(),
             presets_pane: PresetsPane::default(),
+            book_home: None,
             camera_pane: CameraPane::default(),
             live_pane: LivePane::default(),
             journal_pane: JournalPane::default(),

@@ -121,6 +121,8 @@ pub struct LayerParams {
     pub hatch_cross: bool,
     /// The layers are done in this order (the lowest first); engraving always comes before cutting.
     pub order: i32,
+    /// The air assist blows while this layer is worked; it is written only when `air_command` of `[machine]` says which word the machine takes.
+    pub air: bool,
 }
 
 impl Default for LayerParams {
@@ -141,6 +143,7 @@ impl Default for LayerParams {
             hatch_spacing_mm: 0.1,
             hatch_cross: false,
             order: 0,
+            air: false,
         }
     }
 }
@@ -227,6 +230,8 @@ pub struct Machine {
     pub preview_theme: PreviewTheme,
     /// The class of the laser as its maker states it, for the report; `None` when it is not said.
     pub laser_class: Option<LaserClass>,
+    /// The word that turns the air assist on (7 for `M7`, 8 for `M8`); `None`, the default, writes no air word in any program.
+    pub air_command: Option<u8>,
 }
 
 impl Default for Machine {
@@ -245,6 +250,7 @@ impl Default for Machine {
             laser_mode: LaserMode::Dynamic,
             preview_theme: PreviewTheme::Normal,
             laser_class: None,
+            air_command: None,
         }
     }
 }
@@ -1354,7 +1360,8 @@ pub struct Settings {
     pub journal: JournalSettings,
     /// The file of the macros of the person (`[macros] file`; empty: none).
     pub macros_file: String,
-    /// The book of presets where the window keeps the links of the layers (`[presets] book`; empty: none).
+    /// The book of presets where the window keeps the links of the layers (`[presets] book`): [`DEFAULT_BOOK`], the default, is a file in the settings folder of the user, a path is
+    /// that file, and empty (`none`) keeps no book.
     pub presets_book: String,
     /// The way to a controller through its port (`[grbl]`).
     pub grbl: GrblSettings,
@@ -1417,7 +1424,7 @@ impl Default for Settings {
             server: ServerSettings::default(),
             send: SendSettings::default(),
             macros_file: String::new(),
-            presets_book: String::new(),
+            presets_book: DEFAULT_BOOK.to_string(),
             journal: JournalSettings::default(),
             grbl: GrblSettings::default(),
             zones: Vec::new(),
@@ -1592,6 +1599,15 @@ fn whole(value: &str) -> Result<u64, String> {
         .map_err(|_| format!("'{}' is not a whole number", value.trim()))
 }
 
+fn air_command(value: &str) -> Result<Option<u8>, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "none" => Ok(None),
+        "m7" => Ok(Some(7)),
+        "m8" => Ok(Some(8)),
+        _ => Err(format!("'{}' is not none, m7 or m8", value.trim())),
+    }
+}
+
 fn preview_theme(value: &str) -> Result<PreviewTheme, String> {
     match value.trim().to_ascii_lowercase().as_str() {
         "normal" => Ok(PreviewTheme::Normal),
@@ -1661,6 +1677,7 @@ fn set_layer(p: &mut LayerParams, key: &str, value: &str) -> Result<(), String> 
         "hatch_angle" => p.hatch_angle_deg = number(value)?,
         "hatch_spacing" => p.hatch_spacing_mm = number(value)?,
         "hatch_cross" => p.hatch_cross = switch(value)?,
+        "air" => p.air = switch(value)?,
         "order" => p.order = number(value)?.clamp(-1_000_000.0, 1_000_000.0) as i32,
         _ => return Err(format!("'{key}' is not a setting of a layer")),
     }
@@ -1729,6 +1746,7 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("machine", "laser_watts") => s.machine.laser_watts = number(value)?,
         ("machine", "laser_mode") => s.machine.laser_mode = laser_mode(value)?,
         ("machine", "preview_theme") => s.machine.preview_theme = preview_theme(value)?,
+        ("machine", "air_command") => s.machine.air_command = air_command(value)?,
         ("machine", "laser_class") => s.machine.laser_class = laser_class(value)?,
         ("machine", "origin_x") => s.machine.origin.0 = number(value)?,
         ("machine", "origin_y") => s.machine.origin.1 = number(value)?,
@@ -2049,14 +2067,18 @@ fn sublayer_at(s: &mut Settings, name: &str) -> Result<usize, String> {
     Ok(s.sublayers.len() - 1)
 }
 
+/// The value of `[presets] book` that names the book in the settings folder of the user.
+pub const DEFAULT_BOOK: &str = "default";
+
 /// The start of every key the frame of the window writes in the settings file; the reader leaves these lines alone.
 pub const DOCK_KEY_PREFIX: &str = "dock.";
 
 /// The lines of a section of a layer or of a sub-layer, with every setting written, so that what is read back is exactly `p`.
 fn layer_section(head: &str, p: &LayerParams) -> String {
     let on = if p.hatch_cross { "on" } else { "off" };
+    let air = if p.air { "on" } else { "off" };
     format!(
-        "[{head}]\nmode = {}\npower = {}\nspeed = {}\npasses = {}\nfocus_step = {}\nkerf = {}\nkerf_side = {}\ntabs = {}\ntab_width = {}\nperf_cut = {}\nperf_gap = {}\nhatch_angle = {}\nhatch_spacing = {}\nhatch_cross = {on}\norder = {}\n",
+        "[{head}]\nmode = {}\npower = {}\nspeed = {}\npasses = {}\nfocus_step = {}\nkerf = {}\nkerf_side = {}\ntabs = {}\ntab_width = {}\nperf_cut = {}\nperf_gap = {}\nhatch_angle = {}\nhatch_spacing = {}\nhatch_cross = {on}\nair = {air}\norder = {}\n",
         p.mode.word(),
         p.power_percent,
         p.speed_mm_min,
