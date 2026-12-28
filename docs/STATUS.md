@@ -6,7 +6,7 @@ EH3D-PHOENIX-LASER works on a computer: the command line engraves pictures, cuts
 
 ## Recent work
 
-A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only.
+A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only. The window has a panel of that camera, a simulator, and can keep the links of the presets in the book that the settings name.
 
 The window repeats a drawing in a grid and writes its extra passes into the settings file, and `server vector` sends tabs or a perforation to a server that takes them. None of it was tried on a machine or seen on a screen by a person.
 

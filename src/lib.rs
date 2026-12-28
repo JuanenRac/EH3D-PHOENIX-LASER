@@ -82,6 +82,7 @@ pub mod vconfig;
 pub mod vector;
 pub mod verify;
 pub mod viewport;
+pub mod wincamera;
 pub mod window;
 pub mod winjournal;
 pub mod winlive;

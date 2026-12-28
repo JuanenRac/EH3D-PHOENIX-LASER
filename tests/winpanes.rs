@@ -534,3 +534,70 @@ fn a_raise_sent_to_the_job_is_held_by_the_hottest_layer_and_not_by_the_one_that_
         "{power}"
     );
 }
+
+#[test]
+fn the_links_are_kept_in_the_book_of_the_settings_and_come_back_in_another_window() {
+    let (mut w, dir) = with_preset("kept");
+    let book = dir.join("kept.cfg");
+    let settings = dir.join("laser.cfg");
+    fs::write(&settings, format!("[presets]\nbook = {}\n", book.display())).unwrap();
+    // without the key nothing is written on its own
+    assert!(w.preset_give(0, true));
+    assert!(!book.exists());
+
+    let (mut w, _) = open("kept_first");
+    assert!(w.load_config(&settings), "{:?}", w.status);
+    // a book that is not there yet is made at the first change
+    assert!(!book.exists());
+    w.set_layer_field(0, LayerField::Power, "30".to_string());
+    w.set_layer_field(0, LayerField::Speed, "600".to_string());
+    w.presets_pane.new_name = "birch".to_string();
+    w.presets_pane.new_material = "wood/birch-plywood".to_string();
+    assert!(w.preset_from_row(0), "{:?}", w.presets_pane.notes);
+    assert!(w.preset_give(0, true), "{:?}", w.presets_pane.notes);
+    assert!(fs::read_to_string(&book).unwrap().contains("linked = on"));
+
+    // another window: the drawing takes the values of the link again, opened before or after the settings
+    for settings_first in [true, false] {
+        let dir = folder(&format!("kept_again_{settings_first}"));
+        let drawing = dir.join("two.svg");
+        fs::write(&drawing, DRAWING).unwrap();
+        let mut again = Window::new(Lang::En);
+        if settings_first {
+            assert!(again.load_config(&settings));
+        }
+        assert!(again.open_vector(&drawing));
+        if !settings_first {
+            assert!(again.load_config(&settings));
+        }
+        assert_eq!(row_power(&again), "30");
+        assert_eq!(again.link_state(0), LinkState::Linked);
+        assert_eq!(again.preset_of_row(0).as_deref(), Some("birch"));
+    }
+
+    // a cut link is kept too
+    assert!(w.preset_unlink(0));
+    assert!(fs::read_to_string(&book).unwrap().contains("linked = off"));
+}
+
+#[test]
+fn a_book_of_the_settings_that_cannot_be_read_is_told_and_never_written_over() {
+    let (_, dir) = open("kept_junk");
+    let book = dir.join("junk.cfg");
+    let settings = dir.join("laser.cfg");
+    fs::write(&book, "[preset x]\npower = banana\n").unwrap();
+    fs::write(&settings, format!("[presets]\nbook = {}\n", book.display())).unwrap();
+    let (mut w, _) = with_preset("kept_junk_window");
+    assert!(w.load_config(&settings));
+    assert!(w.presets_pane.refused);
+    // nothing of the book of before goes into the one of the settings
+    assert!(w.presets_pane.book.presets.is_empty());
+    w.presets_pane.new_name = "birch".to_string();
+    w.presets_pane.new_material = "wood/birch-plywood".to_string();
+    assert!(w.preset_from_row(0), "{:?}", w.presets_pane.notes);
+    assert!(w.preset_give(0, true));
+    assert_eq!(
+        fs::read_to_string(&book).unwrap(),
+        "[preset x]\npower = banana\n"
+    );
+}

@@ -17,7 +17,7 @@ key = value
 key = value
 ```
 
-Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[macros]`, `[interlocks]`, `[camera]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
+Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[macros]`, `[presets]`, `[interlocks]`, `[camera]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
 does not name, and also what every `[layer NAME]` starts from (wherever in the file `[defaults]` is written). The switches are `on` and `off`.
 
 The window keeps the arrangement of its panels in the same file, as lines that start with `dock.` (for example `dock.version=1`). The reader of the settings leaves those lines alone wherever they are, the window writes them back without touching any other line, and a line that is not a setting and does not start with `dock.` is still an error.
@@ -372,9 +372,17 @@ A project of the suite never changes these keys: the ones of your own settings h
 
 The window shows one button for each macro; it works only after the box that lets the next macro move the head is ticked, and the lines go to the machine of `[server]` as a job. A line may say `G0` (with `X`, `Y`, `Z`, `F`, `G53`), `G4 P`, `G20`, `G21`, `G90`, `G91`, `M5`, `M8` and `M9`. Anything else is refused and the whole file with it, so no macro turns the laser on (`M3`, `M4`, `G1`, `G2`, `G3`, `S`, `$`, the words that move the zero and a bare `X10` among it). The program is checked as any other before it is sent. Nothing was tried on a real controller.
 
+### `[presets]`
+
+| Key | Default | What it is |
+| --- | --- | --- |
+| `book` | none | the book of presets where the window keeps the links of the layers; a relative path starts where the program is run |
+
+The window reads the book when it loads the settings, gives the linked layers the values of their presets again when a drawing is opened and writes the book after every preset made or changed and every link made or cut. A book that is not there yet is made at the first change; a file that cannot be read is told and never written over. The folders of `[paths] allowed` hold for it. The command line does not read this key: it takes `--presets BOOK`. A project of the suite never names this file, nor the one of `[macros]`: the ones of your own settings hold.
+
 ### `[camera]`
 
-The board of dark dots that `phoenix-laser camera calibrate` looks for in a picture: a grid laid at a known place of the bed, with the machine axes roughly along the rows and the columns of the picture. The calibration fits a perspective and a radial distortion of the lens (two numbers, only when the board has 12 dots or more) and is refused when the reprojection error is over the limit. `camera rectify` redraws a picture as seen from straight above, for `align`. It reads picture files only: no camera has been used, and the tests draw their pictures (`camera simulate`).
+The board of dark dots that `phoenix-laser camera calibrate` looks for in a picture: a grid laid at a known place of the bed, with the machine axes roughly along the rows and the columns of the picture. The calibration fits a perspective and a radial distortion of the lens (two numbers, only when the board has 12 dots or more) and is refused when the reprojection error is over the limit. `camera rectify` redraws a picture as seen from straight above, for `align`. It reads picture files only: no camera has been used, and the tests draw their pictures (`camera simulate`). The panel **Camera** of the window uses these keys and the bed of `[machine]` for a simulated picture of its own; it reads no file and no camera.
 
 | Key | Default | Meaning |
 |---|---|---|

@@ -61,6 +61,8 @@ pub mod id {
     pub const JOG: &str = "jog";
     /// The server: the link, the job that was sent, pause, resume and stop.
     pub const MACHINE: &str = "machine";
+    /// The camera over the bed: a simulator, no camera is read.
+    pub const CAMERA: &str = "camera";
     /// What the program does: the moves, the lengths, the time, the energy and the check.
     pub const SIMULATION: &str = "simulation";
     /// The program that is worked out: the file, its hash, working it out and writing it.
@@ -74,7 +76,7 @@ pub mod id {
     pub const ATTACHMENTS: &str = eh3d_attachpanel::PANEL_ID;
 
     /// Every panel, in the order of the View menu.
-    pub const ALL: [&str; 13] = [
+    pub const ALL: [&str; 14] = [
         VIEW,
         LAYERS,
         CUT_SETTINGS,
@@ -83,6 +85,7 @@ pub mod id {
         MATERIALS,
         JOG,
         MACHINE,
+        CAMERA,
         SIMULATION,
         JOB,
         REPORT,
@@ -131,13 +134,9 @@ fn def(id: &str, title: Text8, icon: &'static str, w: f32, h: f32) -> PanelDef {
     PanelDef::new(id, title).icon(icon).min(w, h)
 }
 
-/// The panels: the ones the suite proposes for a laser (without the camera, which the program does not have yet) and the ones this program adds.
+/// The panels: the ones the suite proposes for a laser and the ones this program adds. The panel of the camera shows a simulator.
 pub fn defs() -> Vec<PanelDef> {
-    let mut v: Vec<PanelDef> = Sector::Laser
-        .panels()
-        .into_iter()
-        .filter(|p| p.id != "camera")
-        .collect();
+    let mut v = Sector::Laser.panels();
     v.push(def(id::PROPERTIES, titles::PROPERTIES, "P", 220.0, 140.0));
     v.push(def(id::MATERIALS, titles::MATERIALS, "M", 240.0, 160.0));
     v.push(def(id::MACHINE, titles::MACHINE, "S", 240.0, 160.0));
@@ -183,7 +182,11 @@ pub fn workspaces() -> Vec<Workspace> {
             WS_RUN,
             Node::row(
                 0.7,
-                Node::column(0.7, t(&[id::VIEW]), t(&[id::CONSOLE, id::SIMULATION])),
+                Node::column(
+                    0.7,
+                    t(&[id::VIEW, id::CAMERA]),
+                    t(&[id::CONSOLE, id::SIMULATION]),
+                ),
                 Node::column(0.4, t(&[id::JOB]), t(&[id::MACHINE, id::JOG])),
             ),
         ),
@@ -464,7 +467,7 @@ mod tests {
     #[test]
     fn the_panels_have_names_that_hold_and_titles_in_the_eight_languages() {
         let d = defs();
-        assert_eq!(d.len(), 13);
+        assert_eq!(d.len(), 14);
         let mut names: Vec<&str> = d.iter().map(|p| p.id.as_str()).collect();
         names.sort_unstable();
         let mut want = id::ALL.to_vec();
@@ -483,8 +486,6 @@ mod tests {
                 assert!(!t.trim().is_empty(), "{}", p.id);
             }
         }
-        // the camera is a panel of the sector that this program does not have yet
-        assert!(!names.contains(&"camera"));
         // the title of the simulation is the message of the program, in the order the frame wants (English, Spanish, Italian, German, French, Portuguese, Chinese, Japanese)
         let sim = d.iter().find(|p| p.id == id::SIMULATION).unwrap();
         assert_eq!(sim.title.0[0], "Simulation and time");
@@ -543,9 +544,10 @@ mod tests {
         ] {
             assert!(shows(WS_PREPARE, p), "Prepare: {p}");
         }
-        // running: the view, the job, the machine, the framing, the simulation and the console
+        // running: the view, the camera, the job, the machine, the framing, the simulation and the console
         for p in [
             id::VIEW,
+            id::CAMERA,
             id::JOB,
             id::MACHINE,
             id::JOG,
