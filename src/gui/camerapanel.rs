@@ -90,9 +90,14 @@ impl App {
         if let Some((min, max)) = work {
             draw(min, max, WORK);
         }
-        // the one notice of the panel, in a corner of the picture
+        // the one notice of the panel, in a corner of the picture; broken into lines when the picture is narrower than it
         let font = egui::FontId::proportional(13.0);
-        let notice = painter.layout_no_wrap(word(&words::NOTICE, lang).to_string(), font, DANGER);
+        let notice = painter.layout(
+            word(&words::NOTICE, lang).to_string(),
+            font,
+            DANGER,
+            (rect.width() - 12.0).max(40.0),
+        );
         let corner = rect.right_top() + Vec2::new(-6.0, 6.0);
         let back = Align2::RIGHT_TOP.anchor_size(corner, notice.size());
         painter.rect_filled(back.expand(3.0), 3.0, Color32::from_black_alpha(220));

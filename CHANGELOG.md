@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Notice of the camera panel cut in a small picture:** in a narrow or low panel the notice that the picture is simulated is now broken into lines and stays whole inside the picture. Tests in `src/gui/paneltests.rs`, which also draw every panel and tool window with no screen in the eight languages and press the newer buttons; not looked at on a screen.
+
 ### Changed
 
 - **The book of presets is on by default (changes behaviour):** the window keeps the links of the layers in `presets-phoenix-laser.cfg` of your settings folder; `[presets] book = none` keeps none and a path names another file. A project of the suite still cannot name it. Tests in `tests/winpanes.rs` and `tests/suitewindow.rs`.

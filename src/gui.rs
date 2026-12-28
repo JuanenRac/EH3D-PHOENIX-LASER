@@ -36,6 +36,8 @@ use std::sync::{Arc, Mutex};
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
 mod camerapanel;
 mod glyphs;
+#[cfg(test)]
+mod paneltests;
 mod ribbon;
 mod ribbonui;
 mod ribbonwin;
