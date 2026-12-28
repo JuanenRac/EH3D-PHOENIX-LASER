@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::window::{Key, LayerField, Window};
 use eh3d_phoenix_laser::winpresets::LinkState;
+use eh3d_phoenix_laser::{panels, userkeys, vconfig};
 
 const DRAWING: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><rect id=\"a\" x=\"1\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/><rect id=\"b\" x=\"20\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#ff0000\" fill=\"none\"/></svg>";
 
@@ -642,4 +643,85 @@ fn the_book_is_on_by_default_in_the_settings_folder_of_the_person() {
     assert!(without.load_config(&off));
     without.set_book_home(Some(home));
     assert!(without.presets_pane.book.presets.is_empty());
+}
+
+fn menu_key<A>(items: &[eh3d_dock::menu::Item<A>], id: &str) -> Option<String> {
+    use eh3d_dock::menu::Item;
+    items.iter().find_map(|item| match item {
+        Item::Entry(e) if e.id == id => e.shortcut.as_ref().map(ToString::to_string),
+        Item::Submenu(m) => menu_key(&m.items, id),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_keys_of_the_entries_can_be_changed_but_never_the_one_of_the_stop() {
+    let text = "key.tools.compute = Ctrl+K\nkey.tools.fit = none\nkey.tools.report = F12\n\
+                key.tools.send = G\nkey.tools.stop = F9\n";
+    // the settings file that holds them is still read, and writing passes into it keeps them
+    vconfig::parse(text).unwrap();
+    let mut bar = panels::menu_bar();
+    let why: Vec<userkeys::Why> = userkeys::apply(&mut bar, text, &userkeys::frame_keys(text))
+        .iter()
+        .map(|r| r.why)
+        .collect();
+    let key = |id: &str| bar.menus.iter().find_map(|m| menu_key(&m.items, id));
+    assert_eq!(key("tools.compute").as_deref(), Some("Ctrl+K"));
+    assert_eq!(key("tools.fit"), None);
+    assert_eq!(key("tools.stop").as_deref(), Some("F12"));
+    assert_eq!(key("tools.report"), None, "F12 belongs to the stop");
+    assert_eq!(why.len(), 3, "{why:?}");
+    for expected in [
+        userkeys::Why::Alone,
+        userkeys::Why::Fixed,
+        userkeys::Why::Taken,
+    ] {
+        assert!(why.contains(&expected), "{expected:?}");
+    }
+    let refused = userkeys::Refused {
+        line: "key.tools.stop = F9".to_string(),
+        why: userkeys::Why::Fixed,
+    };
+    let mut said: Vec<String> = Lang::ALL
+        .iter()
+        .map(|l| userkeys::message(&refused, l.code()))
+        .collect();
+    said.sort();
+    said.dedup();
+    assert_eq!(said.len(), 8);
+}
+
+#[test]
+fn a_file_changed_outside_is_not_written_over_without_a_second_order() {
+    let (mut w, dir) = open("outside");
+    // the settings file, when the extra passes are written into it
+    let config = dir.join("shop.cfg");
+    fs::write(&config, "[machine]\nmax_power_percent = 80\n").unwrap();
+    assert!(w.load_config(&config), "{:?}", w.status);
+    w.shop.new_label = "outline".to_string();
+    assert!(w.add_pass(), "{:?}", w.status);
+    let mine = "# added in an editor\n[machine]\nmax_power_percent = 80\n";
+    fs::write(&config, mine).unwrap();
+    assert!(!w.save_passes());
+    assert_eq!(fs::read_to_string(&config).unwrap(), mine);
+    assert!(w.save_passes(), "{:?}", w.status);
+    assert!(fs::read_to_string(&config)
+        .unwrap()
+        .starts_with("# added in an editor\n"));
+    // a file of objects
+    let objects = dir.join("objects.cfg");
+    assert!(w.save_objects(&objects), "{:?}", w.status);
+    assert!(w.save_objects(&objects), "{:?}", w.status);
+    fs::write(&objects, "# mine\n").unwrap();
+    assert!(!w.save_objects(&objects));
+    assert_eq!(fs::read_to_string(&objects).unwrap(), "# mine\n");
+    assert!(w.save_objects(&objects), "{:?}", w.status);
+    // the book of presets
+    let (mut p, pdir) = with_preset("outside_book");
+    let book = pdir.join("book.cfg");
+    assert!(p.book_save(&book), "{:?}", p.presets_pane.notes);
+    fs::write(&book, "# mine\n").unwrap();
+    assert!(!p.book_save(&book));
+    assert_eq!(fs::read_to_string(&book).unwrap(), "# mine\n");
+    assert!(p.book_save(&book), "{:?}", p.presets_pane.notes);
 }

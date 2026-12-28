@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Your own keys for the entries of the menus, and files changed outside:** `key.<entry> = <shortcut|none>` in the settings file changes the key of an entry of the program (refused, with the reason in the window, if it needs no modifier and is no function key, takes the key of another entry or of the frame, uses Escape or touches the stop, which always stays on F12); the settings file when the extra passes are saved, the book of presets, a file of objects and a G-code already written are not written over without a second order when something else changed them. Tests in `tests/winpanes.rs`.
 - **Air assist in the program:** `[machine] air_command = m7|m8` (none by default) together with `air = on` in a layer (off by default) writes the word and `M9` round the layer; a project never sets the word. The server of the suite takes `M8`, not `M7`. Tests in `tests/outputs.rs`; no air was switched.
 
 - **Post-processors:** `phoenix-laser post` writes a program again for Smoothieware, Marlin or a description of your own made of data only, which cannot turn the laser on; nothing is sent. Tests in `tests/outputs.rs`; never tried on a controller.

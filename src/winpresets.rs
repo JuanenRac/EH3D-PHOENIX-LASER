@@ -150,6 +150,7 @@ impl Window {
                 let n = book.presets.len();
                 self.presets_pane.book = book;
                 self.presets_pane.book_path = Some(path.to_path_buf());
+                self.outside.remember(path);
                 self.presets_pane.file_text = path.display().to_string();
                 self.presets_pane.chosen = 0;
                 self.presets_fill_values();
@@ -188,8 +189,12 @@ impl Window {
                 path.display()
             ));
         }
+        if own && self.outside.refuse_once(path) {
+            return self.presets_refuse(crate::outside::refusal(path, self.lang));
+        }
         match write_atomic(path, &text) {
             Ok(()) => {
+                self.outside.remember(path);
                 self.presets_pane.book_path = Some(path.to_path_buf());
                 self.presets_say(false, vec![path.display().to_string()])
             }
