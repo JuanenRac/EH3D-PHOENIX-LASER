@@ -434,6 +434,13 @@ pub static ENTRIES: &[Entry] = &[
     },
     Entry {
         section: "machine",
+        key: "preview_theme",
+        kind: Kind::Word,
+        default: "normal",
+        safety: false,
+    },
+    Entry {
+        section: "machine",
         key: "focus_z_mm",
         kind: Kind::Number,
         default: "0",
@@ -606,6 +613,13 @@ pub static ENTRIES: &[Entry] = &[
         kind: Kind::Text,
         default: "none",
         safety: false,
+    },
+    Entry {
+        section: "macros",
+        key: "file",
+        kind: Kind::Text,
+        default: "none",
+        safety: true,
     },
     Entry {
         section: "send",

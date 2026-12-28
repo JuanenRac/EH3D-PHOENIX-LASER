@@ -82,6 +82,19 @@
           }
         },
         {
+          "name": "macros.rs",
+          "desc": {
+            "en": "the macros of the person, which never turn the laser on",
+            "es": "las macros del usuario, que nunca encienden el láser",
+            "de": "die Makros der Person, die den Laser nie einschalten",
+            "fr": "les macros de la personne, qui n'allument jamais le laser",
+            "it": "le macro della persona, che non accendono mai il laser",
+            "ja": "ユーザーのマクロ（レーザーは点灯しない）",
+            "zh": "用户的宏，从不开启激光",
+            "pt": "as macros do utilizador, que nunca ligam o laser"
+          }
+        },
+        {
           "name": "calibrate.rs",
           "desc": {
             "en": "the test grids: power against feed, the focus ladder and the grid of a material",
@@ -1594,6 +1607,19 @@
             "ja": "模擬画像によるカメラ校正",
             "zh": "用模拟图片进行的相机标定",
             "pt": "a calibração da câmara com imagens simuladas"
+          }
+        },
+        {
+          "name": "macros.rs",
+          "desc": {
+            "en": "what a macro may say, and the theme for orange goggles",
+            "es": "lo que puede decir una macro y el tema para gafas naranjas",
+            "de": "was ein Makro sagen darf und das Schema für orange Brillen",
+            "fr": "ce qu'une macro peut dire et le thème pour lunettes orange",
+            "it": "che cosa può dire una macro e il tema per occhiali arancioni",
+            "ja": "マクロに書ける内容と、オレンジ色のメガネ用テーマ",
+            "zh": "宏允许的内容以及橙色护目镜主题",
+            "pt": "o que uma macro pode dizer e o tema para óculos laranja"
           }
         },
         {

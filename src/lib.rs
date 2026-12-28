@@ -43,6 +43,7 @@ pub mod lbrn2_pic;
 pub mod libedit;
 pub mod linkpane;
 pub mod live;
+pub mod macros;
 pub mod materials;
 pub mod nest;
 pub mod objects;

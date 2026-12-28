@@ -189,6 +189,15 @@ impl LayerParams {
     }
 }
 
+/// The colours of the preview of the window (`preview_theme` of `[machine]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PreviewTheme {
+    #[default]
+    Normal,
+    /// For orange goggles against a 450 nm diode: no blue.
+    Goggles450,
+}
+
 /// The laser and its bed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Machine {
@@ -214,6 +223,8 @@ pub struct Machine {
     pub max_speed_mm_min: f64,
     /// Dynamic power (`m4`) or constant power (`m3`) in the programs that are written; `m3` needs `overscan_mm` for its run-ups.
     pub laser_mode: LaserMode,
+    /// The colours of the preview of the window.
+    pub preview_theme: PreviewTheme,
     /// The class of the laser as its maker states it, for the report; `None` when it is not said.
     pub laser_class: Option<LaserClass>,
 }
@@ -232,6 +243,7 @@ impl Default for Machine {
             max_power_percent: crate::safety::DEFAULT_MAX_POWER_PERCENT,
             max_speed_mm_min: crate::safety::DEFAULT_MAX_SPEED_MM_MIN,
             laser_mode: LaserMode::Dynamic,
+            preview_theme: PreviewTheme::Normal,
             laser_class: None,
         }
     }
@@ -1340,6 +1352,8 @@ pub struct Settings {
     pub send: SendSettings,
     /// The journal noted on its own after a program is written or sent (`[journal]`).
     pub journal: JournalSettings,
+    /// The file of the macros of the person (`[macros] file`; empty: none).
+    pub macros_file: String,
     /// The way to a controller through its port (`[grbl]`).
     pub grbl: GrblSettings,
     /// The rectangles of the bed a program must keep out of (`[zone NAME]`).
@@ -1400,6 +1414,7 @@ impl Default for Settings {
             camera: crate::camera::Board::default(),
             server: ServerSettings::default(),
             send: SendSettings::default(),
+            macros_file: String::new(),
             journal: JournalSettings::default(),
             grbl: GrblSettings::default(),
             zones: Vec::new(),
@@ -1574,6 +1589,14 @@ fn whole(value: &str) -> Result<u64, String> {
         .map_err(|_| format!("'{}' is not a whole number", value.trim()))
 }
 
+fn preview_theme(value: &str) -> Result<PreviewTheme, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "normal" => Ok(PreviewTheme::Normal),
+        "goggles_450nm" => Ok(PreviewTheme::Goggles450),
+        _ => Err(format!("'{}' is not normal or goggles_450nm", value.trim())),
+    }
+}
+
 fn laser_mode(value: &str) -> Result<LaserMode, String> {
     LaserMode::from_word(value).ok_or_else(|| {
         format!(
@@ -1702,6 +1725,7 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("machine", "rapid_mm_min") => s.machine.rapid_mm_min = number(value)?,
         ("machine", "laser_watts") => s.machine.laser_watts = number(value)?,
         ("machine", "laser_mode") => s.machine.laser_mode = laser_mode(value)?,
+        ("machine", "preview_theme") => s.machine.preview_theme = preview_theme(value)?,
         ("machine", "laser_class") => s.machine.laser_class = laser_class(value)?,
         ("machine", "origin_x") => s.machine.origin.0 = number(value)?,
         ("machine", "origin_y") => s.machine.origin.1 = number(value)?,
@@ -1744,6 +1768,10 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("raster", "scan_offset_mm") => s.raster.scan_offset_mm = number(value)?,
         ("raster", "dot_correction_mm") => s.raster.dot_correction_mm = number(value)?,
         ("journal", "auto") => s.journal.auto = switch(value)?,
+        ("macros", "file") => {
+            let v = value.trim();
+            s.macros_file = if v == "none" { String::new() } else { v.to_string() };
+        }
         ("journal", "file") => {
             let v = value.trim();
             s.journal.file = if v == "none" { String::new() } else { v.to_string() };
@@ -2177,7 +2205,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "macros" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())

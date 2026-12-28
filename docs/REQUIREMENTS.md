@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because nothing of this program has run on a real laser, a real material or a real server: the G-code is checked by the program's own reader, the server is a stand-in, and the pictures for the marks are simulated.
 
-The register has 276 requirements: 233 implemented, 39 prototype, 4 planned and 0 validated. By progress: 233 done, 39 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 278 requirements: 235 implemented, 39 prototype, 4 planned and 0 validated. By progress: 235 done, 39 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -325,3 +325,5 @@ The check is `tests/reqs.rs`: it reads this table, finds each test and fails whe
 | PLAS-274 | The perspective and the lens of a camera over the bed are found from a board of dots, and a fit over the limit of the reprojection error is refused. | prototype | partial | simulator | `tests/camera_bed::a_tilted_camera_with_a_bent_lens_is_found_again_under_the_limit_of_the_settings` | Simulated pictures only; no camera, light or real lens was tried, and the window has no camera panel. |
 | PLAS-275 | A picture of a calibrated camera is redrawn as seen from straight above, so that the marks are found where they are on the bed. | prototype | partial | simulator | `tests/camera_bed::a_redrawn_picture_gives_the_marks_where_they_are_on_the_bed` | Simulated pictures only. |
 | PLAS-276 | Every way of dithering keeps the power at 0 on the rapid moves and before the laser is switched off, in both power modes. | implemented | done | host-test | `tests/rapid_power::every_dither_of_an_image_keeps_the_power_at_zero_on_the_rapid_moves_and_before_it_is_switched_off_in_both_modes` | The text of the program only; nothing was burnt. |
+| PLAS-277 | A macro of the person never turns the laser on: what is not on the list of allowed words is refused, with the whole file. | implemented | done | host-test | `tests/macros::every_way_of_turning_the_laser_on_is_refused` | Never tried on a controller; the check of the program supposes the head at the origin, so a relative move to the negative side is refused. |
+| PLAS-278 | The preview has colours without blue for orange goggles against a 450 nm diode. | implemented | done | host-test | `tests/macros::the_theme_for_orange_goggles_has_no_blue_and_tells_power_by_red` | Not looked at through goggles. |
