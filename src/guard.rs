@@ -290,6 +290,14 @@ pub enum AirAssist {
     Off,
 }
 
+/// The flow of the cooling of the laser (water or air of the tube or the module).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cooling {
+    Unknown,
+    On,
+    Off,
+}
+
 /// The interlocks as the settings file says them. By default nothing is required and the emergency stop is released, so a machine with no `[interlocks]` section behaves as before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Interlocks {
@@ -300,6 +308,13 @@ pub struct Interlocks {
     pub require_enclosure: bool,
     /// Nothing is sent or fired unless the air assist is on.
     pub require_air_assist: bool,
+    pub cooling: Cooling,
+    /// Nothing is sent or fired unless the cooling is on.
+    pub require_cooling: bool,
+    /// Whether a person said that the list of the first run (`phoenix-laser checklist`) was done at this machine.
+    pub first_run_done: bool,
+    /// Nothing is sent or fired until the first run is said to be done.
+    pub require_first_run: bool,
 }
 
 impl Default for Interlocks {
@@ -310,6 +325,10 @@ impl Default for Interlocks {
             air_assist: AirAssist::Unknown,
             require_enclosure: false,
             require_air_assist: false,
+            cooling: Cooling::Unknown,
+            require_cooling: false,
+            first_run_done: false,
+            require_first_run: false,
         }
     }
 }
@@ -344,6 +363,25 @@ impl Interlocks {
         }
     }
 
+    /// The cooling a word names (`on`, `off` or `unknown`).
+    pub fn cooling_from_word(word: &str) -> Option<Cooling> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "on" => Some(Cooling::On),
+            "off" => Some(Cooling::Off),
+            "unknown" => Some(Cooling::Unknown),
+            _ => None,
+        }
+    }
+
+    /// Whether the first run is done, as a word names it (`done` or `pending`).
+    pub fn first_run_from_word(word: &str) -> Option<bool> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "done" => Some(true),
+            "pending" => Some(false),
+            _ => None,
+        }
+    }
+
     /// What stops the machine: the emergency stop that is pressed, and a required interlock that is not in its safe state (a state that is not known is not safe). Empty when nothing does.
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -371,12 +409,31 @@ impl Interlocks {
                 }
             ));
         }
+        if self.require_cooling && self.cooling != Cooling::On {
+            out.push(format!(
+                "the cooling must be on (require_cooling of [interlocks]) and it is {}",
+                match self.cooling {
+                    Cooling::Off => "off",
+                    _ => "not known to be on",
+                }
+            ));
+        }
+        if self.require_first_run && !self.first_run_done {
+            out.push(
+                "the list of the first run is not said to be done (require_first_run of [interlocks]): do each step of `phoenix-laser checklist` at the machine and write first_run = done"
+                    .to_string(),
+            );
+        }
         out
     }
 
     /// Whether anything is required or pressed: a machine with the defaults has nothing to check.
     pub fn is_active(&self) -> bool {
-        self.estop == Estop::Pressed || self.require_enclosure || self.require_air_assist
+        self.estop == Estop::Pressed
+            || self.require_enclosure
+            || self.require_air_assist
+            || self.require_cooling
+            || self.require_first_run
     }
 }
 

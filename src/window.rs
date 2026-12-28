@@ -3490,6 +3490,7 @@ impl Window {
                 material,
                 zones: self.settings.zones.len(),
                 interlocks: &self.settings.interlocks,
+                laser_class: self.settings.machine.laser_class,
                 controller: found.as_deref(),
                 time: basis.as_ref(),
             },
@@ -3517,10 +3518,20 @@ impl Window {
             AirAssist::On => Msg::StateOn,
             AirAssist::Off => Msg::StateOff,
         };
-        fill(
+        let mut line = fill(
             Msg::SafetyLine.tr(l),
             &[estop.tr(l), cover.tr(l), air.tr(l)],
-        )
+        );
+        // the cooling and the first run are told when they matter
+        if i.require_cooling || i.cooling != crate::guard::Cooling::Unknown {
+            line.push_str(" | ");
+            line.push_str(crate::report::cooling_key(i.cooling).text(l));
+        }
+        if i.require_first_run && !i.first_run_done {
+            line.push_str(" | ");
+            line.push_str(crate::report::Key::FirstRunPending.text(l));
+        }
+        line
     }
 
     /// The text of the settings file the window was set from, for the frame to read the arrangement of the panels out of it (empty when there is no file, which keeps nothing).

@@ -116,7 +116,8 @@ GPL-3.0-or-later - see LICENSE
 * **有序抖动**（`src/dither.rs`）：`--dither bayer`（窗口中也可选）用 8 x 8 的拜耳矩阵，仅凭每个点的位置和灰度决定它是否烧蚀，因此图案规则，相同的灰度总是烧同样的点；测试检查矩阵的每个级别各出现一次，并且灰度的深浅得以保持。
 * **像控制器一样读取的检查**（`src/preview.rs`、`src/verify.rs`）：数字中的空格不起作用；激光头等待、暂停或程序结束时仍开着的 `M3`、程序中的 `$` 命令、无法读取的部分、`G93`、其他控制器用于激光的 M 代码、GRBL 立即执行的字符以及过长而无法读完的程序都会使 `verify` 失败，其他提示也无法把危险挤出报告。它还会判定控制器会拒绝的内容为不通过（括号注释不能嵌套、控制器不认识的字、不能同处一行的字、过长的行、校验和）、`M2` 之后的运动，以及写入控制器会保存的数据（`G10`、`G28.1`、`G30.1`）；命令和窗口不会写出检查不通过的程序（`src/gate.rs`），写出的功率绝不高于所要求的值。
 * **控制器设置与报警**（`src/grblset.rs`、`src/grblcodes.rs`）：`phoenix-laser controller` 把保存的 `$$` 回答与机器（激光模式、满功率 `$30`、最小功率、英寸、行程）比较，`verify --controller` 将结果计入结论，`phoenix-laser explain` 用八种语言说明报警或错误的含义；不向任何机器发送内容，也未用真实控制器的列表或报警试验过。
-* **激光首次运行**（`src/testcli.rs`）：`phoenix-laser checklist` 以八种语言列出第一次加工前由人完成的步骤（灭火器、护目镜、急停、联锁、控制器设置、检查、走外框，以及以最低功率的首次加工）；它只负责打印，不检查任何内容。
+* **激光首次运行**（`src/testcli.rs`）：`phoenix-laser checklist` 以八种语言列出第一次加工前由人完成的步骤（灭火器、护目镜、急停、联锁、控制器设置、检查、走外框，以及以最低功率的首次加工）；它只负责打印，不检查任何内容。清单包含禁区检查这一步；`--sign 姓名 --journal LOG` 会在日志中记录有人签署了清单；启用 `[interlocks] require_first_run`（默认关闭）后，在写入 `first_run = done` 之前不会发送任何内容。
+* **冷却、激光类别与工作台上方相机**（`src/guard.rs`、`src/report.rs`、`src/camera.rs`）：`[interlocks] require_cooling`（默认关闭）在未设 `cooling = on` 时阻止发送、试射和 `verify`；`[machine] laser_class` 会写入报告，报告总是提醒护目镜、烟雾、火灾，并说明本程序不是安全系统；`phoenix-laser camera` 根据点阵标定板（`[camera]`）的图片标定相机的透视和镜头，并把图片重绘为正上方视角供 `align` 使用。它只读取图片文件：没有使用过任何相机，测试图片是模拟的，窗口中也没有相机面板。
 * **阵列复制、作业日志与控制器变化**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` 按给定间距将图纸排成阵列复制并写为 SVG 或 DXF，可像其他图纸一样切割；`phoenix-laser journal` 仅在要求时记录程序的 SHA-256、是否通过检查、材料和记录人，并能找回完全相同的程序；`controller --compare` 列出两次保存的 `$$` 应答之间的变化，影响光束的设置排在前面。日志中的一行并不证明已经加工，且未在任何机器上试过。 在设置中使用 `[journal] auto = on`（默认关闭）时，写出或发送程序后也会自动记一行；不是日志的文件绝不会被覆盖。
 * **更多图片格式，以及由项目文本生成的系列**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（含游程压缩）、GIF 的第一幅图像和 JPEG（顺序式或渐进式）可作为图片读取（在项目中和由 `engrave` 读取），解码器是为本程序编写的（PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件也可读取；算术编码或无损 JPEG 及其他格式会被拒绝并给出代码）；`engrave --crop 左,上,右,下` 按百分比裁去各边；项目中图片的伽马、对比度和亮度以及其图层的抖动，在命令行和材料都未指定时使用；`phoenix-laser text --project-text 项目.lbrn2 --csv 文件.csv` 由项目的文本生成系列，其中 `{NAME}` 之类的位置对应文件的列。解码器仅在为测试制作的图片上试过。
 * **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；使用 `--roller-diameter` 时工件放在两根滚轴上；除非用 `--write OUT.nc` 要求生成程序的拉伸副本，否则不写入任何内容；没有在真实旋转轴上试过。
@@ -241,7 +242,10 @@ phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [
 phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
 phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
-phoenix-laser checklist [--lang CODE]
+phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
+phoenix-laser camera simulate OUT.pgm [--config FILE] [--size-px W,H] [--tilt T] [--k1 K] [--k2 K] [--dot-mm D] [--lang CODE]
+phoenix-laser camera calibrate PICTURE OUT.cal [--config FILE] [--threshold 128] [--lang CODE]
+phoenix-laser camera rectify PICTURE CALIBRATION OUT.pgm --px-per-mm S [--bed W,H] [--config FILE] [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf --gap MM [--strips 10]
@@ -309,6 +313,8 @@ EH3D-PHOENIX-LASER/
 ├── src/
 │   ├── lib.rs                                   库：每个命令所使用的部分
 │   ├── main.rs                                  命令行：engrave、calibrate、cut、vector、verify、report、convert、settings 等
+│   ├── camera.rs                                工作台上方相机的标定：镜头、透视与模拟标定板
+│   ├── camcli.rs                                camera 命令
 │   ├── calibrate.rs                             测试网格：功率对进给、焦点梯形线和材料网格
 │   ├── cli_args.rs                              命令行参数：每个小工具中的同一个文件
 │   ├── grblset.rs                               保存的控制器设置与机器的比较
@@ -425,6 +431,8 @@ EH3D-PHOENIX-LASER/
 │   ├── more.rs                                  回读 G 代码、数字和网格
 │   ├── more2.rs                                 每个值边界上的雕刻
 │   ├── rapid_power.rs                           快速移动时不带功率
+│   ├── camera_bed.rs                            用模拟图片进行的相机标定
+│   ├── section4.rs                              针对将要发送内容的限值与联锁
 │   └── winpanes.rs                              窗口的预设、实时调整和日志，无需屏幕
 ├── examples/
 │   ├── gradient.pgm                             试用的示例

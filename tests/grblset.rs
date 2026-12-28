@@ -434,9 +434,9 @@ fn the_checklist_of_the_first_run_is_said_in_the_eight_languages_and_checks_noth
         let (ok, out, err) = run(&["checklist", "--lang", code]);
         assert!(ok, "{code}: {err}");
         let lines: Vec<&str> = out.lines().collect();
-        // a heading, nine steps and a closing line
-        assert_eq!(lines.len(), 11, "{code}: {out}");
-        for (n, line) in lines[1..10].iter().enumerate() {
+        // a heading, ten steps and a closing line
+        assert_eq!(lines.len(), 12, "{code}: {out}");
+        for (n, line) in lines[1..11].iter().enumerate() {
             assert!(line.starts_with(&format!("{}. ", n + 1)), "{code}: {line}");
         }
         for line in &lines {

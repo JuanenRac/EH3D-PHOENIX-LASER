@@ -11,7 +11,7 @@
 //! Portugal); the reasons that the check gives (`problems` and `notes`) are written in English by the check itself and are shown as they are.
 
 use crate::grblset::Finding;
-use crate::guard::{AirAssist, Enclosure, Estop, Interlocks};
+use crate::guard::{AirAssist, Cooling, Enclosure, Estop, Interlocks};
 use crate::lang::{fill, Lang};
 use crate::preview::{clock, Report};
 use crate::verify::{Limits, Verdict};
@@ -50,6 +50,14 @@ pub enum Key {
     AirOn,
     AirOff,
     AirUnknown,
+    CoolingOn,
+    CoolingOff,
+    CoolingUnknown,
+    FirstRunDone,
+    FirstRunPending,
+    LaserClass,
+    LaserClassNotSaid,
+    Safety,
     Problems,
     Notes,
     Pass,
@@ -59,7 +67,7 @@ pub enum Key {
 
 impl Key {
     /// Every key, to check that none is missing a language.
-    pub const ALL: [Key; 36] = [
+    pub const ALL: [Key; 44] = [
         Key::Title,
         Key::Program,
         Key::Hash,
@@ -91,6 +99,14 @@ impl Key {
         Key::AirOn,
         Key::AirOff,
         Key::AirUnknown,
+        Key::CoolingOn,
+        Key::CoolingOff,
+        Key::CoolingUnknown,
+        Key::FirstRunDone,
+        Key::FirstRunPending,
+        Key::LaserClass,
+        Key::LaserClassNotSaid,
+        Key::Safety,
         Key::Problems,
         Key::Notes,
         Key::Pass,
@@ -442,6 +458,86 @@ impl Key {
                 "结论：程序未通过检查，不得运行",
                 "VEREDICTO: o programa NÃO passa a verificação e não deve ser executado",
             ],
+            Key::CoolingOn => [
+                "Cooling: on (as the settings file says)",
+                "Refrigeración: en marcha (según el fichero de ajustes)",
+                "Kühlung: ein (laut Einstellungsdatei)",
+                "Refroidissement : en marche (selon le fichier de réglages)",
+                "Raffreddamento: acceso (secondo il file delle impostazioni)",
+                "冷却：動作中（設定ファイルの記載による）",
+                "冷却：已开启（依据设置文件）",
+                "Arrefecimento: ligado (segundo o ficheiro de definições)",
+            ],
+            Key::CoolingOff => [
+                "Cooling: off (as the settings file says)",
+                "Refrigeración: parada (según el fichero de ajustes)",
+                "Kühlung: aus (laut Einstellungsdatei)",
+                "Refroidissement : arrêté (selon le fichier de réglages)",
+                "Raffreddamento: spento (secondo il file delle impostazioni)",
+                "冷却：停止（設定ファイルの記載による）",
+                "冷却：已关闭（依据设置文件）",
+                "Arrefecimento: desligado (segundo o ficheiro de definições)",
+            ],
+            Key::CoolingUnknown => [
+                "Cooling: not known",
+                "Refrigeración: no se sabe",
+                "Kühlung: unbekannt",
+                "Refroidissement : inconnu",
+                "Raffreddamento: non noto",
+                "冷却：不明",
+                "冷却：未知",
+                "Arrefecimento: desconhecido",
+            ],
+            Key::FirstRunDone => [
+                "First run: the settings file says the list was done; the program checked none of it",
+                "Primera puesta en marcha: el fichero de ajustes dice que la lista se hizo; el programa no ha comprobado nada",
+                "Erstinbetriebnahme: laut Einstellungsdatei wurde die Liste abgearbeitet; das Programm hat nichts davon geprüft",
+                "Première mise en route : le fichier de réglages dit que la liste a été faite ; le programme n'en a rien vérifié",
+                "Prima messa in funzione: il file delle impostazioni dice che l'elenco è stato svolto; il programma non ha controllato nulla",
+                "初回運転：設定ファイルには一覧を実施済みとあります。プログラムは何も検査していません",
+                "首次运行：设置文件称清单已完成；程序没有检查其中任何一项",
+                "Primeira colocação em funcionamento: o ficheiro de definições diz que a lista foi feita; o programa não verificou nada",
+            ],
+            Key::FirstRunPending => [
+                "First run: the list is not said to be done (phoenix-laser checklist)",
+                "Primera puesta en marcha: no consta que la lista se haya hecho (phoenix-laser checklist)",
+                "Erstinbetriebnahme: die Liste ist nicht als erledigt vermerkt (phoenix-laser checklist)",
+                "Première mise en route : la liste n'est pas déclarée faite (phoenix-laser checklist)",
+                "Prima messa in funzione: l'elenco non risulta svolto (phoenix-laser checklist)",
+                "初回運転：一覧が実施済みになっていません（phoenix-laser checklist）",
+                "首次运行：清单尚未标记为完成（phoenix-laser checklist）",
+                "Primeira colocação em funcionamento: não consta que a lista tenha sido feita (phoenix-laser checklist)",
+            ],
+            Key::LaserClass => [
+                "Laser class {0}, as the settings say; the program cannot check it",
+                "Láser de clase {0}, según los ajustes; el programa no puede comprobarlo",
+                "Laserklasse {0} laut Einstellungen; das Programm kann das nicht prüfen",
+                "Laser de classe {0} selon les réglages ; le programme ne peut pas le vérifier",
+                "Laser di classe {0} secondo le impostazioni; il programma non può verificarlo",
+                "レーザークラス {0}（設定の記載）。プログラムは確認できません",
+                "激光类别 {0}（依据设置）；程序无法核实",
+                "Laser de classe {0}, segundo as definições; o programa não o pode verificar",
+            ],
+            Key::LaserClassNotSaid => [
+                "Laser class: not said (laser_class of [machine]); read it on the label of the laser",
+                "Clase del láser: no indicada (laser_class de [machine]); léala en la etiqueta del láser",
+                "Laserklasse: nicht angegeben (laser_class in [machine]); am Typenschild ablesen",
+                "Classe du laser : non indiquée (laser_class de [machine]) ; lisez-la sur l'étiquette du laser",
+                "Classe del laser: non indicata (laser_class di [machine]); la legga sull'etichetta del laser",
+                "レーザークラス：未指定（[machine] の laser_class）。レーザーのラベルで確認してください",
+                "激光类别：未填写（[machine] 的 laser_class）；请查看激光器标签",
+                "Classe do laser: não indicada (laser_class de [machine]); leia-a na etiqueta do laser",
+            ],
+            Key::Safety => [
+                "Safety: wear goggles made for the wavelength of the laser, never leave it unattended, extract the fumes and ventilate, keep a fire extinguisher at hand. This program is not a safety system.",
+                "Seguridad: gafas para la longitud de onda del láser, no dejarlo nunca sin vigilar, extraer los humos y ventilar, tener un extintor a mano. Este programa no es un sistema de seguridad.",
+                "Sicherheit: Brille für die Wellenlänge des Lasers tragen, nie unbeaufsichtigt lassen, Rauch absaugen und lüften, Feuerlöscher bereithalten. Dieses Programm ist kein Sicherheitssystem.",
+                "Sécurité : lunettes adaptées à la longueur d'onde du laser, ne jamais le laisser sans surveillance, extraire les fumées et ventiler, extincteur à portée. Ce programme n'est pas un système de sécurité.",
+                "Sicurezza: occhiali adatti alla lunghezza d'onda del laser, mai incustodito, aspirare i fumi e ventilare, tenere un estintore a portata. Questo programma non è un sistema di sicurezza.",
+                "安全：レーザーの波長に合った保護メガネを着用し、無人で運転せず、煙を排気して換気し、消火器を手元に置いてください。このプログラムは安全装置ではありません。",
+                "安全：佩戴适合激光波长的护目镜，切勿无人看守，抽排烟雾并通风，手边备好灭火器。本程序不是安全系统。",
+                "Segurança: óculos para o comprimento de onda do laser, nunca o deixar sem vigilância, extrair os fumos e ventilar, ter um extintor à mão. Este programa não é um sistema de segurança.",
+            ],
             Key::Reminder => [
                 "This report comes from reading the file; nothing was run on a machine. Look at the material, the focus, the enclosure and the beam yourself before you start.",
                 "Este informe sale de leer el fichero; no se ha ejecutado nada en una máquina. Mire usted mismo el material, el foco, el cerramiento y el haz antes de empezar.",
@@ -477,6 +573,8 @@ pub struct Input<'a> {
     pub zones: usize,
     /// The interlocks of the settings.
     pub interlocks: &'a Interlocks,
+    /// The class of the laser, as the settings say it.
+    pub laser_class: Option<crate::safety::LaserClass>,
     /// What the comparison with the saved answer of the controller to `$$` found; `None` when no answer was read, which the report says.
     pub controller: Option<&'a [Finding]>,
     /// How the time was worked out when the answer of the controller was read; `None` when it was not, and the time is only the number of the moves.
@@ -514,6 +612,15 @@ impl TimeBasis {
 fn short(v: f64) -> String {
     let t = format!("{v:.3}");
     t.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// The line of the report that tells the cooling.
+pub fn cooling_key(cooling: Cooling) -> Key {
+    match cooling {
+        Cooling::On => Key::CoolingOn,
+        Cooling::Off => Key::CoolingOff,
+        Cooling::Unknown => Key::CoolingUnknown,
+    }
 }
 
 /// The report as lines of text in a language.
@@ -617,6 +724,23 @@ pub fn render(i: &Input, lang: Lang) -> String {
             t(Key::InterlocksOff).to_string()
         },
     );
+    if i.interlocks.require_cooling || i.interlocks.cooling != Cooling::Unknown {
+        out.push(t(cooling_key(i.interlocks.cooling)).to_string());
+    }
+    if i.interlocks.require_first_run || i.interlocks.first_run_done {
+        out.push(
+            t(if i.interlocks.first_run_done {
+                Key::FirstRunDone
+            } else {
+                Key::FirstRunPending
+            })
+            .to_string(),
+        );
+    }
+    out.push(match i.laser_class {
+        Some(c) => fill(t(Key::LaserClass), &[c.word()]),
+        None => t(Key::LaserClassNotSaid).to_string(),
+    });
     match i.controller {
         None => out.push(t(Key::ControllerNotRead).to_string()),
         Some(found) => {
@@ -648,6 +772,7 @@ pub fn render(i: &Input, lang: Lang) -> String {
         }
         .to_string(),
     );
+    out.push(t(Key::Safety).to_string());
     out.push(t(Key::Reminder).to_string());
     let mut text = out.join("\n");
     text.push('\n');
@@ -674,6 +799,7 @@ mod tests {
             material: Some(("birch", Some(false))),
             zones: 2,
             interlocks: i,
+            laser_class: None,
             controller: None,
             time: None,
         }
@@ -725,7 +851,7 @@ mod tests {
         // the list holds every key once
         let mut all = Key::ALL.to_vec();
         all.dedup();
-        assert_eq!(all.len(), 36);
+        assert_eq!(all.len(), 44);
     }
 
     #[test]
@@ -801,6 +927,7 @@ mod tests {
             air_assist: AirAssist::Off,
             require_enclosure: true,
             require_air_assist: false,
+            ..Interlocks::default()
         };
         let input = input_of(&v, &l, &a, &set);
         let en = render(&input, Lang::En);
@@ -834,6 +961,7 @@ mod tests {
             material: None,
             zones: 0,
             interlocks: &none,
+            laser_class: None,
             controller: None,
             time: None,
         };

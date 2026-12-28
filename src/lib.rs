@@ -13,6 +13,7 @@ pub use eh3d_image as image;
 pub mod barcode;
 pub mod browse;
 pub mod calibrate;
+pub mod camera;
 pub mod commonmat;
 pub mod contract;
 pub mod cut;

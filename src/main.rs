@@ -7,6 +7,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #![forbid(unsafe_code)]
 
+mod camcli;
 mod cli_args;
 mod projcli;
 mod series_cli;
@@ -114,7 +115,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
   phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
   phoenix-laser explain ALARM:n|error:n [--lang CODE]
-  phoenix-laser checklist [--lang CODE]
+  phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
+  phoenix-laser camera simulate OUT.pgm | calibrate PICTURE OUT.cal | rectify PICTURE CAL OUT.pgm --px-per-mm S [--bed W,H]   [--config FILE] [--lang CODE]   (picture files only, no camera is read)
   phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
   phoenix-laser kerf --gap MM [--strips 10]
@@ -1045,6 +1047,7 @@ fn report_job(mut args: Vec<String>) -> Result<(), String> {
                     .map(|(mat, _)| (mat.name.as_str(), mat.verified)),
                 zones: settings.zones.len(),
                 interlocks: &settings.interlocks,
+                laser_class: m.laser_class,
                 controller: found.as_deref(),
                 time: basis.as_ref(),
             },
@@ -3610,6 +3613,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "barcode" => barcode_job(args),
         "marks" => marks_job(args),
         "align" => align_job(args),
+        "camera" => camcli::camera_job(args),
         "server" => server_job(args),
         "cut" => drawing_job(args, LayerMode::Cut),
         "vector" => drawing_job(args, LayerMode::Engrave),

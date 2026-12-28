@@ -116,7 +116,8 @@ GPL-3.0-or-later - see LICENSE
 * **規則的ディザリング**（`src/dither.rs`）：`--dither bayer`（ウィンドウでも選べます）は 8 x 8 のベイヤー行列で、各ドットをその位置と灰色だけで決めます。模様は規則的で、同じ灰色は常に同じドットを焼きます。テストは行列の各レベルが 1 回ずつ現れることと、灰色の濃さが保たれることを確認します。
 * **コントローラと同じ読み方の検査**（`src/preview.rs`、`src/verify.rs`）：数値の中の空白は無視します。ヘッドの待機・一時停止・終了時に点いたままの `M3`、プログラム内の `$` コマンド、読めない部分、`G93`、他のコントローラがレーザーに使う M コード、GRBL が即座に実行する文字、長すぎて最後まで読めないプログラムは `verify` を失敗させ、他の注記が危険を報告から押し出すことはありません。コントローラが拒否する内容（括弧のコメントは入れ子にならない、未知のワード、同じ行に置けないワード、長すぎる行、チェックサム）、`M2` より後の移動、コントローラに残る値の書き込み（`G10`、`G28.1`、`G30.1`）も不合格にします。コマンドとウィンドウは検査で不合格になるプログラムを書き出さず（`src/gate.rs`）、指定より大きい出力を書くこともありません。
 * **コントローラの設定とアラーム**（`src/grblset.rs`、`src/grblcodes.rs`）：`phoenix-laser controller` は保存した `$$` の応答を機械（レーザーモード、最大出力 `$30`、最小出力、インチ、移動範囲）と比べ、`verify --controller` は判定に加え、`phoenix-laser explain` はアラームやエラーの意味を 8 言語で示します。機械には何も送らず、実機の一覧やアラームでは試していません。
-* **レーザーの初回運転**（`src/testcli.rs`）：`phoenix-laser checklist` は、最初の加工の前に人が行う手順（消火器、保護メガネ、非常停止、インターロック、コントローラの設定、検査、枠のなぞり、最小出力での最初の加工）を 8 言語で表示します。表示するだけで、何も検査しません。
+* **レーザーの初回運転**（`src/testcli.rs`）：`phoenix-laser checklist` は、最初の加工の前に人が行う手順（消火器、保護メガネ、非常停止、インターロック、コントローラの設定、検査、枠のなぞり、最小出力での最初の加工）を 8 言語で表示します。表示するだけで、何も検査しません。禁止領域の手順も含みます。`--sign 名前 --journal LOG` は、人が一覧に署名したことを記録簿に記入します。`[interlocks] require_first_run`（既定はオフ）を使うと、`first_run = done` が書かれるまで何も送信されません。
+* **冷却、レーザークラス、ベッド上のカメラ**（`src/guard.rs`、`src/report.rs`、`src/camera.rs`）：`[interlocks] require_cooling`（既定はオフ）は `cooling = on` でない限り送信、テスト照射、`verify` を止めます。`[machine] laser_class` はレポートに記載され、レポートは常に保護メガネ、煙、火災、そして本プログラムが安全装置ではないことを警告します。`phoenix-laser camera` は点のボード（`[camera]`）の画像からカメラの遠近とレンズを校正し、`align` 用に真上から見た画像へ描き直します。読むのは画像ファイルだけで、カメラは使っていません。テスト画像は模擬であり、ウィンドウにカメラのパネルはありません。
 * **格子状の複製、作業の記録簿、コントローラーの変更**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` は図面を指定の間隔で格子状に複製して SVG または DXF に書き出し、他の図面と同じように切断できます。`phoenix-laser journal` は指示されたときだけ、プログラムの SHA-256、検査の合否、材料、記入者を記録し、同じプログラムを後で見つけます。`controller --compare` は保存した二つの `$$` の応答の違いを、ビームに関わる設定を先に表示します。記録簿の行は加工した証明ではなく、実機では何も試していません。 設定で `[journal] auto = on`（初期状態はオフ）にすると、プログラムの書き出しや送信のあとにも自動で 1 行が記録されます。ジャーナルではないファイルを上書きすることはありません。
 * **対応する画像形式の追加と、プロジェクトのテキストからの連番**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（ランレングス圧縮も可）、GIF の最初の画像、JPEG（シーケンシャルまたはプログレッシブ）を、プロジェクト内でも `engrave` でも画像として読みます（このプログラム用に書いたデコーダーで、PBM・PGM・PPM・PAM・TGA・QOI・TIFF も読みます。算術符号化またはロスレスの JPEG、その他の形式はコード付きで拒否します）。`engrave --crop 左,上,右,下` は各辺を割合で切り落とします。プロジェクトの画像のガンマ・コントラスト・明るさとそのレイヤーのディザは、コマンドラインと材料が何も指定しないときに使われます。`phoenix-laser text --project-text プロジェクト.lbrn2 --csv ファイル.csv` は、プロジェクトのテキスト（`{NAME}` のような場所がファイルの列を指します）から連番を作ります。デコーダーはテスト用に作った画像でしか試していません。
 * **自動配置と、ポート経由のコントローラー設定**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` は図面の部品（閉じた輪郭とその内側のすべて）を、間隔と余白、許可すれば 90 度回転も使って、外枠の列として板材に並べ、SVG または DXF を書きます。収まらない部品はエラーで、何も書きません。ウィンドウにも、図面を開いているときに使える「ネスト」ボタンがあり（`src/winnest.rs`）、同じ項目で配置できます。結果は別のファイルで、同じウィンドウから開けます。`phoenix-laser grbl` は GRBL コントローラーの設定（`$$`）を読み、レーザーモード `$32` を含むいくつかを、ネットワークポートまたはメモリ内のシミュレーター経由で書きます。送るのは `$$`、`?`、`$N=V` だけで、書き込みは 2 回確認し、ビームや動きに関わる設定はさらに 3 回目の確認が必要で、コントローラーはアイドルでなければならず、書いた内容は読み戻されます。シリアルポートを開くのは `serial` 機能でビルドしたものだけです（公開パッケージには含まれています。ソースからは `--features serial`）。`[grbl]` の `serial = on` と毎回の `--confirm-open` がなければ無効のままです（コントローラーが再起動することがあるためです）。`grbl ports` はポートを一覧表示します。実機のコントローラーやシリアルポートでは何も試していません。`phoenix-laser nest --by shape` は部品を輪郭で配置します（小さい部品は大きい部品の切り欠きに入りますが、穴には入れません）。`phoenix-laser rotary`（`src/rotary.rs`）は Y 軸の代わりになる模擬ローラー上でプログラムを再生し、ワークをどれだけ回るか、ローラーの回転速度、ワークに必要な `$101` を示します。`--roller-diameter` を指定するとワークは 2 本のローラーに載ります。`--write OUT.nc` でプログラムの引き伸ばしたコピーを求めない限り何も書き込みません。実機のロータリーでは何も試していません。
@@ -241,7 +242,10 @@ phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [
 phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
 phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
-phoenix-laser checklist [--lang CODE]
+phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
+phoenix-laser camera simulate OUT.pgm [--config FILE] [--size-px W,H] [--tilt T] [--k1 K] [--k2 K] [--dot-mm D] [--lang CODE]
+phoenix-laser camera calibrate PICTURE OUT.cal [--config FILE] [--threshold 128] [--lang CODE]
+phoenix-laser camera rectify PICTURE CALIBRATION OUT.pgm --px-per-mm S [--bed W,H] [--config FILE] [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf --gap MM [--strips 10]
@@ -309,6 +313,8 @@ EH3D-PHOENIX-LASER/
 ├── src/
 │   ├── lib.rs                                   ライブラリ：各コマンドが使うもの
 │   ├── main.rs                                  コマンドライン：engrave、calibrate、cut、vector、verify、report、convert、settings ほか
+│   ├── camera.rs                                ベッド上のカメラの校正：レンズ、遠近、模擬ボード
+│   ├── camcli.rs                                camera コマンド
 │   ├── calibrate.rs                             テスト格子：出力と送り、フォーカスの梯子、材料の格子
 │   ├── cli_args.rs                              コマンドライン引数：小さなツールすべてで同じファイル
 │   ├── grblset.rs                               保存したコントローラ設定と機械の比較
@@ -425,6 +431,8 @@ EH3D-PHOENIX-LASER/
 │   ├── more.rs                                  G コードの読み戻し、数値、格子
 │   ├── more2.rs                                 各値の限界での彫刻
 │   ├── rapid_power.rs                           出力を設定したままの高速移動なし
+│   ├── camera_bed.rs                            模擬画像によるカメラ校正
+│   ├── section4.rs                              送信内容に対する上限とインターロック
 │   └── winpanes.rs                              ウィンドウのプリセット・ライブ調整・記録を画面なしで試験
 ├── examples/
 │   ├── gradient.pgm                             試すためのサンプル

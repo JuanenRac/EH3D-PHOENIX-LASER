@@ -56,6 +56,32 @@
           }
         },
         {
+          "name": "camera.rs",
+          "desc": {
+            "en": "the calibration of a camera over the bed: lens, perspective, and the simulated board",
+            "es": "la calibración de una cámara sobre la cama: lente, perspectiva y el tablero simulado",
+            "de": "die Kalibrierung einer Kamera über dem Bett: Objektiv, Perspektive und die simulierte Tafel",
+            "fr": "l'étalonnage d'une caméra au-dessus du plateau : objectif, perspective et la mire simulée",
+            "it": "la calibrazione di una telecamera sopra il piano: obiettivo, prospettiva e la tavola simulata",
+            "ja": "ベッド上のカメラの校正：レンズ、遠近、模擬ボード",
+            "zh": "工作台上方相机的标定：镜头、透视与模拟标定板",
+            "pt": "a calibração de uma câmara sobre a mesa: lente, perspetiva e o tabuleiro simulado"
+          }
+        },
+        {
+          "name": "camcli.rs",
+          "desc": {
+            "en": "the command camera",
+            "es": "la orden camera",
+            "de": "der Befehl camera",
+            "fr": "la commande camera",
+            "it": "il comando camera",
+            "ja": "camera コマンド",
+            "zh": "camera 命令",
+            "pt": "o comando camera"
+          }
+        },
+        {
           "name": "calibrate.rs",
           "desc": {
             "en": "the test grids: power against feed, the focus ladder and the grid of a material",
@@ -1555,6 +1581,32 @@
             "ja": "出力を設定したままの高速移動なし",
             "zh": "快速移动时不带功率",
             "pt": "nenhum movimento rápido com potência definida"
+          }
+        },
+        {
+          "name": "camera_bed.rs",
+          "desc": {
+            "en": "the camera calibration on simulated pictures",
+            "es": "la calibración de la cámara con imágenes simuladas",
+            "de": "die Kamerakalibrierung mit simulierten Bildern",
+            "fr": "l'étalonnage de la caméra sur des images simulées",
+            "it": "la calibrazione della telecamera su immagini simulate",
+            "ja": "模擬画像によるカメラ校正",
+            "zh": "用模拟图片进行的相机标定",
+            "pt": "a calibração da câmara com imagens simuladas"
+          }
+        },
+        {
+          "name": "section4.rs",
+          "desc": {
+            "en": "the limits and interlocks against what would be sent",
+            "es": "los límites y enclavamientos frente a lo que se enviaría",
+            "de": "Grenzen und Verriegelungen gegenüber dem, was gesendet würde",
+            "fr": "les limites et verrouillages face à ce qui serait envoyé",
+            "it": "limiti e interblocchi rispetto a ciò che verrebbe inviato",
+            "ja": "送信内容に対する上限とインターロック",
+            "zh": "针对将要发送内容的限值与联锁",
+            "pt": "os limites e bloqueios perante o que seria enviado"
           }
         },
         {

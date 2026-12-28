@@ -364,7 +364,7 @@ const FIRST_RUN_NOTE: [&str; 8] = [
 ];
 
 /// The steps of the first run at a real laser, each in the order of [`Lang::ALL`]. They are read by a person: no part of the program asks for them or knows whether they were done.
-const FIRST_RUN: [[&str; 8]; 9] = [
+const FIRST_RUN: [[&str; 8]; 10] = [
     [
         "Clear the bed and its surroundings of anything that burns, keep a fire extinguisher within reach and switch on the extraction or open a window.",
         "Despejar la cama y su entorno de todo lo que arda, tener un extintor al alcance y encender la extracción o abrir una ventana.",
@@ -404,6 +404,16 @@ const FIRST_RUN: [[&str; 8]; 9] = [
         "インターロック（扉・カバー・キー）を一つずつ開けます：どれか一つでも開いている間はレーザーが点灯してはいけません。",
         "逐个打开联锁装置（门、盖、钥匙）：只要有一个打开，激光就不能开启。",
         "Abrir cada bloqueio de segurança um de cada vez (porta, tampa, chave): o laser não pode acender enquanto algum estiver aberto.",
+    ],
+    [
+        "Try each forbidden zone of the settings: a program that crosses it must be refused, and measure with the laser off that the zone covers the clamp or the fixture at the machine.",
+        "Probar cada zona prohibida de los ajustes: un programa que la cruce debe rechazarse, y medir con el láser apagado que la zona cubre de verdad la mordaza o el utillaje.",
+        "Jede Sperrzone der Einstellungen erproben: ein Programm, das sie kreuzt, muss abgelehnt werden; bei ausgeschaltetem Laser nachmessen, dass sie die Spannvorrichtung abdeckt.",
+        "Essayer chaque zone interdite des réglages : un programme qui la traverse doit être refusé, et mesurer laser éteint que la zone couvre bien le bridage à la machine.",
+        "Provare ogni zona vietata delle impostazioni: un programma che la attraversa va rifiutato, e misurare a laser spento che la zona copra davvero il morsetto sulla macchina.",
+        "設定の禁止領域を一つずつ試します：横切るプログラムは拒否されなければならず、レーザーを消した状態で領域が実機のクランプを覆うことを測って確かめます。",
+        "逐个试验设置中的禁区：穿过禁区的程序必须被拒绝，并在激光关闭时实测确认禁区确实覆盖机器上的夹具。",
+        "Experimentar cada zona proibida das definições: um programa que a atravesse tem de ser recusado, e medir com o laser desligado que a zona cobre mesmo o grampo na máquina.",
     ],
     [
         "Save the answer of the controller to $$ and run `phoenix-laser controller` on it: `$32` must be 1 (laser mode) and `$30` the full power of the program.",
@@ -460,13 +470,61 @@ const FIRST_RUN: [[&str; 8]; 9] = [
 /// `checklist`: the steps of the first run at a real laser, in a language. It writes a list to be read by a person and checks nothing.
 pub fn checklist_job(mut args: Vec<String>) -> Result<(), String> {
     let lang = language(&mut args)?;
+    let signed = flag(&mut args, "--sign")?;
+    let log = flag(&mut args, "--journal")?;
     finish(&args, 0)?;
     let i = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
-    println!("{}", FIRST_RUN_HEAD[i]);
+    let mut list = format!("{}\n", FIRST_RUN_HEAD[i]);
     for (n, step) in FIRST_RUN.iter().enumerate() {
-        println!("{}. {}", n + 1, step[i]);
+        list.push_str(&format!("{}. {}\n", n + 1, step[i]));
     }
-    println!("{}", FIRST_RUN_NOTE[i]);
+    list.push_str(&format!("{}\n", FIRST_RUN_NOTE[i]));
+    match (signed, log) {
+        (None, None) => {
+            print!("{list}");
+            Ok(())
+        }
+        (Some(who), Some(log)) => sign_first_run(&list, &who, &log, i),
+        _ => Err("--sign NAME and --journal LOG go together".into()),
+    }
+}
+
+/// What `checklist --sign` says, in the order of [`Lang::ALL`]; `{0}` is the journal.
+const FIRST_RUN_SIGNED: [&str; 8] = [
+    "signature noted in {0}. The program checked no step. To require the first run, write first_run = done and require_first_run = on in [interlocks].",
+    "firma anotada en {0}. El programa no ha comprobado ningún paso. Para exigir la primera puesta en marcha, escriba first_run = done y require_first_run = on en [interlocks].",
+    "Unterschrift in {0} vermerkt. Das Programm hat keinen Schritt geprüft. Um die Erstinbetriebnahme zu verlangen, first_run = done und require_first_run = on in [interlocks] eintragen.",
+    "signature notée dans {0}. Le programme n'a vérifié aucune étape. Pour exiger la première mise en route, écrire first_run = done et require_first_run = on dans [interlocks].",
+    "firma annotata in {0}. Il programma non ha controllato alcun passo. Per esigere la prima messa in funzione, scrivere first_run = done e require_first_run = on in [interlocks].",
+    "{0} に署名を記録しました。プログラムはどの手順も検査していません。初回運転を必須にするには [interlocks] に first_run = done と require_first_run = on を書いてください。",
+    "签名已记入 {0}。程序没有检查任何步骤。若要求必须完成首次运行，请在 [interlocks] 中写入 first_run = done 和 require_first_run = on。",
+    "assinatura anotada em {0}. O programa não verificou nenhum passo. Para exigir a primeira colocação em funcionamento, escreva first_run = done e require_first_run = on em [interlocks].",
+];
+
+/// The list of the first run, signed by a person, as a line of the journal: the hash is the one of the list in the language it was read in.
+fn sign_first_run(list: &str, who: &str, log: &str, lang_at: usize) -> Result<(), String> {
+    let who = journal::field("--sign", who)?;
+    if who.is_empty() {
+        return Err("--sign needs the name of the person".into());
+    }
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "the clock of the computer is before 1970".to_string())?
+        .as_secs();
+    let entry = journal::Entry {
+        time: journal::utc(seconds),
+        sha256: sha256_hex(list.as_bytes()),
+        passed: true,
+        program: "first-run-list".to_string(),
+        material: String::new(),
+        who,
+        note: "signed by a person; the program checked no step".to_string(),
+    };
+    let before = journal_text(log)?;
+    let text = journal::append(&before, &entry).map_err(|e| format!("{log}: {e}"))?;
+    write_atomic(Path::new(log), &text)?;
+    print!("{list}");
+    println!("{}", FIRST_RUN_SIGNED[lang_at].replace("{0}", log));
     Ok(())
 }
 
