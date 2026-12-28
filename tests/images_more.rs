@@ -261,3 +261,22 @@ fn the_orientation_of_exif_turns_a_jpeg() {
     // a number that is not an orientation leaves the picture as it is stored
     assert_eq!(from_any(&with(9), MAX).unwrap().data, stored.data);
 }
+
+#[test]
+fn a_tiff_in_the_four_inks_of_print_and_one_of_sixteen_bits_give_their_grey() {
+    let mut cmyk = basic(2, 1, 8, 5, 1);
+    cmyk.push((277, 3, 1, 4));
+    // no ink is paper, full black is black
+    let f = tiff(false, &cmyk, &[0, 0, 0, 0, 0, 0, 0, 255]);
+    assert_eq!(grey(&f), (2, 1, vec![255, 0]));
+    cuts_are_errors(&f);
+    // another set of inks is not read
+    let mut other = cmyk.clone();
+    other.push((332, 3, 1, 2));
+    let f = tiff(false, &other, &[0; 8]);
+    assert!(from_any(&f, MAX).unwrap_err().starts_with(CODE_FORMAT));
+    let mut deep = basic(2, 1, 16, 2, 1);
+    deep.push((277, 3, 1, 3));
+    let f = tiff(false, &deep, &[0, 255, 0, 255, 0, 255, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(grey(&f), (2, 1, vec![255, 0]));
+}

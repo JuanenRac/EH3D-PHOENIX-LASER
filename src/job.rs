@@ -296,6 +296,8 @@ struct SplitMove {
 enum SplitStep {
     Move(SplitMove),
     Focus(f64),
+    /// The air assist from here on: 7 or 8 (the word that turned it on), 0 when it is off.
+    Air(u8),
 }
 
 /// Reads a program of the kind `cut::plan_unmoded` writes into its moves: the modal `G`, `S` and `F` are resolved, a word that the program does not write is an error.
@@ -329,6 +331,9 @@ fn split_steps(gcode: &str, start: Pt) -> Result<Vec<SplitStep>, String> {
                 ('G', 0) => mode = Some(false),
                 ('G', 1) => mode = Some(true),
                 ('G', 21) | ('G', 90) | ('M', 2) | ('M', 4) | ('M', 5) => {}
+                ('M', 7) => steps.push(SplitStep::Air(7)),
+                ('M', 8) => steps.push(SplitStep::Air(8)),
+                ('M', 9) => steps.push(SplitStep::Air(0)),
                 ('X', _) => x = Some(v),
                 ('Y', _) => y = Some(v),
                 ('Z', _) => z = Some(v),
@@ -432,13 +437,22 @@ struct ZoneOut {
     s: f64,
     f: f64,
     z: Option<f64>,
+    air: u8,
     shift: Pt,
     burn_mm: f64,
 }
 
 impl ZoneOut {
     /// A move of the zone from `a` to `b` at the power `s` and the feed `f`: the head travels to `a` with the laser off first when it is not there, and the focus is where the work has it.
-    fn put(&mut self, a: Pt, b: Pt, s: f64, f: f64, focus: Option<f64>) -> Result<(), String> {
+    fn put(
+        &mut self,
+        a: Pt,
+        b: Pt,
+        s: f64,
+        f: f64,
+        focus: Option<f64>,
+        air: u8,
+    ) -> Result<(), String> {
         let shifted = |p: Pt| (p.0 + self.shift.0, p.1 + self.shift.1);
         let (sa, sb) = (shifted(a), shifted(b));
         if self.head.is_none_or(|h| dist(h, a) > SAME_MM) {
@@ -452,6 +466,11 @@ impl ZoneOut {
                 self.s = 0.0;
                 self.z = Some(z);
             }
+        }
+        if air != self.air {
+            let word = if air == 0 { 9 } else { air };
+            self.g.push_str(&format!("M{word}\n"));
+            self.air = air;
         }
         if f > 0.0 && (f - self.f).abs() > 1e-9 {
             self.g.push_str(&format!("F{}\n", n(f)?));
@@ -522,16 +541,22 @@ pub fn split_program(
                 s: 0.0,
                 f: 0.0,
                 z: None,
+                air: 0,
                 shift: (-(col as f64) * zone_w, -(row as f64) * zone_h),
                 burn_mm: 0.0,
             });
         }
     }
     let mut focus: Option<f64> = None;
+    let mut air = 0u8;
     for step in &steps {
         let m = match step {
             SplitStep::Focus(z) => {
                 focus = Some(*z);
+                continue;
+            }
+            SplitStep::Air(word) => {
+                air = *word;
                 continue;
             }
             SplitStep::Move(m) if m.linear => m,
@@ -588,7 +613,7 @@ pub fn split_program(
                 if on_right || on_top {
                     continue;
                 }
-                zones[row * cols + col].put(p, q, m.s, m.f, focus)?;
+                zones[row * cols + col].put(p, q, m.s, m.f, focus, air)?;
             }
         }
     }
@@ -608,7 +633,7 @@ pub fn split_program(
                 (zone_lo.1 + zone_h).min(hi.1),
             ),
             at: lo,
-            gcode: format!("{}M5\nM2\n", z.g),
+            gcode: format!("{}{}M5\nM2\n", z.g, if z.air == 0 { "" } else { "M9\n" }),
             burn_mm: z.burn_mm,
         });
     }

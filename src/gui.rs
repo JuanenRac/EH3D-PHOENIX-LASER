@@ -139,6 +139,10 @@ impl App {
         let mut win = Window::new(lang);
         if defaults {
             win.load_default_config();
+            // the picture mode reads nothing of the person, so only the window itself is given the folder
+            win.set_book_home(eh3d_dock::recent_store::user_dir(&|name| {
+                std::env::var(name).ok()
+            }));
         }
         let mut fit_pending = false;
         if let Some(p) = initial {

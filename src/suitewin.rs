@@ -204,6 +204,8 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
         machine.s_max = machine.s_max.min(own.s_max);
         machine.max_passes = machine.max_passes.min(own.max_passes);
         machine.laser_class = own.laser_class.or(machine.laser_class);
+        // the word that turns an output of the machine on is the person's: a project never switches it on
+        machine.air_command = own.air_command;
     }
     s.read.limits = lower_limits(s.read.limits, mine.read.limits);
     s.live = narrower_live(s.live, mine.live);

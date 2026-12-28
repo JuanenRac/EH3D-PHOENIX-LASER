@@ -565,7 +565,7 @@ pub fn groups(f: &Facts) -> Vec<Group> {
 }
 
 /// What is not in the program yet (`docs/NOT_YET.md`), in short words: it is listed in a window of its own, turned off.
-pub const NOT_YET: [Word; 4] = [
+pub const NOT_YET: [Word; 3] = [
     Text8([
         "Settings of the controller through a serial port (the command grbl takes a network port)",
         "Ajustes del controlador por un puerto serie (el comando grbl usa un puerto de red)",
@@ -575,16 +575,6 @@ pub const NOT_YET: [Word; 4] = [
         "Definições do controlador por uma porta série (o comando grbl usa uma porta de rede)",
         "通过串口读写控制器设置（grbl 命令使用网络端口）",
         "シリアルポート経由のコントローラー設定（grbl コマンドはネットワークポートを使います）",
-    ]),
-    Text8([
-        "Nesting a part into the hole of another part (nesting by outlines never puts one inside a hole)",
-        "Colocar una pieza dentro del agujero de otra (el anidado por contornos nunca pone una dentro de un agujero)",
-        "Mettere un pezzo nel foro di un altro (la disposizione per contorni non ne mette mai uno in un foro)",
-        "Ein Teil in das Loch eines anderen Teils legen (das Anordnen nach Konturen legt nie eines in ein Loch)",
-        "Placer une pièce dans le trou d'une autre (le placement par contours n'en met jamais une dans un trou)",
-        "Colocar uma peça no furo de outra (a disposição por contornos nunca põe uma dentro de um furo)",
-        "把零件排进另一零件的孔内（按外形排料从不把零件放进孔里）",
-        "部品を別の部品の穴の中に配置する（輪郭での配置は穴の中には置きません）",
     ]),
     Text8([
         "A rotary written for an A axis, and other axes (the command rotary only plays a program on a simulated roller)",
@@ -1274,7 +1264,7 @@ mod tests {
 
     #[test]
     fn what_does_not_exist_yet_is_listed_and_is_not_in_the_ribbon() {
-        assert_eq!(NOT_YET.len(), 4);
+        assert_eq!(NOT_YET.len(), 3);
         // the ribbon has no button for a thing of the list: the only way to it is the button that opens the list
         for view in View::ALL {
             let acts = acts(&groups(&Facts {

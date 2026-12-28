@@ -993,6 +993,7 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
         seconds: 0.0,
     };
     let mut contours = 0;
+    let mut air_on = false;
     for layer in &work {
         let p = &layer.params;
         out.line(&format!(
@@ -1003,11 +1004,35 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
             n(p.speed_mm_min)?,
             p.passes
         ));
+        let wants_air = p.air && p.mode != LayerMode::Skip;
+        if wants_air && s.machine.air_command.is_none() {
+            note(
+                &mut notes,
+                format!(
+                    "layer {}: it asks for the air assist and air_command of [machine] is none: no air word is written",
+                    comment_text(&layer.name())
+                ),
+            );
+        }
+        match s.machine.air_command {
+            Some(word) if wants_air && !air_on => {
+                out.line(&format!("M{word}"));
+                air_on = true;
+            }
+            _ if !wants_air && air_on => {
+                out.line("M9");
+                air_on = false;
+            }
+            _ => {}
+        }
         contours += match p.mode {
             LayerMode::Cut => cut_layer(&mut out, layer, &mut notes)?,
             LayerMode::Engrave => engrave_layer(&mut out, layer, &mut notes)?,
             LayerMode::Skip => 0,
         };
+    }
+    if air_on {
+        out.line("M9");
     }
     out.line("M5");
     out.line("M2");
@@ -1040,7 +1065,7 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
 }
 
 /// Checks a G-code program of the laser the way the program itself writes it. It is an error when:
-/// - a word is not one the program writes (`G0`, `G1`, `G21`, `G90`, `M4`, `M5`, `M2`, `X`, `Y`, `Z`, `F`, `S`), or a number is not finite;
+/// - a word is not one the program writes (`G0`, `G1`, `G21`, `G90`, `M4`, `M5`, `M2`, `M7`, `M8`, `M9`, `X`, `Y`, `Z`, `F`, `S`), or a number is not finite;
 /// - `S` is more than `s_max` or less than 0;
 /// - the laser is on (`S` more than 0) during a `G0` move or a move of `Z`;
 /// - a `G1` move happens with the laser on and no speed (`F` more than 0) set;
@@ -1078,6 +1103,7 @@ pub fn verify_gcode(gcode: &str, s_max: u32, bed: Option<Pt>) -> Result<(), Stri
                 ('G', 1) => mode = Some(1),
                 ('G', 21) | ('G', 90) => {}
                 ('M', 4) | ('M', 5) | ('M', 2) => words.push(token.to_ascii_uppercase()),
+                ('M', 7..=9) => {}
                 ('X', _) => x = Some(v),
                 ('Y', _) => y = Some(v),
                 ('Z', _) => z = Some(v),

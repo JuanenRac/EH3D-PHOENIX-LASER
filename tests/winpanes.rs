@@ -601,3 +601,45 @@ fn a_book_of_the_settings_that_cannot_be_read_is_told_and_never_written_over() {
         "[preset x]\npower = banana\n"
     );
 }
+
+#[test]
+fn the_book_is_on_by_default_in_the_settings_folder_of_the_person() {
+    use eh3d_phoenix_laser::vconfig::{self, Settings};
+    assert_eq!(Settings::default().presets_book, "default");
+    assert_eq!(
+        vconfig::parse("[presets]\nbook = none\n")
+            .unwrap()
+            .presets_book,
+        ""
+    );
+
+    // a window that was given no folder keeps no book of its own
+    let (w, _) = with_preset("book_no_home");
+    assert_eq!(w.presets_pane.book_path, None);
+
+    let (mut w, dir) = with_preset("book_home");
+    let home = dir.join("settings").join("EH3D");
+    let book = home.join("presets-phoenix-laser.cfg");
+    w.set_book_home(Some(home.clone()));
+    // nothing is made until there is something to keep
+    assert!(!home.exists());
+    w.set_layer_field(0, LayerField::Power, "30".to_string());
+    w.presets_pane.new_name = "birch".to_string();
+    w.presets_pane.new_material = "wood/birch-plywood".to_string();
+    assert!(w.preset_from_row(0), "{:?}", w.presets_pane.notes);
+    assert!(w.preset_give(0, true), "{:?}", w.presets_pane.notes);
+    assert!(fs::read_to_string(&book).unwrap().contains("linked = on"));
+
+    // the next window takes it from the same place
+    let mut again = Window::new(Lang::En);
+    again.set_book_home(Some(home.clone()));
+    assert_eq!(again.presets_pane.book.presets.len(), 1);
+
+    // and with none in the settings nothing is read
+    let off = dir.join("off.cfg");
+    fs::write(&off, "[presets]\nbook = none\n").unwrap();
+    let mut without = Window::new(Lang::En);
+    assert!(without.load_config(&off));
+    without.set_book_home(Some(home));
+    assert!(without.presets_pane.book.presets.is_empty());
+}

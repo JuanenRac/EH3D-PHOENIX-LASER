@@ -26,8 +26,10 @@ pub struct NestPane {
     pub margin: String,
     /// The parts may be turned a quarter of a turn.
     pub quarter: bool,
-    /// The parts are laid out by their outlines (never into the hole of another part), not by their boxes.
+    /// The parts are laid out by their outlines, not by their boxes.
     pub by_shape: bool,
+    /// Small parts are first put into the holes of larger ones (off by default).
+    pub in_holes: bool,
     /// The file to write (`.svg` or `.dxf`), as it is typed.
     pub file_text: String,
     /// What the last action said, and whether it was a refusal.
@@ -46,6 +48,7 @@ impl Default for NestPane {
             margin: "3".to_string(),
             quarter: false,
             by_shape: false,
+            in_holes: false,
             file_text: String::new(),
             message: None,
             refused: false,
@@ -142,6 +145,14 @@ impl Window {
                 format!("{}: it is the file of settings", out.display()),
             );
         }
+        let (drawing, in_holes) = if self.nest_pane.in_holes {
+            match nest::fill_holes(&drawing, &settings) {
+                Ok(filled) => filled,
+                Err(e) => return self.nest_say(true, e),
+            }
+        } else {
+            (drawing, 0)
+        };
         let made = if self.nest_pane.by_shape {
             nest::nest_by_shape(&drawing, &settings)
         } else {
@@ -168,6 +179,9 @@ impl Window {
             out.display(),
             format.name()
         );
+        if in_holes > 0 {
+            text.push_str(&format!("; {in_holes} part(s) put into holes"));
+        }
         if self
             .settings
             .machine
