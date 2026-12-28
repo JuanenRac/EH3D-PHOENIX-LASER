@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1479 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1499 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.2.8` |
 | 成熟度 | 可用 |
-| 测试 | 1479 |
+| 测试 | 1499 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1479 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1499 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -116,7 +116,9 @@ GPL-3.0-or-later - see LICENSE
 * **有序抖动**（`src/dither.rs`）：`--dither bayer`（窗口中也可选）用 8 x 8 的拜耳矩阵，仅凭每个点的位置和灰度决定它是否烧蚀，因此图案规则，相同的灰度总是烧同样的点；测试检查矩阵的每个级别各出现一次，并且灰度的深浅得以保持。
 * **像控制器一样读取的检查**（`src/preview.rs`、`src/verify.rs`）：数字中的空格不起作用；激光头等待、暂停或程序结束时仍开着的 `M3`、程序中的 `$` 命令、无法读取的部分、`G93`、其他控制器用于激光的 M 代码、GRBL 立即执行的字符以及过长而无法读完的程序都会使 `verify` 失败，其他提示也无法把危险挤出报告。它还会判定控制器会拒绝的内容为不通过（括号注释不能嵌套、控制器不认识的字、不能同处一行的字、过长的行、校验和）、`M2` 之后的运动，以及写入控制器会保存的数据（`G10`、`G28.1`、`G30.1`）；命令和窗口不会写出检查不通过的程序（`src/gate.rs`），写出的功率绝不高于所要求的值。
 * **控制器设置与报警**（`src/grblset.rs`、`src/grblcodes.rs`）：`phoenix-laser controller` 把保存的 `$$` 回答与机器（激光模式、满功率 `$30`、最小功率、英寸、行程）比较，`verify --controller` 将结果计入结论，`phoenix-laser explain` 用八种语言说明报警或错误的含义；不向任何机器发送内容，也未用真实控制器的列表或报警试验过。
-* **激光首次运行**（`src/testcli.rs`）：`phoenix-laser checklist` 以八种语言列出第一次加工前由人完成的步骤（灭火器、护目镜、急停、联锁、控制器设置、检查、走外框，以及以最低功率的首次加工）；它只负责打印，不检查任何内容。
+* **激光首次运行**（`src/testcli.rs`）：`phoenix-laser checklist` 以八种语言列出第一次加工前由人完成的步骤（灭火器、护目镜、急停、联锁、控制器设置、检查、走外框，以及以最低功率的首次加工）；它只负责打印，不检查任何内容。清单包含禁区检查这一步；`--sign 姓名 --journal LOG` 会在日志中记录有人签署了清单；启用 `[interlocks] require_first_run`（默认关闭）后，在写入 `first_run = done` 之前不会发送任何内容。
+* **冷却、激光类别与工作台上方相机**（`src/guard.rs`、`src/report.rs`、`src/camera.rs`）：`[interlocks] require_cooling`（默认关闭）在未设 `cooling = on` 时阻止发送、试射和 `verify`；`[machine] laser_class` 会写入报告，报告总是提醒护目镜、烟雾、火灾，并说明本程序不是安全系统；`phoenix-laser camera` 根据点阵标定板（`[camera]`）的图片标定相机的透视和镜头，并把图片重绘为正上方视角供 `align` 使用。它只读取图片文件：没有使用过任何相机，测试图片是模拟的，窗口中也没有相机面板。
+* **宏与橙色护目镜视图** (`src/macros.rs`, `src/window.rs`): `[macros] file`（默认无）让窗口出现把自定义指令发送到服务器所接机器的按钮；只允许 `G0` 移动、延时、单位和气泵，因此任何宏都无法开启激光，每次按下前都需先授权。 `[machine] preview_theme = goggles_450nm`（或窗口中的勾选框）以不含蓝色的方式绘制预览，适用于 450 nm 二极管激光。仅限模拟器：未在任何控制器上试验，也未戴护目镜查看过。
 * **阵列复制、作业日志与控制器变化**（`src/repeat.rs`、`src/journal.rs`、`src/grblset.rs`）：`phoenix-laser repeat` 按给定间距将图纸排成阵列复制并写为 SVG 或 DXF，可像其他图纸一样切割；`phoenix-laser journal` 仅在要求时记录程序的 SHA-256、是否通过检查、材料和记录人，并能找回完全相同的程序；`controller --compare` 列出两次保存的 `$$` 应答之间的变化，影响光束的设置排在前面。日志中的一行并不证明已经加工，且未在任何机器上试过。 在设置中使用 `[journal] auto = on`（默认关闭）时，写出或发送程序后也会自动记一行；不是日志的文件绝不会被覆盖。
 * **更多图片格式，以及由项目文本生成的系列**（`src/picfmt.rs`、`docs/lbrn2.md`）：BMP（含游程压缩）、GIF 的第一幅图像和 JPEG（顺序式或渐进式）可作为图片读取（在项目中和由 `engrave` 读取），解码器是为本程序编写的（PBM、PGM、PPM、PAM、TGA、QOI 和 TIFF 文件也可读取；算术编码或无损 JPEG 及其他格式会被拒绝并给出代码）；`engrave --crop 左,上,右,下` 按百分比裁去各边；项目中图片的伽马、对比度和亮度以及其图层的抖动，在命令行和材料都未指定时使用；`phoenix-laser text --project-text 项目.lbrn2 --csv 文件.csv` 由项目的文本生成系列，其中 `{NAME}` 之类的位置对应文件的列。解码器仅在为测试制作的图片上试过。
 * **自动排料，以及通过端口读写控制器设置**（`src/nest.rs`、`src/grblport.rs`）：`phoenix-laser nest` 把图纸中的零件（封闭轮廓及其内部的一切）按外框成行排在板材上，带间距和边距，允许时可旋转四分之一圈，并写出 SVG 或 DXF；放不下的零件是错误，不会写出任何内容。窗口中也有“排料”按钮（打开图纸时可用，`src/winnest.rs`），选项相同；结果是单独的文件，可在同一窗口中打开。`phoenix-laser grbl` 读取 GRBL 控制器的设置（`$$`）并写入其中少数几项（包括激光模式 `$32`），通过网络端口或内存中的模拟器：只会发送 `$$`、`?` 和 `$N=V`，写入需要确认两次，影响光束或运动的设置需要第三次确认，控制器必须处于空闲状态，写入的内容会被读回核对。只有带 `serial` 功能编译的程序才会打开串口（发布包已包含该功能；从源码编译需加 `--features serial`）；未设置 `[grbl] serial = on` 且每次未加 `--confirm-open` 时保持关闭，因为这可能使控制器重启；`grbl ports` 列出串口。没有在真实控制器或串口上试过。`phoenix-laser nest --by shape` 按外形排料（小零件可放进大零件的缺口，但不会放进孔内）。`phoenix-laser rotary`（`src/rotary.rs`）在代替 Y 轴的模拟滚轴上运行程序，说明绕工件转了多远、滚轴转得多快以及工件所需的 `$101`；使用 `--roller-diameter` 时工件放在两根滚轴上；除非用 `--write OUT.nc` 要求生成程序的拉伸副本，否则不写入任何内容；没有在真实旋转轴上试过。
@@ -241,7 +243,10 @@ phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [
 phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
 phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
-phoenix-laser checklist [--lang CODE]
+phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
+phoenix-laser camera simulate OUT.pgm [--config FILE] [--size-px W,H] [--tilt T] [--k1 K] [--k2 K] [--dot-mm D] [--lang CODE]
+phoenix-laser camera calibrate PICTURE OUT.cal [--config FILE] [--threshold 128] [--lang CODE]
+phoenix-laser camera rectify PICTURE CALIBRATION OUT.pgm --px-per-mm S [--bed W,H] [--config FILE] [--lang CODE]
 phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
 phoenix-laser kerf --gap MM [--strips 10]
@@ -285,7 +290,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1479 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1499 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -309,6 +314,9 @@ EH3D-PHOENIX-LASER/
 ├── src/
 │   ├── lib.rs                                   库：每个命令所使用的部分
 │   ├── main.rs                                  命令行：engrave、calibrate、cut、vector、verify、report、convert、settings 等
+│   ├── camera.rs                                工作台上方相机的标定：镜头、透视与模拟标定板
+│   ├── camcli.rs                                camera 命令
+│   ├── macros.rs                                用户的宏，从不开启激光
 │   ├── calibrate.rs                             测试网格：功率对进给、焦点梯形线和材料网格
 │   ├── cli_args.rs                              命令行参数：每个小工具中的同一个文件
 │   ├── grblset.rs                               保存的控制器设置与机器的比较
@@ -425,6 +433,9 @@ EH3D-PHOENIX-LASER/
 │   ├── more.rs                                  回读 G 代码、数字和网格
 │   ├── more2.rs                                 每个值边界上的雕刻
 │   ├── rapid_power.rs                           快速移动时不带功率
+│   ├── camera_bed.rs                            用模拟图片进行的相机标定
+│   ├── macros.rs                                宏允许的内容以及橙色护目镜主题
+│   ├── section4.rs                              针对将要发送内容的限值与联锁
 │   └── winpanes.rs                              窗口的预设、实时调整和日志，无需屏幕
 ├── examples/
 │   ├── gradient.pgm                             试用的示例

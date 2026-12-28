@@ -75,6 +75,9 @@ pub struct Guard<'a> {
     pub interlocks: Option<&'a crate::guard::Interlocks>,
 }
 
+/// The problem of a program that never moves the head.
+pub const NO_MOVE: &str = "the program has no move in the plane";
+
 /// The zones and the interlocks of a settings file.
 pub fn guard_of(s: &crate::vconfig::Settings) -> Guard<'_> {
     Guard {
@@ -222,7 +225,7 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
     let mut problems: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     if report.moves == 0 {
-        problems.push("the program has no move in the plane".to_string());
+        problems.push(NO_MOVE.to_string());
     }
     if let (Some((bx, by)), Some((lo, hi))) = (l.bed_mm, report.bounds) {
         // how far a box goes past the edges of the bed (0 when it is inside)

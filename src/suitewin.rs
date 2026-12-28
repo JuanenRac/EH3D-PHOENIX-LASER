@@ -203,6 +203,7 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
         machine.bed_mm = own.bed_mm.or(machine.bed_mm);
         machine.s_max = machine.s_max.min(own.s_max);
         machine.max_passes = machine.max_passes.min(own.max_passes);
+        machine.laser_class = own.laser_class.or(machine.laser_class);
     }
     s.read.limits = lower_limits(s.read.limits, mine.read.limits);
     s.live = narrower_live(s.live, mine.live);

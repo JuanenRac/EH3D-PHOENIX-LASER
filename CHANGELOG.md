@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Macros of the person:** `[macros] file` (none by default) gives the window buttons that send lines of your own to the machine of the server; a list of allowed words keeps any macro from turning the laser on, and each press is armed first. Tests in `tests/macros.rs`; never tried on a controller.
+
+- **View for orange goggles:** `[machine] preview_theme = goggles_450nm` (or a tick in the window) draws the preview without blue, for a 450 nm diode. Tests in `tests/macros.rs`; not looked at through goggles.
+
+- **Cooling interlock:** `[interlocks] cooling = on|off|unknown` and `require_cooling` (off by default) stop `verify`, a send and a test fire unless the cooling is on; a state that is not known counts as unsafe. Tests in `tests/section4.rs`; no sensor is read and nothing was tried on a laser.
+
+- **Signed first run:** `checklist` has a step for the forbidden zones, `checklist --sign NAME --journal LOG` notes in the journal that a person signed the list, and `[interlocks] require_first_run` (off by default) keeps anything from being sent until `first_run = done` is written. The program checks none of the steps. Tests in `tests/section4.rs`.
+
+- **Safety notice and class of the laser in the report:** the report (and so the window) always warns of goggles, fumes, fire and that the program is not a safety system, and tells `laser_class` of `[machine]` or of a profile, pointing to the safety instructions of the manual of its maker. Tests in `tests/section4.rs`; the wording is not a legal text and claims no standard.
+
+- **Calibration of a camera over the bed:** `phoenix-laser camera simulate|calibrate|rectify` finds the perspective and the radial distortion of a camera from a picture of a board of dots (`[camera]`), refuses a reprojection error over `max_error_px`, and redraws a picture as seen from straight above for `align`. Picture files only: no camera was used and the pictures of the tests are simulated. Tests in `tests/camera_bed.rs`.
+
+- **Test of the beam at stops:** every way of dithering, in both power modes and with overscan, keeps the power at 0 on rapid moves and before `M5` (`tests/rapid_power.rs`).
+
 ## [0.2.8] - Stricter reading of .eh3d project files
 
 **No macOS binaries in this release:** GitHub does not assign macOS machines at present. They come back when it does.

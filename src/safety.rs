@@ -9,6 +9,50 @@
 //! more than the limit is refused, never quietly lowered, so what is written is what was asked for. The second is that nothing turns the beam on to position the work: the frame of the work
 //! is traced with the laser off, and a low power for the frame needs the words `--confirm-laser-on` and stays under a small limit of its own.
 
+/// The class of a laser product as its maker states it (the classes of IEC 60825-1). The program only repeats what the person wrote: it classifies nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaserClass {
+    One,
+    OneC,
+    OneM,
+    Two,
+    TwoM,
+    ThreeR,
+    ThreeB,
+    Four,
+}
+
+impl LaserClass {
+    pub const ALL: [LaserClass; 8] = [
+        LaserClass::One,
+        LaserClass::OneC,
+        LaserClass::OneM,
+        LaserClass::Two,
+        LaserClass::TwoM,
+        LaserClass::ThreeR,
+        LaserClass::ThreeB,
+        LaserClass::Four,
+    ];
+
+    pub fn from_word(word: &str) -> Option<LaserClass> {
+        let word = word.trim().to_ascii_uppercase();
+        LaserClass::ALL.into_iter().find(|c| c.word() == word)
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            LaserClass::One => "1",
+            LaserClass::OneC => "1C",
+            LaserClass::OneM => "1M",
+            LaserClass::Two => "2",
+            LaserClass::TwoM => "2M",
+            LaserClass::ThreeR => "3R",
+            LaserClass::ThreeB => "3B",
+            LaserClass::Four => "4",
+        }
+    }
+}
+
 /// The limit of power when nothing says another: no limit below full power.
 pub const DEFAULT_MAX_POWER_PERCENT: f64 = 100.0;
 

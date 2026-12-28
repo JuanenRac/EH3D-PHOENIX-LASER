@@ -17,7 +17,7 @@ key = value
 key = value
 ```
 
-Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[interlocks]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
+Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[macros]`, `[interlocks]`, `[camera]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
 does not name, and also what every `[layer NAME]` starts from (wherever in the file `[defaults]` is written). The switches are `on` and `off`.
 
 The window keeps the arrangement of its panels in the same file, as lines that start with `dock.` (for example `dock.version=1`). The reader of the settings leaves those lines alone wherever they are, the window writes them back without touching any other line, and a line that is not a setting and does not start with `dock.` is still an error.
@@ -190,9 +190,11 @@ comments replaced by `_`.
 | `max_power_percent` | 100 | the limit of power, from 0.1 to 100 percent of full power: a layer (or `[defaults]`) that asks for more is an error that names it, never lowered; `--max-power` of the commands overrides it |
 | `max_speed_mm_min` | 30000 | the limit of speed, from 1 to 30000 mm/min: a layer (or `[defaults]`), a `--feed`, a `--feeds`, the frame or the focus test that asks for more is an error that names it, never lowered; `--max-speed` of the commands overrides it |
 | `laser_mode` | m4 | `m4` (dynamic power) or `m3` (constant power, which needs `overscan_mm` above 0): see "Dynamic and constant power" |
+| `laser_class` | none | the class of the laser as its maker states it (`1`, `1C`, `1M`, `2`, `2M`, `3R`, `3B`, `4` or `none`), told in the report; the program cannot check it |
+| `preview_theme` | normal | `normal` or `goggles_450nm` (no blue, for orange goggles): the colours of the preview of the window |
 | `profile` | none | the name of the `[profile NAME]` that is the machine (see below); `--profile` of the commands chooses another |
 
-The keys of `[machine]` are `s_max`, `overscan_mm`, `rapid_mm_min`, `laser_watts`, `origin_x`, `origin_y`, `focus_z_mm`, `bed_x_mm`, `bed_y_mm`, `max_passes`, `max_power_percent`, `max_speed_mm_min`, `laser_mode` and `profile`.
+The keys of `[machine]` are `s_max`, `overscan_mm`, `rapid_mm_min`, `laser_watts`, `origin_x`, `origin_y`, `focus_z_mm`, `bed_x_mm`, `bed_y_mm`, `max_passes`, `max_power_percent`, `max_speed_mm_min`, `laser_mode`, `laser_class`, `preview_theme` and `profile`.
 
 In the window, a box holds `laser_watts` (the settings file and a machine profile fill it, and 0 means it is not known): the preview of what the window works out or opens then tells the energy that the program burns and its mean power, as `phoenix-laser preview --laser-watts` does.
 
@@ -208,8 +210,9 @@ A person with two machines, or a laser module that is changed for another, keeps
 | `s_max` | not given | the spindle value that is full power for its controller |
 | `laser_watts` | not given | the optical power of its laser, from 0 to 1000 |
 | `laser_mode` | not given | `m4` or `m3` for this machine |
+| `laser_class` | none | the class of this laser |
 
-The keys of `[profile NAME]` are `travel_x_mm`, `travel_y_mm`, `max_power_percent`, `max_speed_mm_min`, `s_max`, `laser_watts` and `laser_mode`. A file may describe up to 64 profiles.
+The keys of `[profile NAME]` are `travel_x_mm`, `travel_y_mm`, `max_power_percent`, `max_speed_mm_min`, `s_max`, `laser_watts`, `laser_mode` and `laser_class`. A file may describe up to 64 profiles.
 
 ### `[frame]`
 
@@ -354,6 +357,33 @@ The state of the emergency stop, of the enclosure and of the air assist as the f
 | `air_assist` | `unknown` | `on`, `off` or `unknown` |
 | `require_enclosure` | off | nothing is sent or fired unless the enclosure is `closed` |
 | `require_air_assist` | off | nothing is sent or fired unless the air assist is `on` |
+| `cooling` | `unknown` | `on`, `off` or `unknown`: the flow of the cooling of the laser |
+| `require_cooling` | off | nothing is sent or fired unless the cooling is `on` |
+| `first_run` | `pending` | `done` or `pending`: whether a person says that every step of `phoenix-laser checklist` was done at this machine; the program checks none of them |
+| `require_first_run` | off | nothing is sent or fired until `first_run` is `done` |
+
+A project of the suite never changes these keys: the ones of your own settings hold.
+
+### `[macros]`
+
+| Key | Default | What it is |
+| --- | --- | --- |
+| `file` | none | the file of the macros of the person, one a line: `name = line | line` (`#` starts a comment), up to 16 macros of 32 lines; a relative path starts where the program is run |
+
+The window shows one button for each macro; it works only after the box that lets the next macro move the head is ticked, and the lines go to the machine of `[server]` as a job. A line may say `G0` (with `X`, `Y`, `Z`, `F`, `G53`), `G4 P`, `G20`, `G21`, `G90`, `G91`, `M5`, `M8` and `M9`. Anything else is refused and the whole file with it, so no macro turns the laser on (`M3`, `M4`, `G1`, `G2`, `G3`, `S`, `$`, the words that move the zero and a bare `X10` among it). The program is checked as any other before it is sent. Nothing was tried on a real controller.
+
+### `[camera]`
+
+The board of dark dots that `phoenix-laser camera calibrate` looks for in a picture: a grid laid at a known place of the bed, with the machine axes roughly along the rows and the columns of the picture. The calibration fits a perspective and a radial distortion of the lens (two numbers, only when the board has 12 dots or more) and is refused when the reprojection error is over the limit. `camera rectify` redraws a picture as seen from straight above, for `align`. It reads picture files only: no camera has been used, and the tests draw their pictures (`camera simulate`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `columns` | 5 | dots along X, from 3 to 15 |
+| `rows` | 4 | dots along Y, from 3 to 15 |
+| `pitch_mm` | 50 | the distance between two dots, from 1 to 1000 mm |
+| `first_x_mm` | 20 | X of the lower left dot on the machine |
+| `first_y_mm` | 20 | Y of the lower left dot on the machine |
+| `max_error_px` | 1 | the most reprojection error (root of the mean of the squares), from 0.05 to 20 pixels |
 
 ### `[calibrate]`
 

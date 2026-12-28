@@ -34,7 +34,7 @@ use crate::tone::Tone;
 use crate::trace;
 use crate::vconfig::{
     self, BarcodeSettings, CalibrateSettings, FocusSettings, FrameSettings, KerfSide, LayerMode,
-    LayerParams, MarksSettings, QrEcc, QrSettings, Settings, TextAlign, TextSettings,
+    LayerParams, MarksSettings, PreviewTheme, QrEcc, QrSettings, Settings, TextAlign, TextSettings,
     TraceSettings,
 };
 use crate::vector::{Drawing, ReadOptions};
@@ -837,6 +837,33 @@ pub fn fire(t: f64) -> [u8; 3] {
     })
 }
 
+/// The colour of a burning pass in the theme of the preview. For orange goggles (450 nm), which take away blue and most of green, the power is told by how bright the red is.
+pub fn burn_colour(theme: PreviewTheme, t: f64) -> [u8; 3] {
+    match theme {
+        PreviewTheme::Normal => fire(t),
+        PreviewTheme::Goggles450 => {
+            let t = if t.is_finite() {
+                t.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            [
+                (130.0 + 125.0 * t).round() as u8,
+                (200.0 * t).round() as u8,
+                0,
+            ]
+        }
+    }
+}
+
+/// The colours of the travel, of the edge of the work and of a cut in the theme of the preview.
+pub fn line_colours(theme: PreviewTheme) -> [[u8; 3]; 3] {
+    match theme {
+        PreviewTheme::Normal => [[0x4a, 0x55, 0x66], [0x4d, 0xd0, 0xe1], [0xff, 0x6a, 0x3d]],
+        PreviewTheme::Goggles450 => [[0x60, 0x00, 0x00], [0xff, 0xff, 0x00], [0xff, 0x60, 0x00]],
+    }
+}
+
 /// The bytes of a file, if it is not too big.
 fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let shown = path.display();
@@ -1527,6 +1554,11 @@ pub struct Window {
     pub status: Status,
     pub viewport: Viewport,
     pub show_travel: bool,
+    /// The macros of the file of `[macros]`, and why the file was not read.
+    pub macro_list: Vec<crate::macros::Macro>,
+    pub macro_note: Option<String>,
+    /// The person let the next macro move the head; taken back after it is sent.
+    pub macros_armed: bool,
     /// The text that the text mode burns.
     pub words: String,
     /// The data that the QR mode burns, and the level of error correction.
@@ -1616,6 +1648,9 @@ impl Window {
             status: Status::Ready,
             viewport: Viewport::default(),
             show_travel: true,
+            macro_list: Vec::new(),
+            macro_note: None,
+            macros_armed: false,
             words: String::new(),
             qr_data: String::new(),
             qr_ecc: QrSettings::default().ecc,
@@ -2361,6 +2396,7 @@ impl Window {
         self.put(Key::FocusSpacing, t(s.focus.spacing_mm));
         self.put(Key::FocusFeed, t(s.focus.feed_mm_min));
         self.put(Key::FocusPower, t(s.focus.power_percent));
+        self.load_macros(&s.macros_file);
         self.put(Key::FrameMargin, t(s.frame.margin_mm));
         // a pilot power in the file is only a value to show: the laser still needs the confirmation of the person
         self.put(Key::FramePilot, t(s.frame.pilot_percent));
@@ -2944,6 +2980,14 @@ impl Window {
     /// Sends the program of the window to the server of the settings and follows the job. The server, the token and the machine come from `[server]` of the settings file (or the variable of the
     /// token); a program that fails the check against the limits, or a machine that an emergency stop holds, is not sent.
     pub fn send_to_server(&mut self) -> bool {
+        let Some(client) = self.server_client() else {
+            return false;
+        };
+        self.send_with(|name, gcode| server::Follow::start(&client, name, gcode))
+    }
+
+    /// The client of the server of the settings, or `None` with the reason in the status.
+    fn server_client(&mut self) -> Option<server::Client> {
         let lang = self.lang;
         let s = self.settings.server.clone();
         let Some(client) =
@@ -2952,16 +2996,75 @@ impl Window {
             self.status = Status::Failed(
                 "server_address and server_machine are needed: give them in [server] of the settings file".to_string(),
             );
-            return false;
+            return None;
         };
         if !client.has_token() {
             self.status = Status::Failed(format!(
                 "server_token is empty: give it in [server] of the settings file or in the variable {}, or log in with the panel of the server",
                 server::TOKEN_ENV
             ));
+            return None;
+        }
+        Some(client)
+    }
+
+    /// Reads the file of the macros; a file with one bad line gives no macro at all.
+    fn load_macros(&mut self, file: &str) {
+        self.macro_list = Vec::new();
+        self.macro_note = None;
+        self.macros_armed = false;
+        if file.is_empty() {
+            return;
+        }
+        let path = Path::new(file);
+        let read = crate::pathlist::check_read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|()| std::fs::metadata(path).map_err(|e| e.to_string()))
+            .and_then(|m| {
+                if m.len() > crate::macros::MAX_FILE_BYTES {
+                    return Err("the file of the macros is too large".to_string());
+                }
+                std::fs::read_to_string(path).map_err(|e| e.to_string())
+            })
+            .and_then(|text| crate::macros::parse(&text));
+        match read {
+            Ok(list) => self.macro_list = list,
+            Err(e) => self.macro_note = Some(format!("{file}: {e}")),
+        }
+    }
+
+    /// Sends a macro to the machine of the server, when the person armed it.
+    pub fn send_macro(&mut self, index: usize) -> bool {
+        let Some(client) = self.server_client() else {
+            return false;
+        };
+        self.send_macro_with(index, |name, gcode| {
+            server::Follow::start(&client, name, gcode)
+        })
+    }
+
+    /// As `send_macro`, with the follower made by the caller (a server in memory for the tests).
+    pub fn send_macro_with(
+        &mut self,
+        index: usize,
+        start: impl FnOnce(&str, &str) -> server::Follow,
+    ) -> bool {
+        if !self.macros_armed || self.server_active() {
             return false;
         }
-        self.send_with(|name, gcode| server::Follow::start(&client, name, gcode))
+        let Some(m) = self.macro_list.get(index) else {
+            return false;
+        };
+        let (name, text) = (m.name.clone(), m.program());
+        if let Err(e) = server::check_macro_before_send(&text, &self.settings) {
+            self.status = Status::Failed(e);
+            return false;
+        }
+        self.macros_armed = false;
+        self.server_job = Some(ServerJob(start(&name, &text)));
+        self.status = Status::ServerSent(name.clone());
+        self.note_in_journal(&name, &text, "auto: macro send asked");
+        true
     }
 
     /// As `send_to_server`, with the follower made by the caller (a server in memory for the tests).
@@ -3490,6 +3593,7 @@ impl Window {
                 material,
                 zones: self.settings.zones.len(),
                 interlocks: &self.settings.interlocks,
+                laser_class: self.settings.machine.laser_class,
                 controller: found.as_deref(),
                 time: basis.as_ref(),
             },
@@ -3517,10 +3621,20 @@ impl Window {
             AirAssist::On => Msg::StateOn,
             AirAssist::Off => Msg::StateOff,
         };
-        fill(
+        let mut line = fill(
             Msg::SafetyLine.tr(l),
             &[estop.tr(l), cover.tr(l), air.tr(l)],
-        )
+        );
+        // the cooling and the first run are told when they matter
+        if i.require_cooling || i.cooling != crate::guard::Cooling::Unknown {
+            line.push_str(" | ");
+            line.push_str(crate::report::cooling_key(i.cooling).text(l));
+        }
+        if i.require_first_run && !i.first_run_done {
+            line.push_str(" | ");
+            line.push_str(crate::report::Key::FirstRunPending.text(l));
+        }
+        line
     }
 
     /// The text of the settings file the window was set from, for the frame to read the arrangement of the panels out of it (empty when there is no file, which keeps nothing).
@@ -6946,6 +7060,26 @@ hatch_cross = on
             );
             server::Follow::start_over(conn, name.to_string(), gcode.to_string())
         }
+    }
+
+    #[test]
+    fn a_macro_is_sent_only_after_it_is_armed_and_only_once() {
+        let dir = Scratch::new("macro");
+        let macros = dir.0.join("macros.txt");
+        fs::write(&macros, "Park = G0 X0 Y0 | M9\n").unwrap();
+        let mut w = Window::new(Lang::En);
+        let mut s = w.settings.clone();
+        s.macros_file = macros.to_string_lossy().into_owned();
+        w.apply_settings(s);
+        assert_eq!(w.macro_note, None);
+        assert_eq!(w.macro_list.len(), 1);
+        let sim = server::sim::LaserSim::new("op", "adm");
+        // not armed: nothing is started
+        assert!(!w.send_macro_with(0, |_, _| panic!("sent without being armed")));
+        w.macros_armed = true;
+        assert!(!w.send_macro_with(1, |_, _| panic!("there is no second macro")));
+        assert!(w.send_macro_with(0, sim_follower(&sim)), "{:?}", w.status);
+        assert!(!w.macros_armed);
     }
 
     fn wait_for(w: &Window, what: impl Fn(&Window) -> bool) {

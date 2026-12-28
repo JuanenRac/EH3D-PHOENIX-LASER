@@ -875,6 +875,15 @@ fn checked_id(id: &str) -> Result<&str, Failure> {
 /// them. A program that does not pass is not sent, whatever the server would say; the problems are told in one text. A program of more than [`MAX_LINES`] lines or [`MAX_SEND_BYTES`] bytes is
 /// refused too, because the machine of the server takes no more.
 pub fn check_before_send(gcode: &str, s: &Settings) -> Result<(), String> {
+    check_program(gcode, s, false)
+}
+
+/// As [`check_before_send`], for a macro of the person: a macro that only waits or works the air does not move the head, and that is not held against it.
+pub fn check_macro_before_send(gcode: &str, s: &Settings) -> Result<(), String> {
+    check_program(gcode, s, true)
+}
+
+fn check_program(gcode: &str, s: &Settings, may_stand_still: bool) -> Result<(), String> {
     if gcode.len() > MAX_SEND_BYTES {
         return Err(format!(
             "the program is larger than {MAX_SEND_BYTES} bytes: it is not sent"
@@ -898,7 +907,11 @@ pub fn check_before_send(gcode: &str, s: &Settings) -> Result<(), String> {
         arc_tolerance_mm: s.verify.arc_tolerance_mm,
     };
     let verdict = verify::verify_with(gcode.as_bytes(), &limits, &verify::guard_of(s))?;
-    if verdict.passes() {
+    let mut problems = verdict.problems.clone();
+    if may_stand_still {
+        problems.retain(|p| p != verify::NO_MOVE);
+    }
+    if problems.is_empty() {
         Ok(())
     } else {
         let hint = if send_power_cap(s) < m.max_power_percent {
@@ -908,7 +921,7 @@ pub fn check_before_send(gcode: &str, s: &Settings) -> Result<(), String> {
         };
         Err(format!(
             "the program does not pass the check and is not sent: {}{hint}",
-            verdict.problems.join("; ")
+            problems.join("; ")
         ))
     }
 }

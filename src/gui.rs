@@ -17,8 +17,10 @@ use crate::shot::{ShotRequest, ShotTheme, ShotWindow, PATIENCE_FRAMES};
 use crate::suitecore;
 use crate::suitetext::{Said, S};
 use crate::suitewin::Step;
-use crate::vconfig::{KerfSide, LayerMode, QrEcc, TextAlign};
-use crate::window::{fire, Job, Key, Kind, LayerField, Mode, Section, Window, MAX_SEGMENTS};
+use crate::vconfig::{KerfSide, LayerMode, PreviewTheme, QrEcc, TextAlign};
+use crate::window::{
+    burn_colour, line_colours, Job, Key, Kind, LayerField, Mode, Section, Window, MAX_SEGMENTS,
+};
 use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, Pos2, Rect, Stroke, Vec2,
 };
@@ -68,11 +70,6 @@ const ACCENT: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
 const CAUTION: Color32 = ACCENT;
 const OK: Color32 = Color32::from_rgb(0x9b, 0xe3, 0x4a);
 const DANGER: Color32 = Color32::from_rgb(0xff, 0x54, 0x70);
-/// The head moving with the laser off, and the edge of the work.
-const TRAVEL: Color32 = Color32::from_rgb(0x4a, 0x55, 0x66);
-const EDGE: Color32 = Color32::from_rgb(0x4d, 0xd0, 0xe1);
-/// A line that is cut or engraved in a drawing (one colour: the power of a drawing is set by layer).
-const CUT: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
 
 enum Outcome {
     Cancel,
@@ -383,7 +380,37 @@ impl App {
                 self.win.set_mode(Mode::Frame);
             }
             self.frame_group(ui);
+            self.macros_group(ui);
         });
+    }
+
+    /// The buttons of the macros: they work only after the person lets the next one move the head.
+    fn macros_group(&mut self, ui: &mut egui::Ui) {
+        let lang = self.win.lang;
+        ui.separator();
+        ui.label(Msg::MacrosTitle.tr(lang));
+        if let Some(note) = &self.win.macro_note {
+            ui.label(egui::RichText::new(note).color(DANGER));
+        }
+        if self.win.macro_list.is_empty() {
+            ui.label(egui::RichText::new(Msg::MacrosNone.tr(lang)).color(DIM));
+            return;
+        }
+        ui.checkbox(&mut self.win.macros_armed, Msg::MacrosArm.tr(lang));
+        let ready = self.win.macros_armed && !self.win.server_active();
+        let mut send = None;
+        for (i, m) in self.win.macro_list.iter().enumerate() {
+            if ui
+                .add_enabled(ready, egui::Button::new(&m.name))
+                .on_hover_text(m.lines.join("\n"))
+                .clicked()
+            {
+                send = Some(i);
+            }
+        }
+        if let Some(i) = send {
+            self.win.send_macro(i);
+        }
     }
 
     /// The server: the settings of the link, the job that was sent, pause, resume and stop.
@@ -2155,6 +2182,18 @@ impl App {
         let lang = self.win.lang;
         ui.add_space(6.0);
         ui.checkbox(&mut self.win.show_travel, Msg::LegendTravel.tr(lang));
+        let theme = &mut self.win.settings.machine.preview_theme;
+        let mut goggles = *theme == PreviewTheme::Goggles450;
+        if ui
+            .checkbox(&mut goggles, Msg::GogglesView.tr(lang))
+            .changed()
+        {
+            *theme = if goggles {
+                PreviewTheme::Goggles450
+            } else {
+                PreviewTheme::Normal
+            };
+        }
     }
 
     fn status_bar(&mut self, ui: &mut egui::Ui) {
@@ -2237,6 +2276,8 @@ impl App {
             Pos2::new(rect.min.x + px as f32, rect.min.y + py as f32)
         };
         let painter = painter.with_clip_rect(rect);
+        let theme = self.win.settings.machine.preview_theme;
+        let [travel, edge, cut] = line_colours(theme).map(|[r, g, b]| Color32::from_rgb(r, g, b));
         // the edge of the work
         if let Some((min, max)) = self.win.bounds() {
             let corners = vec![
@@ -2245,21 +2286,21 @@ impl App {
                 at(max.0, max.1),
                 at(min.0, max.1),
             ];
-            painter.add(egui::Shape::closed_line(corners, Stroke::new(1.0, EDGE)));
+            painter.add(egui::Shape::closed_line(corners, Stroke::new(1.0, edge)));
         }
         let line_mm = self.win.done.as_ref().map_or(0.1, |d| d.line_mm);
         let burn_width = ((line_mm * vp.px_per_mm) as f32).max(1.2);
         let drawing = matches!(self.win.mode, Mode::Cut | Mode::Trace);
         if self.win.show_travel {
             for s in self.win.segs.iter().filter(|s| !s.burn) {
-                painter.line_segment([at(s.x0, s.y0), at(s.x1, s.y1)], Stroke::new(0.8, TRAVEL));
+                painter.line_segment([at(s.x0, s.y0), at(s.x1, s.y1)], Stroke::new(0.8, travel));
             }
         }
         for s in self.win.segs.iter().filter(|s| s.burn) {
-            let [r, g, b] = fire(s.level);
+            let [r, g, b] = burn_colour(theme, s.level);
             // a drawing is cut in one colour: its power is set by layer, not by the line
             let color = if drawing {
-                CUT
+                cut
             } else {
                 Color32::from_rgb(r, g, b)
             };
@@ -2277,12 +2318,14 @@ impl App {
         }
         let lang = self.win.lang;
         let one_row = rect.height() < KEY_TALL;
+        let theme = self.win.settings.machine.preview_theme;
+        let [_, _, cut] = line_colours(theme).map(|[r, g, b]| Color32::from_rgb(r, g, b));
         let mut y = rect.min.y + 12.0;
         if matches!(self.win.mode, Mode::Cut | Mode::Trace) {
             painter.rect_filled(
                 Rect::from_min_size(Pos2::new(rect.min.x + 12.0, y), Vec2::new(24.0, 6.0)),
                 0.0,
-                CUT,
+                cut,
             );
             painter.text(
                 Pos2::new(rect.min.x + 44.0, y + 3.0),
@@ -2297,7 +2340,7 @@ impl App {
         let ramp = |left: f32, top: f32, width: f32| {
             let bar = width / steps as f32;
             for k in 0..steps {
-                let [r, g, b] = fire(f64::from(k) / f64::from(steps - 1));
+                let [r, g, b] = burn_colour(theme, f64::from(k) / f64::from(steps - 1));
                 painter.rect_filled(
                     Rect::from_min_size(
                         Pos2::new(left + bar * k as f32, top),

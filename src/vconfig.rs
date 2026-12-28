@@ -14,6 +14,7 @@ use crate::guard::{Interlocks, Zone, ZoneKind, MAX_ZONES};
 use crate::job::{Anchor, JobSettings};
 use crate::lasermode::LaserMode;
 use crate::live::LiveSettings;
+use crate::safety::LaserClass;
 use crate::sublayers::{SubLayer, MAX_SUBLAYERS};
 use crate::tone::Tone;
 use crate::vector::{GroupBy, Limits, Pt, ReadOptions};
@@ -188,6 +189,15 @@ impl LayerParams {
     }
 }
 
+/// The colours of the preview of the window (`preview_theme` of `[machine]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PreviewTheme {
+    #[default]
+    Normal,
+    /// For orange goggles against a 450 nm diode: no blue.
+    Goggles450,
+}
+
 /// The laser and its bed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Machine {
@@ -213,6 +223,10 @@ pub struct Machine {
     pub max_speed_mm_min: f64,
     /// Dynamic power (`m4`) or constant power (`m3`) in the programs that are written; `m3` needs `overscan_mm` for its run-ups.
     pub laser_mode: LaserMode,
+    /// The colours of the preview of the window.
+    pub preview_theme: PreviewTheme,
+    /// The class of the laser as its maker states it, for the report; `None` when it is not said.
+    pub laser_class: Option<LaserClass>,
 }
 
 impl Default for Machine {
@@ -229,6 +243,8 @@ impl Default for Machine {
             max_power_percent: crate::safety::DEFAULT_MAX_POWER_PERCENT,
             max_speed_mm_min: crate::safety::DEFAULT_MAX_SPEED_MM_MIN,
             laser_mode: LaserMode::Dynamic,
+            preview_theme: PreviewTheme::Normal,
+            laser_class: None,
         }
     }
 }
@@ -253,6 +269,8 @@ pub struct Profile {
     pub laser_watts: Option<f64>,
     /// Dynamic or constant power.
     pub laser_mode: Option<LaserMode>,
+    /// The class of the laser.
+    pub laser_class: Option<LaserClass>,
 }
 
 impl Profile {
@@ -266,6 +284,7 @@ impl Profile {
         m.s_max = self.s_max.unwrap_or(m.s_max);
         m.laser_watts = self.laser_watts.unwrap_or(m.laser_watts);
         m.laser_mode = self.laser_mode.unwrap_or(m.laser_mode);
+        m.laser_class = self.laser_class.or(m.laser_class);
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -1325,12 +1344,16 @@ pub struct Settings {
     pub barcode: BarcodeSettings,
     /// The positioning marks (`phoenix-laser marks`).
     pub marks: MarksSettings,
+    /// The calibration board of a camera over the bed (`[camera]`), read only by the command `camera`.
+    pub camera: crate::camera::Board,
     /// The EH3D server the programs can be sent to (`phoenix-laser server`).
     pub server: ServerSettings,
     /// What is held back before something is sent to the server (`[send]`).
     pub send: SendSettings,
     /// The journal noted on its own after a program is written or sent (`[journal]`).
     pub journal: JournalSettings,
+    /// The file of the macros of the person (`[macros] file`; empty: none).
+    pub macros_file: String,
     /// The way to a controller through its port (`[grbl]`).
     pub grbl: GrblSettings,
     /// The rectangles of the bed a program must keep out of (`[zone NAME]`).
@@ -1388,8 +1411,10 @@ impl Default for Settings {
             qr: QrSettings::default(),
             barcode: BarcodeSettings::default(),
             marks: MarksSettings::default(),
+            camera: crate::camera::Board::default(),
             server: ServerSettings::default(),
             send: SendSettings::default(),
+            macros_file: String::new(),
             journal: JournalSettings::default(),
             grbl: GrblSettings::default(),
             zones: Vec::new(),
@@ -1472,6 +1497,7 @@ impl Settings {
         range("overscan", m.overscan_mm, 0.0, 50.0)?;
         range("rapid", m.rapid_mm_min, 1.0, 100_000.0)?;
         range("laser_watts", m.laser_watts, 0.0, 1_000.0)?;
+        self.camera.validate()?;
         range("origin x", m.origin.0, -100_000.0, 100_000.0)?;
         range("origin y", m.origin.1, -100_000.0, 100_000.0)?;
         range("focus_z", m.focus_z_mm, -1_000.0, 1_000.0)?;
@@ -1563,10 +1589,31 @@ fn whole(value: &str) -> Result<u64, String> {
         .map_err(|_| format!("'{}' is not a whole number", value.trim()))
 }
 
+fn preview_theme(value: &str) -> Result<PreviewTheme, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "normal" => Ok(PreviewTheme::Normal),
+        "goggles_450nm" => Ok(PreviewTheme::Goggles450),
+        _ => Err(format!("'{}' is not normal or goggles_450nm", value.trim())),
+    }
+}
+
 fn laser_mode(value: &str) -> Result<LaserMode, String> {
     LaserMode::from_word(value).ok_or_else(|| {
         format!(
             "'{}' is not m4 (dynamic power) or m3 (constant power)",
+            value.trim()
+        )
+    })
+}
+
+/// The class of a laser, or `none` when it is not said.
+fn laser_class(value: &str) -> Result<Option<LaserClass>, String> {
+    if value.trim().eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    LaserClass::from_word(value).map(Some).ok_or_else(|| {
+        format!(
+            "'{}' is not a class of laser (1, 1C, 1M, 2, 2M, 3R, 3B, 4 or none)",
             value.trim()
         )
     })
@@ -1678,6 +1725,8 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("machine", "rapid_mm_min") => s.machine.rapid_mm_min = number(value)?,
         ("machine", "laser_watts") => s.machine.laser_watts = number(value)?,
         ("machine", "laser_mode") => s.machine.laser_mode = laser_mode(value)?,
+        ("machine", "preview_theme") => s.machine.preview_theme = preview_theme(value)?,
+        ("machine", "laser_class") => s.machine.laser_class = laser_class(value)?,
         ("machine", "origin_x") => s.machine.origin.0 = number(value)?,
         ("machine", "origin_y") => s.machine.origin.1 = number(value)?,
         ("machine", "focus_z_mm") => s.machine.focus_z_mm = number(value)?,
@@ -1719,6 +1768,10 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("raster", "scan_offset_mm") => s.raster.scan_offset_mm = number(value)?,
         ("raster", "dot_correction_mm") => s.raster.dot_correction_mm = number(value)?,
         ("journal", "auto") => s.journal.auto = switch(value)?,
+        ("macros", "file") => {
+            let v = value.trim();
+            s.macros_file = if v == "none" { String::new() } else { v.to_string() };
+        }
         ("journal", "file") => {
             let v = value.trim();
             s.journal.file = if v == "none" { String::new() } else { v.to_string() };
@@ -1737,6 +1790,28 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         }
         ("interlocks", "require_enclosure") => s.interlocks.require_enclosure = switch(value)?,
         ("interlocks", "require_air_assist") => s.interlocks.require_air_assist = switch(value)?,
+        ("interlocks", "cooling") => {
+            s.interlocks.cooling = Interlocks::cooling_from_word(value)
+                .ok_or_else(|| format!("'{}' is not on, off or unknown", value.trim()))?
+        }
+        ("interlocks", "require_cooling") => s.interlocks.require_cooling = switch(value)?,
+        ("interlocks", "first_run") => {
+            s.interlocks.first_run_done = Interlocks::first_run_from_word(value)
+                .ok_or_else(|| format!("'{}' is not done or pending", value.trim()))?
+        }
+        ("interlocks", "require_first_run") => s.interlocks.require_first_run = switch(value)?,
+        ("camera", "columns") => {
+            s.camera.columns =
+                u32::try_from(whole(value)?).map_err(|_| "columns is too large".to_string())?
+        }
+        ("camera", "rows") => {
+            s.camera.rows =
+                u32::try_from(whole(value)?).map_err(|_| "rows is too large".to_string())?
+        }
+        ("camera", "pitch_mm") => s.camera.pitch_mm = number(value)?,
+        ("camera", "first_x_mm") => s.camera.first_mm.0 = number(value)?,
+        ("camera", "first_y_mm") => s.camera.first_mm.1 = number(value)?,
+        ("camera", "max_error_px") => s.camera.max_error_px = number(value)?,
         ("verify", "overscan_mm") => s.verify.overscan_mm = number(value)?,
         ("verify", "arc_tolerance_mm") => s.verify.arc_tolerance_mm = number(value)?,
         ("verify", "s_max_mismatch_warns") => s.verify.s_max_mismatch_warns = switch(value)?,
@@ -1917,6 +1992,7 @@ fn set_profile(p: &mut Profile, key: &str, value: &str) -> Result<(), String> {
         }
         "laser_watts" => p.laser_watts = Some(number(value)?),
         "laser_mode" => p.laser_mode = Some(laser_mode(value)?),
+        "laser_class" => p.laser_class = laser_class(value)?,
         _ => return Err(format!("'{key}' is not a setting of a profile")),
     }
     Ok(())
@@ -2129,7 +2205,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "grbl" | "interlocks" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "macros" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -2146,7 +2222,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, camera, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }
