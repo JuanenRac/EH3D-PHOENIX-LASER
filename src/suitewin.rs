@@ -215,6 +215,9 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
     s.server = mine.server.clone();
     s.send = mine.send;
     s.journal = mine.journal.clone();
+    // a project never names a file that the window then reads or writes on its own
+    s.macros_file = mine.macros_file.clone();
+    s.presets_book = mine.presets_book.clone();
     s.grbl = mine.grbl;
     s.panel = mine.panel.clone();
     s.interlocks = mine.interlocks;

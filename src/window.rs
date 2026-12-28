@@ -40,6 +40,7 @@ use crate::vconfig::{
 use crate::vector::{Drawing, ReadOptions};
 use crate::verify;
 use crate::viewport::Viewport;
+use crate::wincamera::CameraPane;
 use crate::winjournal::JournalPane;
 use crate::winlive::LivePane;
 use crate::winnest::NestPane;
@@ -1603,6 +1604,8 @@ pub struct Window {
     pub objects_pane: ObjectsPane,
     /// The book of presets and the layers they are linked to (`winpresets`).
     pub presets_pane: PresetsPane,
+    /// The panel of the camera over the bed, a simulator (`wincamera`).
+    pub camera_pane: CameraPane,
     /// The live adjustment of the power and of the speed of a layer (`winlive`).
     pub live_pane: LivePane,
     /// The journal of the jobs (`winjournal`).
@@ -1676,6 +1679,7 @@ impl Window {
             shop: Shop::default(),
             objects_pane: ObjectsPane::default(),
             presets_pane: PresetsPane::default(),
+            camera_pane: CameraPane::default(),
             live_pane: LivePane::default(),
             journal_pane: JournalPane::default(),
             nest_pane: NestPane::default(),
@@ -2318,6 +2322,7 @@ impl Window {
         self.shop.repeated = None;
         self.objects_pane = ObjectsPane::default();
         self.rebuild_rows();
+        self.presets_restore_links();
         self.mode = Mode::Cut;
         self.work_mode = Mode::Cut;
         self.done = None;
@@ -2397,6 +2402,7 @@ impl Window {
         self.put(Key::FocusFeed, t(s.focus.feed_mm_min));
         self.put(Key::FocusPower, t(s.focus.power_percent));
         self.load_macros(&s.macros_file);
+        self.load_presets_book(&s.presets_book);
         self.put(Key::FrameMargin, t(s.frame.margin_mm));
         // a pilot power in the file is only a value to show: the laser still needs the confirmation of the person
         self.put(Key::FramePilot, t(s.frame.pilot_percent));
@@ -2477,6 +2483,7 @@ impl Window {
         self.settings = s;
         self.settings.objects = objects;
         self.rebuild_rows();
+        self.presets_restore_links();
         self.mark_stale();
     }
 

@@ -6,7 +6,7 @@ EH3D-PHOENIX-LASER works on a computer: the command line engraves pictures, cuts
 
 ## Recent work
 
-A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only.
+A required cooling interlock, a signed list of the first run (both off by default), a safety notice with the class of the laser in the report, and the calibration of a camera over the bed from picture files, tried on simulated pictures only. The window has a panel of that camera, a simulator, and can keep the links of the presets in the book that the settings name.
 
 The window repeats a drawing in a grid and writes its extra passes into the settings file, and `server vector` sends tabs or a perforation to a server that takes them. None of it was tried on a machine or seen on a screen by a person.
 
@@ -22,7 +22,7 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 278 requirements: 235 implemented, 39 prototype, 4 planned and 0 validated. By progress: 235 done, 39 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 280 requirements: 237 implemented, 39 prototype, 4 planned and 0 validated. By progress: 237 done, 39 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 

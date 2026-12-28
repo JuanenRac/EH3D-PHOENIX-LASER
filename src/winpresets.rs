@@ -27,6 +27,8 @@ pub struct PresetsPane {
     pub book: Book,
     /// The file the book was read from (it is the only file the window writes the book over).
     pub book_path: Option<PathBuf>,
+    /// The book of the settings (`[presets] book`), when there is one: the window reads it and writes the links into it.
+    pub kept: Option<PathBuf>,
     /// The name of the file as it is typed.
     pub file_text: String,
     /// The preset that is chosen, as its place in the book.
@@ -43,6 +45,28 @@ pub struct PresetsPane {
     /// The last action was refused.
     pub refused: bool,
 }
+
+const SAVED: [&str; 8] = [
+    "the links are kept in {0}",
+    "los enlaces quedan guardados en {0}",
+    "die Verknüpfungen sind in {0} gespeichert",
+    "les liens sont conservés dans {0}",
+    "i collegamenti sono salvati in {0}",
+    "リンクは {0} に保存されました",
+    "链接已保存到 {0}",
+    "as ligações ficam guardadas em {0}",
+];
+
+const NOT_SAVED: [&str; 8] = [
+    "the change was made but the links were not saved:",
+    "el cambio se ha hecho pero los enlaces no se han guardado:",
+    "die Änderung wurde übernommen, aber die Verknüpfungen wurden nicht gespeichert:",
+    "la modification est faite mais les liens n'ont pas été enregistrés :",
+    "la modifica è stata fatta ma i collegamenti non sono stati salvati:",
+    "変更は反映されましたが、リンクは保存されていません:",
+    "更改已生效，但链接未保存：",
+    "a alteração foi feita, mas as ligações não foram guardadas:",
+];
 
 /// How a layer stands against the preset it is given to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +194,64 @@ impl Window {
         }
     }
 
+    /// Takes the book that the settings name (`[presets] book`). A file that is not there yet is made at the first link; a file that cannot be read is told and never written over. The book in
+    /// use is not read again while the settings name the same file.
+    pub(crate) fn load_presets_book(&mut self, file: &str) {
+        if file.is_empty() {
+            self.presets_pane.kept = None;
+            return;
+        }
+        let path = PathBuf::from(file);
+        if self.presets_pane.kept.as_deref() == Some(path.as_path()) {
+            return;
+        }
+        self.presets_pane.kept = Some(path.clone());
+        self.presets_pane.file_text = path.display().to_string();
+        // nothing of another book goes into the one of the settings
+        self.presets_pane.book = Book::default();
+        self.presets_pane.book_path = None;
+        self.presets_pane.chosen = 0;
+        self.presets_fill_values();
+        if let Err(e) = crate::pathlist::check_read(&path) {
+            self.presets_refuse(format!("{file}: {e}"));
+        } else if path.exists() {
+            self.book_load(&path);
+        } else {
+            self.presets_pane.book_path = Some(path);
+        }
+    }
+
+    /// Gives the linked layers of the table the values of their presets again, from the book of the settings. A book opened by hand waits for the button.
+    pub(crate) fn presets_restore_links(&mut self) {
+        let pane = &self.presets_pane;
+        let kept = pane.kept.is_some() && pane.kept == pane.book_path;
+        if kept && !self.rows.is_empty() && pane.book.bindings.iter().any(|b| b.linked) {
+            self.presets_apply_links();
+        }
+    }
+
+    /// After a change of the book: writes it into the file of the settings, when the book in use is that one.
+    fn presets_keep(&mut self, mut notes: Vec<String>) -> bool {
+        let Some(path) = self.presets_pane.kept.clone() else {
+            return self.presets_say(false, notes);
+        };
+        if self.presets_pane.book_path.as_ref() != Some(&path) {
+            return self.presets_say(false, notes);
+        }
+        let shown = path.display().to_string();
+        if self.book_save(&path) {
+            notes.push(crate::wincamera::word(&SAVED, self.lang).replace("{0}", &shown));
+            self.presets_say(false, notes)
+        } else {
+            notes.push(crate::wincamera::word(&NOT_SAVED, self.lang).to_string());
+            notes.append(&mut self.presets_pane.notes);
+            // the change itself was made; only the file does not have it
+            self.presets_pane.refused = true;
+            self.presets_pane.notes = notes;
+            true
+        }
+    }
+
     /// The boxes of the values take the ones of the chosen preset.
     pub fn presets_fill_values(&mut self) {
         let values = self
@@ -228,7 +310,7 @@ impl Window {
             Ok(()) => {
                 self.presets_pane.chosen = self.presets_pane.book.presets.len() - 1;
                 self.presets_fill_values();
-                self.presets_say(false, Vec::new())
+                self.presets_keep(Vec::new())
             }
             Err(e) => self.presets_refuse(e),
         }
@@ -265,7 +347,7 @@ impl Window {
         match done {
             Ok(notes) => {
                 self.presets_write_row(at, &s);
-                self.presets_say(false, notes)
+                self.presets_keep(notes)
             }
             Err(e) => self.presets_refuse(e),
         }
@@ -278,7 +360,7 @@ impl Window {
         };
         let target = Target::layer(&row.key);
         if self.presets_pane.book.unlink(&target) {
-            self.presets_say(false, Vec::new())
+            self.presets_keep(Vec::new())
         } else {
             self.presets_refuse("the layer is not linked".to_string())
         }
@@ -358,7 +440,7 @@ impl Window {
                         notes.push(u.target.name());
                     }
                 }
-                self.presets_say(false, notes)
+                self.presets_keep(notes)
             }
             Err(e) => self.presets_refuse(e),
         }

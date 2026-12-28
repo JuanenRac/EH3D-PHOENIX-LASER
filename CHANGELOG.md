@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Camera panel in the window (simulator):** a panel over the bed that draws a simulated picture of the board of `[camera]`, calibrates it, shows it as seen or from straight above and draws the edge of the bed and the box of the work over it, with one notice in a corner of the picture that it is simulated. No camera is read. Words in the eight languages. Tests in `src/wincamera.rs`; not looked at on a screen.
+
+- **Links of the presets kept:** `[presets] book` (none by default) names the book that the window reads, writes after every change of a preset or a link and uses to give the linked layers their values again when a drawing is opened. A file that cannot be read is told and never written over. Tests in `tests/winpanes.rs`.
+
 - **Macros of the person:** `[macros] file` (none by default) gives the window buttons that send lines of your own to the machine of the server; a list of allowed words keeps any macro from turning the laser on, and each press is armed first. Tests in `tests/macros.rs`; never tried on a controller.
 
 - **View for orange goggles:** `[machine] preview_theme = goggles_450nm` (or a tick in the window) draws the preview without blue, for a 450 nm diode. Tests in `tests/macros.rs`; not looked at through goggles.
@@ -19,6 +23,10 @@ All notable changes to this project are documented here.
 - **Calibration of a camera over the bed:** `phoenix-laser camera simulate|calibrate|rectify` finds the perspective and the radial distortion of a camera from a picture of a board of dots (`[camera]`), refuses a reprojection error over `max_error_px`, and redraws a picture as seen from straight above for `align`. Picture files only: no camera was used and the pictures of the tests are simulated. Tests in `tests/camera_bed.rs`.
 
 - **Test of the beam at stops:** every way of dithering, in both power modes and with overscan, keeps the power at 0 on rapid moves and before `M5` (`tests/rapid_power.rs`).
+
+### Security
+
+- **A project never names a file for the window (changes behaviour):** the settings of an `.eh3d` could name the file of `[macros]`, which the window then read and showed as buttons. The file of the macros and the book of presets are now only those of your own settings. Test in `tests/suitewindow.rs`.
 
 ## [0.2.8] - Stricter reading of .eh3d project files
 

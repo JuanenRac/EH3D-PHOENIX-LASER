@@ -685,3 +685,19 @@ fn no_secret_of_the_server_goes_into_a_project() {
         assert_eq!(eh3dfile::held(&saved).unwrap().settings, None);
     }
 }
+
+#[test]
+fn a_project_never_names_a_file_of_macros_or_a_book_of_presets_for_the_window() {
+    let dir = folder("named_files");
+    let project = project_with(
+        &dir,
+        "named",
+        "[macros]\nfile = theirs.txt\n[presets]\nbook = theirs.cfg\n",
+    );
+    let mut w = Window::new(Lang::En);
+    assert!(w.suite_open(&project), "{:?}", w.status);
+    assert_eq!(w.settings.macros_file, "");
+    assert_eq!(w.settings.presets_book, "");
+    assert!(w.macro_list.is_empty() && w.macro_note.is_none());
+    assert_eq!(w.presets_pane.kept, None);
+}

@@ -622,6 +622,13 @@ pub static ENTRIES: &[Entry] = &[
         safety: true,
     },
     Entry {
+        section: "presets",
+        key: "book",
+        kind: Kind::Text,
+        default: "none",
+        safety: true,
+    },
+    Entry {
         section: "send",
         key: "max_power_percent",
         kind: Kind::Number,

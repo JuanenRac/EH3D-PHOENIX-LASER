@@ -1354,6 +1354,8 @@ pub struct Settings {
     pub journal: JournalSettings,
     /// The file of the macros of the person (`[macros] file`; empty: none).
     pub macros_file: String,
+    /// The book of presets where the window keeps the links of the layers (`[presets] book`; empty: none).
+    pub presets_book: String,
     /// The way to a controller through its port (`[grbl]`).
     pub grbl: GrblSettings,
     /// The rectangles of the bed a program must keep out of (`[zone NAME]`).
@@ -1415,6 +1417,7 @@ impl Default for Settings {
             server: ServerSettings::default(),
             send: SendSettings::default(),
             macros_file: String::new(),
+            presets_book: String::new(),
             journal: JournalSettings::default(),
             grbl: GrblSettings::default(),
             zones: Vec::new(),
@@ -1771,6 +1774,10 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
         ("macros", "file") => {
             let v = value.trim();
             s.macros_file = if v == "none" { String::new() } else { v.to_string() };
+        }
+        ("presets", "book") => {
+            let v = value.trim();
+            s.presets_book = if v == "none" { String::new() } else { v.to_string() };
         }
         ("journal", "file") => {
             let v = value.trim();
@@ -2205,7 +2212,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "macros" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "macros" | "presets" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -2222,7 +2229,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, grbl, interlocks, camera, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, presets, grbl, interlocks, camera, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }

@@ -34,6 +34,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
+mod camerapanel;
 mod glyphs;
 mod ribbon;
 mod ribbonui;
@@ -124,6 +125,8 @@ struct App {
     ribbon: ribbonwin::RibbonUi,
     /// The windows of the presets, of the live adjustment and of the journal that are open.
     tools: toolwin::Tools,
+    /// The picture of the panel of the camera as it was last loaded: which picture, which view and the texture.
+    camera_picture: Option<(u64, bool, egui::TextureHandle)>,
 }
 
 impl App {
@@ -165,6 +168,7 @@ impl App {
             )),
             ribbon: ribbonwin::RibbonUi::default(),
             tools: toolwin::Tools::default(),
+            camera_picture: None,
         }
     }
 
@@ -2582,7 +2586,7 @@ impl Shell {
         let source = app.win.layout_source();
         let app = Rc::new(RefCell::new(app));
         let mut dock = Dock::new(panels::defs(), panels::workspaces());
-        let draw: [(&str, PanelDraw); 13] = [
+        let draw: [(&str, PanelDraw); 14] = [
             (pid::VIEW, App::panel_view),
             (pid::LAYERS, App::panel_layers),
             (pid::CUT_SETTINGS, App::panel_cut_settings),
@@ -2591,6 +2595,7 @@ impl Shell {
             (pid::MATERIALS, App::panel_materials),
             (pid::JOG, App::panel_jog),
             (pid::MACHINE, App::panel_machine),
+            (pid::CAMERA, App::panel_camera),
             (pid::SIMULATION, App::panel_simulation),
             (pid::JOB, App::panel_job),
             (pid::REPORT, App::panel_report),
