@@ -78,7 +78,7 @@ impl App {
             Color32::WHITE,
         );
         let at = |p: &(f64, f64)| rect.min + Vec2::new(p.0 as f32, p.1 as f32) * scale;
-        let mut draw = |min, max, colour| {
+        let draw = |min, max, colour| {
             for line in shot.outline(min, max, from_above) {
                 painter.add(egui::Shape::line(
                     line.iter().map(at).collect(),
