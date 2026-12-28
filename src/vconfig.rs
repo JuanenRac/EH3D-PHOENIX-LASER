@@ -2128,7 +2128,9 @@ pub fn with_passes(
             }
         } else if dropping && !t.starts_with('#') && !t.starts_with(';') {
             let kept = t.split_once('=').is_some_and(|(k, _)| {
-                k.trim().starts_with(DOCK_KEY_PREFIX) || eh3d_attachpanel::PanelLimits::is_key(k)
+                k.trim().starts_with(DOCK_KEY_PREFIX)
+                    || k.trim().starts_with(crate::userkeys::PREFIX)
+                    || eh3d_attachpanel::PanelLimits::is_key(k)
             });
             if !t.is_empty() && !kept {
                 continue;
@@ -2199,10 +2201,11 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
         if t.is_empty() || t.starts_with('#') || t.starts_with(';') {
             continue;
         }
-        // the lines of the frame of the window (`dock.*`: the arrangement of the panels) belong to the window, which writes them back as it found them
-        if t.split_once('=')
-            .is_some_and(|(k, _)| k.trim().starts_with(DOCK_KEY_PREFIX))
-        {
+        // the lines of the frame of the window (`dock.*`: the arrangement of the panels) and of the keys (`key.*`) belong to the window, which keeps them as it found them
+        if t.split_once('=').is_some_and(|(k, _)| {
+            let k = k.trim();
+            k.starts_with(DOCK_KEY_PREFIX) || k.starts_with(crate::userkeys::PREFIX)
+        }) {
             continue;
         }
         // the limits of the panel of the attachments are written as in every program of the suite, wherever in the file

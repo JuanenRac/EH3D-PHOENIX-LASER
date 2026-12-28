@@ -406,6 +406,9 @@ impl Window {
             return Err(Status::NeedVector);
         }
         let passes = self.sublayers_of_window()?;
+        if self.outside.refuse_once(&path) {
+            return Err(Status::Failed(crate::outside::refusal(&path, self.lang)));
+        }
         let drawn: Vec<String> = self.rows.iter().map(|r| r.key.clone()).collect();
         let mut worked = Vec::new();
         for row in &self.rows {
@@ -421,6 +424,7 @@ impl Window {
         let (new, read) = vconfig::with_passes(&old, &drawn, &worked, &passes)
             .map_err(|e| Status::Failed(format!("{}: {e}", path.display())))?;
         write_atomic(&path, &new).map_err(Status::Failed)?;
+        self.outside.remember(&path);
         self.settings.layers = read.layers;
         self.settings.sublayers = read.sublayers;
         Ok(Status::PassesSaved(passes.len(), name_of(&path)))

@@ -17,9 +17,11 @@ use crate::shot::{ShotRequest, ShotTheme, ShotWindow, PATIENCE_FRAMES};
 use crate::suitecore;
 use crate::suitetext::{Said, S};
 use crate::suitewin::Step;
+use crate::userkeys;
 use crate::vconfig::{KerfSide, LayerMode, PreviewTheme, QrEcc, TextAlign};
 use crate::window::{
-    burn_colour, line_colours, Job, Key, Kind, LayerField, Mode, Section, Window, MAX_SEGMENTS,
+    burn_colour, line_colours, Job, Key, Kind, LayerField, Mode, Section, Status, Window,
+    MAX_SEGMENTS,
 };
 use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, Pos2, Rect, Stroke, Vec2,
@@ -2587,9 +2589,18 @@ struct Shell {
 }
 
 impl Shell {
-    fn new(app: App) -> Shell {
+    fn new(mut app: App) -> Shell {
         let lang = app.win.lang;
         let source = app.win.layout_source();
+        let mut bar = panels::menu_bar();
+        let frame = userkeys::frame_keys(&source);
+        let refused: Vec<String> = userkeys::apply(&mut bar, &source, &frame)
+            .iter()
+            .map(|r| userkeys::message(r, lang.code()))
+            .collect();
+        if !refused.is_empty() {
+            app.win.status = Status::Failed(refused.join("; "));
+        }
         let app = Rc::new(RefCell::new(app));
         let mut dock = Dock::new(panels::defs(), panels::workspaces());
         let draw: [(&str, PanelDraw); 14] = [
@@ -2618,7 +2629,7 @@ impl Shell {
         Shell {
             app,
             dock,
-            bar: panels::menu_bar(),
+            bar,
             watch,
             ticks: 0,
         }

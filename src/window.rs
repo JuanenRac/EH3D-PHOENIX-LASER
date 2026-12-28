@@ -1544,6 +1544,8 @@ pub struct Window {
     /// The settings read from a file (the limits, the machine, the defaults of a layer...), under what is typed in the window.
     pub settings: Settings,
     pub config_path: Option<PathBuf>,
+    /// The files the window has read or written, to notice that one was changed outside.
+    pub(crate) outside: crate::outside::Seen,
     /// What was skipped when the drawing was read and planned.
     pub warnings: Vec<String>,
     pub done: Option<Done>,
@@ -1646,6 +1648,7 @@ impl Window {
             rows: Vec::new(),
             settings: Settings::default(),
             config_path: None,
+            outside: crate::outside::Seen::default(),
             warnings: Vec::new(),
             done: None,
             segs: Vec::new(),
@@ -2379,6 +2382,7 @@ impl Window {
             Ok(s) => {
                 self.apply_settings(s);
                 self.config_path = Some(path.to_path_buf());
+                self.outside.remember(path);
                 self.status = Status::ConfigLoaded(name_of(path));
                 true
             }
@@ -3671,8 +3675,15 @@ impl Window {
         if merged == old {
             return false;
         }
+        // what was changed outside and not yet told stays so: only a file that was as known is marked again
+        let untouched = !self.outside.changed(&path);
         match write_atomic(&path, &merged) {
-            Ok(()) => true,
+            Ok(()) => {
+                if untouched {
+                    self.outside.remember(&path);
+                }
+                true
+            }
             Err(e) => {
                 self.status = Status::Failed(e);
                 false
@@ -4290,8 +4301,13 @@ impl Window {
             self.status = Status::Failed(e);
             return false;
         }
+        if self.outside.refuse_once(path) {
+            self.status = Status::Failed(crate::outside::refusal(path, self.lang));
+            return false;
+        }
         match write_atomic(path, &text) {
             Ok(()) => {
+                self.outside.remember(path);
                 self.status = Status::Written(name_of(path));
                 self.note_in_journal(&path.to_string_lossy(), &text, "auto: written");
                 self.pilot_confirmed = false;

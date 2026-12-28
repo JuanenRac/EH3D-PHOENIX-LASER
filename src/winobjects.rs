@@ -216,6 +216,7 @@ impl Window {
         match loaded {
             Ok(found) => {
                 self.show_objects(found);
+                self.outside.remember(path);
                 self.status = Status::ConfigLoaded(name_of(path));
                 true
             }
@@ -238,8 +239,13 @@ impl Window {
             self.status = Status::SameFile(path.display().to_string());
             return false;
         }
+        if self.outside.refuse_once(path) {
+            self.status = Status::Failed(crate::outside::refusal(path, self.lang));
+            return false;
+        }
         match write_atomic(path, &objects::to_text(&self.settings.objects)) {
             Ok(()) => {
+                self.outside.remember(path);
                 self.status = Status::Written(name_of(path));
                 true
             }
