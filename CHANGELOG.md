@@ -4,7 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
+- **`server vector` sends the kerf, the hatch and the sub-layers:** each sub-layer goes as one more operation on its layer, and the kerf of a cut and the hatch of an engraving go with it when the server says it takes them (`laser_vector_shape`, off by default in the server). Tried on the stand-in of the server only, never on a laser.
+- **Results of material tests kept on the server:** `server material-tests` lists them and `server material-test-add TEST.json` keeps one (needs a server with `/api/v1/laser/material-tests`). Records only. Tried on the stand-in of the server only.
+
 ### Fixed
 
 - **Notice of the camera panel cut in a small picture:** in a narrow or low panel the notice that the picture is simulated is now broken into lines and stays whole inside the picture. Tests in `src/gui/paneltests.rs`, which also draw every panel and tool window with no screen in the eight languages and press the newer buttons; not looked at on a screen.

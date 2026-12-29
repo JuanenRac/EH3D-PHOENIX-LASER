@@ -47,6 +47,10 @@ pub const MAX_LINES: usize = 200_000;
 pub const MAX_SEND_BYTES: usize = 16 << 20;
 /// The most points of all the paths of a vector job.
 pub const MAX_VECTOR_POINTS: usize = 400_000;
+/// The most operations (layers and sub-layers) the server takes in a vector job.
+pub const MAX_VECTOR_OPS: usize = 64;
+/// The most bytes of the file of a material test that is sent.
+pub const MAX_MATERIAL_TEST_BYTES: usize = 4096;
 /// The longest test fire this program asks for, in seconds (the machine of the server has a limit of its own, lower).
 pub const TEST_FIRE_MAX_S: f64 = 10.0;
 /// The shortest test fire, in seconds.
@@ -179,6 +183,47 @@ pub struct JobInfo {
     pub message: String,
 }
 
+/// A text for the query of an address: everything but letters, digits and `-_.` as `%XX`.
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.') {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// One result of a material test as a line; what is not there is left out, and nothing the server says can move the cursor of a terminal.
+fn material_test_line(v: &Json) -> String {
+    let word = |k: &str| {
+        text_of(v, k)
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect::<String>()
+    };
+    let number = |k: &str| number_of(v.get(k)).map(number_text);
+    let mut line = format!("{} {}", word("id"), word("material"));
+    if let Some(t) = number("thickness_mm") {
+        line.push_str(&format!(" {t} mm"));
+    }
+    line.push_str(&format!(
+        ": {}, {} %, {} mm/min, x{}",
+        word("kind"),
+        number("power_pct").unwrap_or_default(),
+        number("speed_mm_min").unwrap_or_default(),
+        number("passes").unwrap_or_default()
+    ));
+    for (key, name) in [("interval_mm", "interval"), ("kerf_mm", "kerf")] {
+        if let Some(n) = number(key) {
+            line.push_str(&format!(", {name} {n} mm"));
+        }
+    }
+    line
+}
+
 fn text_of(v: &Json, key: &str) -> String {
     v.get(key)
         .and_then(Json::as_str)
@@ -275,6 +320,8 @@ pub struct MachineInfo {
     pub beam_on: bool,
     /// The server takes tabs and a perforation in a vector job (`laser_vector_bridges` of its settings).
     pub vector_bridges: bool,
+    /// The server takes a kerf in a cut and a hatch in an engraving of a vector job (`laser_vector_shape` of its settings).
+    pub vector_shape: bool,
     /// The live adjustment as the machine says it; `None` when the machine says nothing of it, which is a server older than the adjustment (and older than the `laser_mode` the vector job
     /// sends, which the same releases take).
     pub live_adjust: Option<LiveAdjust>,
@@ -296,6 +343,7 @@ impl MachineInfo {
             latched: flag("estop_latched"),
             beam_on: flag("beam_on"),
             vector_bridges: flag("vector_bridges"),
+            vector_shape: flag("vector_shape"),
             live_adjust: detail
                 .and_then(|d| d.get("live_adjust"))
                 .map(|l| LiveAdjust {
@@ -354,11 +402,84 @@ impl Bridges {
     }
 }
 
-/// Whether an operation of the job is a cut whose layer asks for tabs or a perforation: then the server is asked whether it takes them.
+/// The kerf of a cut or the hatch of an engraving, as the laser plugin takes them in an operation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Shape {
+    Kerf {
+        mm: f64,
+        /// `auto`, `inside` or `outside`.
+        side: &'static str,
+    },
+    Hatch {
+        spacing_mm: f64,
+        angle_deg: f64,
+        cross: bool,
+        overscan_mm: f64,
+    },
+}
+
+impl Shape {
+    /// What the settings of one operation ask of the shape of the work.
+    fn of(p: &crate::vconfig::LayerParams, overscan_mm: f64) -> Option<Shape> {
+        match p.mode {
+            LayerMode::Cut if p.kerf_mm > 0.0 && p.kerf_side != crate::vconfig::KerfSide::None => {
+                Some(Shape::Kerf {
+                    mm: p.kerf_mm,
+                    side: p.kerf_side.word(),
+                })
+            }
+            LayerMode::Engrave if p.hatch_spacing_mm > 0.0 => Some(Shape::Hatch {
+                spacing_mm: p.hatch_spacing_mm,
+                angle_deg: p.hatch_angle_deg,
+                cross: p.hatch_cross,
+                overscan_mm,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The members they add to the operation.
+    fn members(&self) -> String {
+        match *self {
+            Shape::Kerf { mm, side } => {
+                format!(
+                    ",\"kerf_mm\":{},\"kerf_side\":{}",
+                    number_text(mm),
+                    quote(side)
+                )
+            }
+            Shape::Hatch {
+                spacing_mm,
+                angle_deg,
+                cross,
+                overscan_mm,
+            } => format!(
+                ",\"hatch_spacing_mm\":{},\"hatch_angle_deg\":{},\"hatch_cross\":{cross},\"overscan_mm\":{}",
+                number_text(spacing_mm),
+                number_text(angle_deg),
+                number_text(overscan_mm)
+            ),
+        }
+    }
+}
+
+/// Whether a layer of the job, or one of its sub-layers, is a cut that asks for tabs or a perforation: then the server is asked whether it takes them.
 pub fn asks_bridges(job: &VectorJob, s: &Settings) -> bool {
     job.ops.iter().any(|o| {
-        let p = s.params_for(&o.layer);
-        o.mode == "cut" && (p.tabs > 0 || p.perf_cut_mm > 0.0)
+        crate::sublayers::operations_of(s, &o.layer)
+            .iter()
+            .any(|w| {
+                w.params.mode == LayerMode::Cut && (w.params.tabs > 0 || w.params.perf_cut_mm > 0.0)
+            })
+    })
+}
+
+/// Whether a layer of the job, or one of its sub-layers, asks for a kerf or a hatch: then the server is asked whether it takes them.
+pub fn asks_shape(job: &VectorJob, s: &Settings) -> bool {
+    job.ops.iter().any(|o| {
+        crate::sublayers::operations_of(s, &o.layer)
+            .iter()
+            .any(|w| Shape::of(&w.params, s.machine.overscan_mm).is_some())
     })
 }
 
@@ -367,6 +488,8 @@ pub fn asks_bridges(job: &VectorJob, s: &Settings) -> bool {
 pub struct VectorOp {
     /// The tabs or the perforation of a cut, only for a server that says it takes them.
     pub bridges: Option<Bridges>,
+    /// The kerf of a cut or the hatch of an engraving, only for a server that says it takes them.
+    pub shape: Option<Shape>,
     pub layer: String,
     /// `cut` or `engrave`.
     pub mode: &'static str,
@@ -391,10 +514,11 @@ impl VectorJob {
     }
 }
 
-/// The paths and the operations of a drawing, from the layers of the settings (a layer that is skipped is left out). The kerf and the hatch of a layer are not sent (nor the tabs: see [`vector_job_for`]): the plugin of the server
-/// makes its own program from the shapes, so a note says so for each layer that asked for one. A drawing with nothing to cut or engrave, a point that is not a number or too many points are errors.
+/// The paths and the operations of a drawing, from the layers of the settings (a layer that is skipped is left out); each sub-layer is one more operation on its layer. The kerf and the hatch of a
+/// layer are not sent (nor the tabs: see [`vector_job_with`]): the plugin of the server makes its own program from the shapes, so a note says so for each operation that asked for one. A drawing
+/// with nothing to cut or engrave, a point that is not a number, too many points or too many operations are errors.
 pub fn vector_job(drawing: &Drawing, s: &Settings) -> Result<(VectorJob, Vec<String>), String> {
-    vector_job_for(drawing, s, false)
+    vector_job_with(drawing, s, false, false)
 }
 
 /// [`vector_job`] for a server: with `bridges` (the server says it takes them) the tabs or the perforation of each cut go with its operation.
@@ -403,12 +527,23 @@ pub fn vector_job_for(
     s: &Settings,
     bridges: bool,
 ) -> Result<(VectorJob, Vec<String>), String> {
+    vector_job_with(drawing, s, bridges, false)
+}
+
+/// [`vector_job`] for a server that says what it takes: `bridges` as in [`vector_job_for`], and with `shape` the kerf of each cut and the hatch of each engraving go with its operation too.
+pub fn vector_job_with(
+    drawing: &Drawing,
+    s: &Settings,
+    bridges: bool,
+    shape: bool,
+) -> Result<(VectorJob, Vec<String>), String> {
     s.validate()?;
     let mut job = VectorJob {
         laser_mode: s.machine.laser_mode,
         ..VectorJob::default()
     };
     let mut notes = Vec::new();
+    let mut layers: Vec<String> = Vec::new();
     for (layer, points, closed) in cut::placed_paths(drawing, s) {
         if points.len() < 2 {
             continue;
@@ -421,54 +556,11 @@ pub fn vector_job_for(
                 "the drawing has more than {MAX_VECTOR_POINTS} points: it is not sent"
             ));
         }
-        if !job.ops.iter().any(|o| o.layer == layer) {
-            let p = s.params_for(&layer);
-            let mode = match p.mode {
-                LayerMode::Cut => "cut",
-                LayerMode::Engrave => "engrave",
-                LayerMode::Skip => continue,
-            };
-            let cut = mode == "cut";
-            let asked = cut && (p.tabs > 0 || p.perf_cut_mm > 0.0);
-            if bridges && asked && p.tabs > 0 && p.perf_cut_mm > 0.0 {
-                return Err(format!(
-                    "layer {}: the server takes tabs or a perforation in a cut, not both: nothing is sent",
-                    cut::comment_text(&layer)
-                ));
+        if !layers.contains(&layer) {
+            if s.params_for(&layer).mode == LayerMode::Skip {
+                continue;
             }
-            let tabs_lost = !bridges && p.tabs > 0;
-            if p.kerf_mm != 0.0 || tabs_lost || (mode == "engrave" && p.hatch_spacing_mm > 0.0) {
-                notes.push(format!(
-                    "layer {}: the server makes its own program from the shapes, so the kerf, the tabs and the hatch of the layer are not applied (write the program with `phoenix-laser vector` and send that program to apply them){}",
-                    cut::comment_text(&layer),
-                    if bridges { "; the server does take the tabs of a cut" } else { "" }
-                ));
-            }
-            if !bridges && cut && p.perf_cut_mm > 0.0 {
-                notes.push(format!(
-                    "layer {}: the server makes its own program from the shapes, so the perforation of the layer is not applied and the line is cut whole",
-                    cut::comment_text(&layer)
-                ));
-            }
-            if crate::sublayers::of(s, &layer).next().is_some() {
-                notes.push(format!(
-                    "layer {}: the server makes its own program from the shapes, so the sub-layers of the layer are not sent as operations of their own (write the program with `phoenix-laser vector` and send that program to apply them)",
-                    cut::comment_text(&layer)
-                ));
-            }
-            job.ops.push(VectorOp {
-                bridges: (bridges && asked).then_some(Bridges {
-                    tabs: p.tabs,
-                    tab_width_mm: p.tab_width_mm,
-                    perf_cut_mm: p.perf_cut_mm,
-                    perf_gap_mm: p.perf_gap_mm,
-                }),
-                layer: layer.clone(),
-                mode,
-                power_pct: p.power_percent,
-                speed_mm_min: p.speed_mm_min,
-                passes: p.passes,
-            });
+            layers.push(layer.clone());
         }
         job.paths.push(VectorPath {
             layer,
@@ -481,6 +573,74 @@ pub fn vector_job_for(
             "there is nothing to cut or engrave: every layer is skipped or the drawing is empty"
                 .to_string(),
         );
+    }
+    // the operations in the order the program of this tool works them: engraving first, then the order of the layers
+    let mut work: Vec<(usize, crate::sublayers::Operation)> = layers
+        .iter()
+        .flat_map(|layer| {
+            crate::sublayers::operations_of(s, layer)
+                .into_iter()
+                .enumerate()
+        })
+        .collect();
+    work.sort_by(|(sa, a), (sb, b)| {
+        crate::sublayers::order_key(&a.params, &a.layer, *sa)
+            .cmp(&crate::sublayers::order_key(&b.params, &b.layer, *sb))
+    });
+    if work.len() > MAX_VECTOR_OPS {
+        return Err(format!(
+            "the drawing has more than {MAX_VECTOR_OPS} layers and sub-layers: it is not sent"
+        ));
+    }
+    for (_, op) in work {
+        let p = op.params;
+        let mode = match p.mode {
+            LayerMode::Cut => "cut",
+            LayerMode::Engrave => "engrave",
+            LayerMode::Skip => continue,
+        };
+        let name = cut::comment_text(&op.name());
+        let cut = mode == "cut";
+        let asked = cut && (p.tabs > 0 || p.perf_cut_mm > 0.0);
+        if bridges && asked && p.tabs > 0 && p.perf_cut_mm > 0.0 {
+            return Err(format!(
+                "layer {name}: the server takes tabs or a perforation in a cut, not both: nothing is sent"
+            ));
+        }
+        let tabs_lost = !bridges && p.tabs > 0;
+        let shape_lost =
+            !shape && (p.kerf_mm != 0.0 || (mode == "engrave" && p.hatch_spacing_mm > 0.0));
+        if shape_lost || (!shape && tabs_lost) {
+            notes.push(format!(
+                "layer {name}: the server makes its own program from the shapes, so the kerf, the tabs and the hatch of the layer are not applied (write the program with `phoenix-laser vector` and send that program to apply them){}",
+                if bridges { "; the server does take the tabs of a cut" } else { "" }
+            ));
+        } else if tabs_lost {
+            notes.push(format!(
+                "layer {name}: the server makes its own program from the shapes, so the tabs of the layer are not applied (write the program with `phoenix-laser vector` and send that program to apply them)"
+            ));
+        }
+        if !bridges && cut && p.perf_cut_mm > 0.0 {
+            notes.push(format!(
+                "layer {name}: the server makes its own program from the shapes, so the perforation of the layer is not applied and the line is cut whole"
+            ));
+        }
+        job.ops.push(VectorOp {
+            bridges: (bridges && asked).then_some(Bridges {
+                tabs: p.tabs,
+                tab_width_mm: p.tab_width_mm,
+                perf_cut_mm: p.perf_cut_mm,
+                perf_gap_mm: p.perf_gap_mm,
+            }),
+            shape: shape
+                .then(|| Shape::of(&p, s.machine.overscan_mm))
+                .flatten(),
+            layer: op.layer,
+            mode,
+            power_pct: p.power_percent,
+            speed_mm_min: p.speed_mm_min,
+            passes: p.passes,
+        });
     }
     Ok((job, notes))
 }
@@ -621,13 +781,14 @@ pub fn vector_request(machine: &str, name: &str, job: &VectorJob) -> String {
         .iter()
         .map(|o| {
             format!(
-                "{{\"layer\":{},\"mode\":{},\"power_pct\":{},\"speed\":{},\"passes\":{}{}}}",
+                "{{\"layer\":{},\"mode\":{},\"power_pct\":{},\"speed\":{},\"passes\":{}{}{}}}",
                 quote(&o.layer),
                 quote(o.mode),
                 number_text(o.power_pct),
                 number_text(o.speed_mm_min),
                 o.passes,
-                o.bridges.map(|b| b.members()).unwrap_or_default()
+                o.bridges.map(|b| b.members()).unwrap_or_default(),
+                o.shape.map(|s| s.members()).unwrap_or_default()
             )
         })
         .collect();
@@ -1031,6 +1192,32 @@ impl Conn {
         )?))
     }
 
+    /// The results of material tests the server keeps, the newest first, one line each; with `material`, only the ones of it.
+    pub fn material_tests(&mut self, material: Option<&str>) -> Result<Vec<String>, Failure> {
+        let mut path = "/api/v1/laser/material-tests".to_string();
+        if let Some(m) = material {
+            path.push_str("?material=");
+            path.push_str(&encoded(m));
+        }
+        let answer = self.json("GET", &path, None)?;
+        let tests = answer
+            .get("tests")
+            .and_then(Json::as_array)
+            .ok_or_else(|| Failure::plain("the server did not give a list of material tests"))?;
+        Ok(tests.iter().map(material_test_line).collect())
+    }
+
+    /// Keeps the result of a material test on the server: `body` is its JSON, as `docs/API.md` of the server writes it; the server checks it. The answer is the line of what was kept.
+    pub fn add_material_test(&mut self, body: &str) -> Result<String, Failure> {
+        if body.len() > MAX_MATERIAL_TEST_BYTES || !matches!(Json::parse(body), Ok(Json::Obj(_))) {
+            return Err(Failure::plain(
+                "a material test is one JSON object of 4096 bytes at the most",
+            ));
+        }
+        let made = self.json("POST", "/api/v1/laser/material-tests", Some(body))?;
+        Ok(material_test_line(&made))
+    }
+
     /// Changes the power and the speed of the job that runs or is held on the machine (`laser/adjust`), in whole percents of what the job was planned with. Nothing is sent when a value is not
     /// a whole percent or is outside `[live]` of the settings, or when the machine says that it would not take it (the adjustment is off in the server, no job runs, the machine is latched, a
     /// value past the bounds the server gave for the job): the answer is the reason. The server decides again, and what it refuses leaves the job as it was.
@@ -1319,6 +1506,9 @@ pub mod sim {
         machine: String,
         latched: bool,
         bridges: bool,
+        shape: bool,
+        /// The material tests that were kept, the newest first.
+        tests: Vec<String>,
         /// `None`: a server that says nothing of the adjustment; `Some(on)`: whether `laser_live_adjust` is on.
         live: Option<bool>,
         /// The power and the speed in force for the job that runs, in percent of what it was planned with.
@@ -1369,6 +1559,8 @@ pub mod sim {
                 machine: "laser-1".to_string(),
                 latched: false,
                 bridges: false,
+                shape: false,
+                tests: Vec::new(),
                 live: Some(false),
                 pct: (100.0, 100.0),
                 live_power_max: 100.0,
@@ -1419,6 +1611,11 @@ pub mod sim {
         /// Says in the detail of the machine that it takes tabs and a perforation.
         pub fn take_bridges(&self) {
             self.state().bridges = true;
+        }
+
+        /// Says in the detail of the machine that it takes a kerf and a hatch.
+        pub fn take_shape(&self) {
+            self.state().shape = true;
         }
 
         /// Turns the adjustment of a job that runs on, with the most power and the least speed the server allows (its defaults are 100 and 100).
@@ -1490,13 +1687,25 @@ pub mod sim {
                 return answer(
                     200,
                     format!(
-                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{}{live}}}}}",
+                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{},\"vector_shape\":{}{live}}}}}",
                         quote(&machine),
                         if busy { "busy" } else { "idle" },
                         st.latched,
-                        st.bridges
+                        st.bridges,
+                        st.shape
                     ),
                 );
+            }
+            if method == "POST" && path == "/api/v1/laser/material-tests" {
+                let Some(rest) = body.and_then(|b| b.trim().strip_prefix('{')) else {
+                    return refusal(400, "bad_request", "the body is not JSON");
+                };
+                let kept = format!("{{\"id\":\"rc-{}\",{rest}", st.tests.len() + 1);
+                st.tests.insert(0, kept.clone());
+                return answer(201, kept);
+            }
+            if method == "GET" && path.starts_with("/api/v1/laser/material-tests") {
+                return answer(200, format!("{{\"tests\":[{}]}}", st.tests.join(",")));
             }
             if method == "POST" && path == format!("{own}/laser/adjust") {
                 if st.live != Some(true) {
@@ -2597,6 +2806,7 @@ mod tests {
                 speed_mm_min: 600.0,
                 passes: 3,
                 bridges: None,
+                shape: None,
             }],
             laser_mode: LaserMode::Constant,
         };
@@ -2663,6 +2873,56 @@ mod tests {
         assert!(!c.machine().unwrap().vector_bridges);
         sim.take_bridges();
         assert!(c.machine().unwrap().vector_bridges);
+    }
+
+    #[test]
+    fn the_kerf_the_hatch_and_the_sub_layers_are_operations_and_members_of_the_job() {
+        let s = crate::vconfig::parse(
+            "[machine]\noverscan_mm = 2\n[defaults]\nkerf = 0.2\nkerf_side = auto\n\
+             [layer #0000ff]\nmode = engrave\nhatch_angle = 45\nhatch_spacing = 0.5\n\
+             [layer #ff0000]\npower = 20\n[sublayer #ff0000/outline]\npower = 10\n",
+        )
+        .unwrap();
+        // a server that does not take the shape: the sub-layer goes as an operation, the kerf and the hatch do not, and a note says so
+        let (job, notes) = vector_job(&plate(), &s).unwrap();
+        assert!(asks_shape(&job, &s));
+        let red = job.ops.iter().filter(|o| o.layer == "#ff0000").count();
+        assert_eq!(red, 2);
+        // engraving comes first
+        assert_eq!(job.ops[0].mode, "engrave");
+        assert!(job.ops.iter().all(|o| o.shape.is_none()));
+        assert!(notes.iter().any(|n| n.contains("kerf")), "{notes:?}");
+        let (job, notes) = vector_job_with(&plate(), &s, false, true).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let body = vector_request("laser-1", "plate", &job);
+        assert!(
+            body.contains("\"kerf_mm\":0.2,\"kerf_side\":\"auto\""),
+            "{body}"
+        );
+        assert!(body.contains("\"hatch_spacing_mm\":0.5,\"hatch_angle_deg\":45,\"hatch_cross\":false,\"overscan_mm\":2"), "{body}");
+        let sim = LaserSim::new("op", "adm");
+        let mut c = conn(&sim, "op");
+        assert!(!c.machine().unwrap().vector_shape);
+        sim.take_shape();
+        assert!(c.machine().unwrap().vector_shape);
+    }
+
+    #[test]
+    fn material_tests_are_kept_on_the_server_and_read_back() {
+        let sim = LaserSim::new("op", "adm");
+        let mut c = conn(&sim, "op");
+        assert!(c.material_tests(None).unwrap().is_empty());
+        let kept = c
+            .add_material_test("{\"material\":\"birch\",\"thickness_mm\":3,\"kind\":\"cut\",\"power_pct\":35,\"speed_mm_min\":400,\"passes\":2}")
+            .unwrap();
+        assert_eq!(kept, "rc-1 birch 3 mm: cut, 35 %, 400 mm/min, x2");
+        assert_eq!(c.material_tests(Some("birch")).unwrap(), vec![kept]);
+        assert!(sim
+            .seen()
+            .contains(&"GET /api/v1/laser/material-tests?material=birch".to_string()));
+        let before = sim.seen().len();
+        assert!(c.add_material_test("[1]").is_err());
+        assert_eq!(sim.seen().len(), before, "nothing was sent");
     }
 
     #[test]
