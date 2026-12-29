@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The workflows build against EH3D-COMMON 0.5.6 and EH3D-CORE-LIBS 0.2.4, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+
 ### Added
 
 - **Material tests of the server in the window** (**Prepare**, **Material tests**): read the list (all, or of one material), see every value of a test, keep a new result, and write the power, speed and passes of a test into a layer. The server is asked only when a button is pressed; a value over a limit is refused, never lowered; nothing is sent to the laser and nothing moves. Eight languages. Tried on the stand-in of the server only; not looked at on a screen and not tried on a machine.
