@@ -5572,6 +5572,7 @@ hatch_cross = on
         assert!(w.rows.iter().all(|r| !r.air && !r.air_chosen));
         assert!(w.air_choices().is_empty());
         // ticked without a word in [machine]: nothing is written and the window says so
+        assert!(w.compute());
         w.set_layer_air(0, true);
         assert!(w.stale);
         assert!(w.air_has_no_word());
