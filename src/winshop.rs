@@ -15,11 +15,18 @@ use crate::grblset::{self, Finding};
 use crate::libedit::{self, Measured, OnClash};
 use crate::repeat;
 use crate::safety;
+use crate::server::{Conn, MaterialTest};
 use crate::sublayers::{self, SubLayer, MAX_SUBLAYERS_PER_LAYER};
 use crate::vconfig::{self, LayerMode, LayerParams};
 use crate::vector::Drawing;
-use crate::window::{name_of, parse_drawing, read_file_up_to, write_atomic, Status, Window};
+use crate::wincamera::word;
+use crate::window::{
+    name_of, parse_drawing, read_file_up_to, write_atomic, LayerField, Status, Window,
+};
+use eh3d_serverclient::json::quote;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 /// The largest settings file that is written again.
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
@@ -615,5 +622,597 @@ impl Window {
         if self.shop.merge_pending.take().is_some() {
             self.status = Status::Ready;
         }
+    }
+}
+
+// ---------------------------------------------------------------- the material tests kept on the server
+//
+// The window reads and adds the results of material tests of the server, the same ones as `server material-tests` and `material-test-add`. Nothing is asked of the server by itself: a request leaves
+// when the person presses a button, and it runs apart so that the window does not stop. A result can be written into the boxes of a layer of the table; nothing is sent and nothing moves.
+
+/// The kinds of a material test the server keeps.
+pub const TEST_KINDS: [&str; 4] = ["power_speed", "interval", "kerf", "cut"];
+
+/// The longest material or machine of a test and the longest note the server takes (characters).
+const TEST_LABEL: usize = 80;
+const TEST_NOTE: usize = 500;
+
+/// The boxes of a new test, in the order of [`TestsPane::form`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestBox {
+    Material,
+    Thickness,
+    Power,
+    Speed,
+    Passes,
+    Interval,
+    Kerf,
+    Machine,
+    Note,
+}
+
+/// What a request came to: the line of the test that was kept (when one was added) and the list, or why there is none.
+#[derive(Debug, Clone)]
+struct TestsAnswer {
+    kept: Option<String>,
+    list: Result<Vec<MaterialTest>, String>,
+}
+
+/// What the window keeps for the material tests of the server.
+#[derive(Debug, Clone, Default)]
+pub struct TestsPane {
+    /// Only the tests of this material are asked for; empty for all.
+    pub filter: String,
+    /// The tests of the last reading, the newest first.
+    pub tests: Vec<MaterialTest>,
+    /// The test that is looked at, as its place in the list.
+    pub chosen: Option<usize>,
+    /// The row of the table of layers that is chosen.
+    pub row: usize,
+    /// The kind of the new test, as its place in [`TEST_KINDS`].
+    pub kind: usize,
+    /// The boxes of a new test, in the order of [`TestBox`].
+    pub form: [String; 9],
+    /// What the last action said, one line each.
+    pub notes: Vec<String>,
+    /// The last action was refused.
+    pub refused: bool,
+    /// The request that is under way.
+    waiting: Option<Arc<Mutex<Option<TestsAnswer>>>>,
+}
+
+const T_READ: [&str; 8] = [
+    "{0} test(s) read from the server",
+    "{0} prueba(s) leídas del servidor",
+    "{0} Test(s) vom Server gelesen",
+    "{0} essai(s) lus sur le serveur",
+    "{0} prova/e letta/e dal server",
+    "サーバーから {0} 件のテストを読み込みました",
+    "已从服务器读取 {0} 条测试",
+    "{0} ensaio(s) lidos do servidor",
+];
+
+const T_KEPT: [&str; 8] = [
+    "kept on the server: {0}",
+    "guardada en el servidor: {0}",
+    "auf dem Server gespeichert: {0}",
+    "conservé sur le serveur : {0}",
+    "conservata sul server: {0}",
+    "サーバーに保存しました: {0}",
+    "已保存到服务器:{0}",
+    "guardado no servidor: {0}",
+];
+
+const T_BUSY: [&str; 8] = [
+    "a request is under way: wait for it",
+    "hay una petición en marcha: espere a que termine",
+    "eine Anfrage läuft: bitte warten",
+    "une requête est en cours : attendez-la",
+    "c'è una richiesta in corso: attendere",
+    "通信中です。完了をお待ちください",
+    "有请求正在进行,请等待",
+    "há um pedido em curso: aguarde",
+];
+
+const T_LOST: [&str; 8] = [
+    "the request ended without an answer",
+    "la petición ha terminado sin respuesta",
+    "die Anfrage endete ohne Antwort",
+    "la requête s'est terminée sans réponse",
+    "la richiesta è terminata senza risposta",
+    "応答のないまま通信が終了しました",
+    "请求结束但没有回应",
+    "o pedido terminou sem resposta",
+];
+
+const T_BOX: [&str; 8] = [
+    "the box {0} is not a value the server takes ({1}); nothing was sent",
+    "la casilla {0} no tiene un valor que el servidor admita ({1}); no se ha enviado nada",
+    "das Feld {0} hat keinen Wert, den der Server annimmt ({1}); nichts wurde gesendet",
+    "la case {0} n'a pas une valeur acceptée par le serveur ({1}) ; rien n'a été envoyé",
+    "la casella {0} non ha un valore accettato dal server ({1}); non è stato inviato nulla",
+    "{0} の値はサーバーが受け付けません({1})。何も送信していません",
+    "输入框 {0} 的值服务器不接受({1});未发送任何内容",
+    "a caixa {0} não tem um valor que o servidor aceite ({1}); nada foi enviado",
+];
+
+const T_NONE: [&str; 8] = [
+    "choose a test of the list first",
+    "elija antes una prueba de la lista",
+    "zuerst einen Test aus der Liste wählen",
+    "choisissez d'abord un essai de la liste",
+    "scegliere prima una prova dall'elenco",
+    "先に一覧からテストを選んでください",
+    "请先从列表中选择一条测试",
+    "escolha primeiro um ensaio da lista",
+];
+
+const T_NO_LAYER: [&str; 8] = [
+    "there is no layer in the table: open a drawing first",
+    "no hay ninguna capa en la tabla: abra antes un dibujo",
+    "keine Ebene in der Tabelle: zuerst eine Zeichnung öffnen",
+    "aucun calque dans la table : ouvrez d'abord un dessin",
+    "nessun livello nella tabella: aprire prima un disegno",
+    "表にレイヤーがありません。先に図面を開いてください",
+    "表中没有图层:请先打开图纸",
+    "não há nenhuma camada na tabela: abra primeiro um desenho",
+];
+
+const T_INCOMPLETE: [&str; 8] = [
+    "the test has no usable power, speed and passes; nothing was written",
+    "la prueba no tiene potencia, velocidad y pasadas utilizables; no se ha escrito nada",
+    "der Test hat keine brauchbaren Werte für Leistung, Geschwindigkeit und Durchgänge; nichts geschrieben",
+    "l'essai n'a pas de puissance, de vitesse et de passes utilisables ; rien n'a été écrit",
+    "la prova non ha potenza, velocità e passate utilizzabili; non è stato scritto nulla",
+    "テストに使える出力・速度・回数がありません。何も書き込んでいません",
+    "该测试没有可用的功率、速度和次数;未写入任何内容",
+    "o ensaio não tem potência, velocidade e passagens utilizáveis; nada foi escrito",
+];
+
+const T_NOT_WRITTEN: [&str; 8] = [
+    "nothing was written:",
+    "no se ha escrito nada:",
+    "nichts wurde geschrieben:",
+    "rien n'a été écrit :",
+    "non è stato scritto nulla:",
+    "何も書き込んでいません:",
+    "未写入任何内容:",
+    "nada foi escrito:",
+];
+
+const T_APPLIED: [&str; 8] = [
+    "layer {0}: power {1} %, speed {2} mm/min, passes {3}, from test {4}. The mode of the layer is not changed; nothing was sent and nothing moved",
+    "capa {0}: potencia {1} %, velocidad {2} mm/min, pasadas {3}, de la prueba {4}. El modo de la capa no cambia; no se ha enviado ni movido nada",
+    "Ebene {0}: Leistung {1} %, Geschwindigkeit {2} mm/min, Durchgänge {3}, aus Test {4}. Der Modus der Ebene bleibt; nichts wurde gesendet oder bewegt",
+    "calque {0} : puissance {1} %, vitesse {2} mm/min, passes {3}, de l'essai {4}. Le mode du calque ne change pas ; rien n'a été envoyé ni déplacé",
+    "livello {0}: potenza {1} %, velocità {2} mm/min, passate {3}, dalla prova {4}. Il modo del livello non cambia; nulla è stato inviato o mosso",
+    "レイヤー {0}: 出力 {1} %、速度 {2} mm/min、回数 {3}(テスト {4})。レイヤーのモードは変えず、何も送信・移動していません",
+    "图层 {0}:功率 {1} %,速度 {2} mm/min,次数 {3},来自测试 {4}。图层模式不变;未发送任何内容,也没有任何移动",
+    "camada {0}: potência {1} %, velocidade {2} mm/min, passagens {3}, do ensaio {4}. O modo da camada não muda; nada foi enviado nem movido",
+];
+
+const T_CHECK: [&str; 8] = [
+    "a result kept on the server is not checked here: try it on a scrap first",
+    "un resultado guardado en el servidor no está comprobado aquí: pruébelo antes en un retal",
+    "ein auf dem Server gespeichertes Ergebnis ist hier nicht geprüft: zuerst an einem Reststück probieren",
+    "un résultat conservé sur le serveur n'est pas vérifié ici : essayez-le d'abord sur une chute",
+    "un risultato conservato sul server non è verificato qui: provarlo prima su uno scarto",
+    "サーバーに保存された結果はここでは検証されていません。先に端材で試してください",
+    "服务器上保存的结果在此未经验证:请先在废料上试验",
+    "um resultado guardado no servidor não está verificado aqui: experimente-o primeiro num retalho",
+];
+
+const T_EXTRA: [&str; 8] = [
+    "the interval and the kerf of the test are not written into the layer",
+    "el intervalo y el ancho del haz de la prueba no se escriben en la capa",
+    "Linienabstand und Schnittfuge des Tests werden nicht in die Ebene geschrieben",
+    "l'intervalle et le trait de coupe de l'essai ne sont pas écrits dans le calque",
+    "l'intervallo e il taglio della prova non vengono scritti nel livello",
+    "テストの線間隔と切りしろはレイヤーに書き込みません",
+    "测试的线间距和切缝不会写入图层",
+    "o intervalo e a largura do corte do ensaio não são escritos na camada",
+];
+
+/// A number typed in a box, above `above` and up to `up_to`.
+fn test_number(text: &str, above: f64, up_to: f64) -> Option<f64> {
+    text.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > above && *v <= up_to)
+}
+
+/// A text the server takes: from 1 to `longest` characters and no control character.
+fn test_label(text: &str, longest: usize) -> Option<&str> {
+    let t = text.trim();
+    let fits = (1..=longest).contains(&t.chars().count()) && !t.chars().any(char::is_control);
+    fits.then_some(t)
+}
+
+impl Window {
+    fn tests_say(&mut self, refused: bool, notes: Vec<String>) -> bool {
+        self.tests_pane.refused = refused;
+        self.tests_pane.notes = notes;
+        !refused
+    }
+
+    fn tests_refuse(&mut self, why: String) -> bool {
+        self.tests_say(true, vec![why])
+    }
+
+    /// A request to the server is under way.
+    pub fn tests_busy(&self) -> bool {
+        self.tests_pane.waiting.is_some()
+    }
+
+    /// A connection to the server of the settings, or `None` with the reason in the notes.
+    fn tests_connection(&mut self) -> Option<Conn> {
+        if self.tests_busy() {
+            self.tests_refuse(word(&T_BUSY, self.lang).to_string());
+            return None;
+        }
+        let client = self.server_client();
+        if client.is_none() {
+            let why = self.status.text(self.lang);
+            self.tests_refuse(why);
+        }
+        client.map(|c| c.connect())
+    }
+
+    /// Reads the list from the server (the button of the window).
+    pub fn tests_load(&mut self) -> bool {
+        match self.tests_connection() {
+            Some(conn) => self.tests_load_over(conn),
+            None => false,
+        }
+    }
+
+    /// As `tests_load`, over a connection already made (a server in memory for the tests).
+    pub fn tests_load_over(&mut self, conn: Conn) -> bool {
+        self.tests_request(conn, None)
+    }
+
+    fn tests_request(&mut self, mut conn: Conn, body: Option<String>) -> bool {
+        if self.tests_busy() {
+            return self.tests_refuse(word(&T_BUSY, self.lang).to_string());
+        }
+        let slot = Arc::new(Mutex::new(None));
+        let answer = slot.clone();
+        let filter = self.tests_pane.filter.trim().to_string();
+        thread::spawn(move || {
+            let kept = body.map(|b| conn.add_material_test(&b));
+            let done = match kept {
+                Some(Err(e)) => TestsAnswer {
+                    kept: None,
+                    list: Err(e.text),
+                },
+                kept => TestsAnswer {
+                    kept: kept.and_then(Result::ok),
+                    list: conn
+                        .material_test_list((!filter.is_empty()).then_some(filter.as_str()))
+                        .map_err(|e| e.text),
+                },
+            };
+            if let Ok(mut place) = answer.lock() {
+                *place = Some(done);
+            }
+        });
+        self.tests_pane.waiting = Some(slot);
+        self.tests_say(false, Vec::new())
+    }
+
+    /// Takes the answer of the request when it is there (the window calls it every frame; it asks nothing of the server). `true` while it is still waited for.
+    pub fn tests_poll(&mut self) -> bool {
+        let Some(slot) = &self.tests_pane.waiting else {
+            return false;
+        };
+        // counted before the place is looked at: once the thread is gone, the place does not change
+        let gone = Arc::strong_count(slot) == 1;
+        let answer = slot.lock().ok().and_then(|mut place| place.take());
+        let Some(answer) = answer else {
+            if gone {
+                self.tests_pane.waiting = None;
+                self.tests_refuse(word(&T_LOST, self.lang).to_string());
+                return false;
+            }
+            return true;
+        };
+        self.tests_pane.waiting = None;
+        let mut notes = Vec::new();
+        if let Some(line) = &answer.kept {
+            notes.push(word(&T_KEPT, self.lang).replace("{0}", line));
+        }
+        match answer.list {
+            Ok(list) => {
+                notes.push(word(&T_READ, self.lang).replace("{0}", &list.len().to_string()));
+                self.tests_pane.tests = list;
+                self.tests_pane.chosen = None;
+                self.tests_say(false, notes);
+            }
+            Err(e) => {
+                notes.push(e);
+                self.tests_say(true, notes);
+            }
+        }
+        false
+    }
+
+    /// The JSON of the new test from its boxes, within what the server takes; `None` with the box that is wrong in the notes.
+    fn tests_body(&mut self) -> Option<String> {
+        match self.tests_body_of() {
+            Ok(body) => Some(body),
+            Err((name, range)) => {
+                let why = word(&T_BOX, self.lang)
+                    .replace("{0}", name)
+                    .replace("{1}", range);
+                self.tests_refuse(why);
+                None
+            }
+        }
+    }
+
+    fn tests_body_of(&self) -> Result<String, (&'static str, &'static str)> {
+        let pane = &self.tests_pane;
+        let typed = |b: TestBox| pane.form[b as usize].trim();
+        let Some(material) = test_label(typed(TestBox::Material), TEST_LABEL) else {
+            return Err(("material", "1-80"));
+        };
+        let kind = TEST_KINDS.get(pane.kind).ok_or(("kind", "0-3"))?;
+        let mut body = format!("{{\"material\":{},\"kind\":\"{kind}\"", quote(material));
+        for (b, key, above, up_to, range, needed) in [
+            (
+                TestBox::Thickness,
+                "thickness_mm",
+                0.0,
+                200.0,
+                ">0-200",
+                false,
+            ),
+            (TestBox::Power, "power_pct", 0.0, 100.0, ">0-100", true),
+            (
+                TestBox::Speed,
+                "speed_mm_min",
+                0.0,
+                100_000.0,
+                ">0-100000",
+                true,
+            ),
+            (TestBox::Passes, "passes", 0.0, 100.0, "1-100", true),
+            (TestBox::Interval, "interval_mm", 0.0, 10.0, ">0-10", false),
+            (TestBox::Kerf, "kerf_mm", 0.0, 5.0, ">0-5", false),
+        ] {
+            let text = typed(b);
+            if text.is_empty() && !needed {
+                continue;
+            }
+            let value = test_number(text, above, up_to)
+                .filter(|v| b != TestBox::Passes || v.fract() == 0.0)
+                .ok_or((key, range))?;
+            body.push_str(&format!(",\"{key}\":{value}"));
+        }
+        for (b, key, longest, range) in [
+            (TestBox::Machine, "machine", TEST_LABEL, "1-80"),
+            (TestBox::Note, "note", TEST_NOTE, "1-500"),
+        ] {
+            let text = typed(b);
+            if !text.is_empty() {
+                let t = test_label(text, longest).ok_or((key, range))?;
+                body.push_str(&format!(",\"{key}\":{}", quote(t)));
+            }
+        }
+        body.push('}');
+        Ok(body)
+    }
+
+    /// Keeps the new test of the boxes on the server (the button of the window) and reads the list again.
+    pub fn tests_add(&mut self) -> bool {
+        // the boxes are looked at before a connection is made
+        if self.tests_body().is_none() {
+            return false;
+        }
+        match self.tests_connection() {
+            Some(conn) => self.tests_add_over(conn),
+            None => false,
+        }
+    }
+
+    /// As `tests_add`, over a connection already made (a server in memory for the tests).
+    pub fn tests_add_over(&mut self, conn: Conn) -> bool {
+        match self.tests_body() {
+            Some(body) => self.tests_request(conn, Some(body)),
+            None => false,
+        }
+    }
+
+    /// Writes the power, the speed and the passes of the chosen test into the boxes of a layer of the table. A value over a limit of the machine or of the material is refused, never lowered, and
+    /// then nothing is written. Nothing is sent and nothing moves.
+    pub fn tests_apply(&mut self, at: usize) -> bool {
+        let lang = self.lang;
+        let pane = &self.tests_pane;
+        let Some(test) = pane.chosen.and_then(|i| pane.tests.get(i)).cloned() else {
+            return self.tests_refuse(word(&T_NONE, lang).to_string());
+        };
+        let Some(row) = self.rows.get(at).cloned() else {
+            return self.tests_refuse(word(&T_NO_LAYER, lang).to_string());
+        };
+        let (Some(power), Some(speed), Some(passes)) = (
+            test.power_pct.filter(|v| v.is_finite() && *v > 0.0),
+            test.speed_mm_min.filter(|v| v.is_finite() && *v > 0.0),
+            test.passes
+                .filter(|v| v.fract() == 0.0 && (1.0..=1000.0).contains(v)),
+        ) else {
+            return self.tests_refuse(word(&T_INCOMPLETE, lang).to_string());
+        };
+        let mut trial = row;
+        trial.fields[LayerField::Power as usize] = power.to_string();
+        trial.fields[LayerField::Speed as usize] = speed.to_string();
+        trial.fields[LayerField::Passes as usize] = passes.to_string();
+        let checked = self
+            .limits()
+            .map_err(|e| e.text(lang))
+            .and_then(|(max_power, max_speed)| {
+                safety::check_power("power", power, max_power)?;
+                safety::check_speed("speed", speed, max_speed)
+            })
+            .and_then(|()| {
+                let p = self.layer_params(&trial).map_err(|e| e.text(lang))?;
+                p.validate(self.settings.machine.max_passes)?;
+                self.material_ceiling(power, speed)
+                    .map_err(|e| e.text(lang))
+            });
+        if let Err(e) = checked {
+            return self.tests_refuse(format!("{} {e}", word(&T_NOT_WRITTEN, lang)));
+        }
+        let key = trial.key.clone();
+        self.rows[at] = trial;
+        self.mark_stale();
+        let mut applied = word(&T_APPLIED, lang).to_string();
+        for (i, value) in [
+            key,
+            power.to_string(),
+            speed.to_string(),
+            passes.to_string(),
+            test.id.clone(),
+        ]
+        .iter()
+        .enumerate()
+        {
+            applied = applied.replace(&format!("{{{i}}}"), value);
+        }
+        let mut notes = vec![applied, word(&T_CHECK, lang).to_string()];
+        if test.interval_mm.is_some() || test.kerf_mm.is_some() {
+            notes.push(word(&T_EXTRA, lang).to_string());
+        }
+        self.tests_say(false, notes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lang::Lang;
+    use crate::server::sim::LaserSim;
+    use crate::window::LayerRow;
+
+    fn over(sim: &LaserSim) -> Conn {
+        let link = crate::linkpane::link_settings(&crate::vconfig::ServerSettings {
+            server_address: "10.0.0.1:18200".into(),
+            server_token: "op".into(),
+            server_machine: "laser-1".into(),
+            ..crate::vconfig::ServerSettings::default()
+        });
+        let inner = eh3d_serverclient::Client::new(link, Box::new(sim.clone()));
+        Conn::over(inner, "laser-1", eh3d_serverclient::Lang::En)
+    }
+
+    fn wait(w: &mut Window) {
+        while w.tests_poll() {
+            thread::yield_now();
+        }
+    }
+
+    fn typed(w: &mut Window, b: TestBox, text: &str) {
+        w.tests_pane.form[b as usize] = text.to_string();
+    }
+
+    fn filled() -> Window {
+        let mut w = Window::new(Lang::En);
+        typed(&mut w, TestBox::Material, "birch");
+        typed(&mut w, TestBox::Power, "35");
+        typed(&mut w, TestBox::Speed, "400");
+        typed(&mut w, TestBox::Passes, "2");
+        w.tests_pane.kind = 3;
+        w
+    }
+
+    fn with_layer() -> Window {
+        let mut w = filled();
+        w.rows = vec![LayerRow::new("red", 1, &w.settings.params_for("red"))];
+        w.tests_pane.tests = vec![MaterialTest {
+            id: "rc-1".into(),
+            power_pct: Some(35.0),
+            speed_mm_min: Some(400.0),
+            passes: Some(2.0),
+            ..MaterialTest::default()
+        }];
+        w.tests_pane.chosen = Some(0);
+        w
+    }
+
+    #[test]
+    fn a_new_test_is_added_from_the_boxes_and_the_list_is_read_back() {
+        let sim = LaserSim::new("op", "adm");
+        let mut w = filled();
+        assert!(w.tests_add_over(over(&sim)), "{:?}", w.tests_pane.notes);
+        wait(&mut w);
+        assert!(!w.tests_pane.refused, "{:?}", w.tests_pane.notes);
+        assert_eq!(w.tests_pane.tests.len(), 1);
+        assert_eq!(w.tests_pane.tests[0].material, "birch");
+        assert_eq!(w.tests_pane.tests[0].kind, "cut");
+        assert!(w.tests_pane.notes[0].contains("rc-1"));
+        // reading again only reads
+        let posts = |sim: &LaserSim| sim.seen().iter().filter(|r| r.starts_with("POST")).count();
+        w.tests_pane.filter = "birch".into();
+        assert!(w.tests_load_over(over(&sim)));
+        wait(&mut w);
+        assert_eq!(posts(&sim), 1);
+        assert!(sim
+            .seen()
+            .contains(&"GET /api/v1/laser/material-tests?material=birch".to_string()));
+    }
+
+    #[test]
+    fn a_box_the_server_does_not_take_sends_nothing() {
+        for (b, text) in [
+            (TestBox::Material, ""),
+            (TestBox::Power, "101"),
+            (TestBox::Power, "0"),
+            (TestBox::Speed, "fast"),
+            (TestBox::Passes, "1.5"),
+            (TestBox::Kerf, "6"),
+            (TestBox::Thickness, "-1"),
+        ] {
+            let sim = LaserSim::new("op", "adm");
+            let mut w = filled();
+            typed(&mut w, b, text);
+            assert!(!w.tests_add_over(over(&sim)), "{b:?} {text}");
+            assert!(w.tests_pane.refused);
+            assert!(sim.seen().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_test_goes_into_a_layer_only_within_the_limits() {
+        let mut w = with_layer();
+        let mode = w.rows[0].mode;
+        assert!(w.tests_apply(0), "{:?}", w.tests_pane.notes);
+        assert_eq!(w.rows[0].fields[LayerField::Power as usize], "35");
+        assert_eq!(w.rows[0].fields[LayerField::Speed as usize], "400");
+        assert_eq!(w.rows[0].fields[LayerField::Passes as usize], "2");
+        assert_eq!(w.rows[0].mode, mode);
+        // a value over a limit is refused and not lowered
+        for (power, speed, passes) in [
+            (101.0, 400.0, 2.0),
+            (35.0, 99_000.0, 2.0),
+            (35.0, 400.0, 99.0),
+        ] {
+            let mut w = with_layer();
+            let before = w.rows[0].clone();
+            let t = &mut w.tests_pane.tests[0];
+            (t.power_pct, t.speed_mm_min, t.passes) = (Some(power), Some(speed), Some(passes));
+            assert!(!w.tests_apply(0), "{power} {speed} {passes}");
+            assert_eq!(w.rows[0], before);
+        }
+    }
+
+    #[test]
+    fn a_test_without_its_values_or_without_a_layer_writes_nothing() {
+        let mut w = with_layer();
+        w.tests_pane.tests[0].passes = None;
+        let before = w.rows[0].clone();
+        assert!(!w.tests_apply(0));
+        assert_eq!(w.rows[0], before);
+        assert!(!w.tests_apply(5));
+        w.tests_pane.chosen = None;
+        assert!(!w.tests_apply(0));
     }
 }

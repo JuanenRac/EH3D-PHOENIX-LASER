@@ -82,6 +82,8 @@ pub enum Tool {
     Journal,
     /// The parts of the drawing laid out on a sheet.
     Nest,
+    /// The results of material tests kept on the server.
+    MaterialTests,
 }
 
 /// What a button does.
@@ -390,13 +392,22 @@ fn prepare_groups(f: &Facts) -> Vec<Group> {
         )
         .hint(t8(Msg::MaterialNewFile)),
     ];
-    let presets = vec![big(
-        W_PRESETS,
-        Glyph::Preset,
-        Tint::Violet,
-        Act::Tool(Tool::Presets),
-    )
-    .hint(W_PRESETS_HINT)];
+    let presets = vec![
+        big(
+            W_PRESETS,
+            Glyph::Preset,
+            Tint::Violet,
+            Act::Tool(Tool::Presets),
+        )
+        .hint(W_PRESETS_HINT),
+        big(
+            W_MATERIAL_TESTS,
+            Glyph::Bookmarks,
+            Tint::Violet,
+            Act::Tool(Tool::MaterialTests),
+        )
+        .hint(W_MATERIAL_TESTS_HINT),
+    ];
     vec![
         files_group(f),
         group(C_WORK, work),
@@ -908,6 +919,26 @@ const W_PRESETS_HINT: Word = Text8([
     "某种材料的功率和速度预设,与图层关联",
     "素材ごとの出力と速度のプリセット。レイヤーに連動します",
 ]);
+const W_MATERIAL_TESTS: Word = Text8([
+    "Material tests",
+    "Pruebas de material",
+    "Prove di materiale",
+    "Materialtests",
+    "Essais de matériau",
+    "Ensaios de material",
+    "材料测试",
+    "材料テスト",
+]);
+const W_MATERIAL_TESTS_HINT: Word = Text8([
+    "The results of material tests kept on the server: list them, keep one, write one into a layer",
+    "Los resultados de pruebas de material guardados en el servidor: verlos, guardar uno, escribir uno en una capa",
+    "I risultati delle prove di materiale conservati sul server: elencarli, salvarne uno, scriverne uno in un livello",
+    "Die auf dem Server gespeicherten Materialtests: auflisten, einen speichern, einen in eine Ebene schreiben",
+    "Les résultats d'essais de matériau conservés sur le serveur : les lister, en conserver un, en écrire un dans un calque",
+    "Os resultados de ensaios de material guardados no servidor: listá-los, guardar um, escrever um numa camada",
+    "服务器上保存的材料测试结果:查看列表、保存一条、写入图层",
+    "サーバーに保存された材料テストの結果。一覧、保存、レイヤーへの書き込み",
+]);
 const W_REPORT: Word = Text8([
     "Report",
     "Informe",
@@ -1212,6 +1243,7 @@ mod tests {
             .contains(&Act::Tool(tool))
         };
         assert!(has(View::Prepare, Tool::Presets));
+        assert!(has(View::Prepare, Tool::MaterialTests));
         assert!(has(View::Run, Tool::Live));
         assert!(has(View::Run, Tool::Journal));
         assert!(has(View::Review, Tool::Journal));
