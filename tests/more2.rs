@@ -282,6 +282,7 @@ mod hunt_round4 {
             speed_mm_min: speed,
             passes: 1,
             bridges: None,
+            shape: None,
         });
         job
     }
