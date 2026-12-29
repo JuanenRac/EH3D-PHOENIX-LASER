@@ -46,7 +46,7 @@ use crate::winlive::LivePane;
 use crate::winnest::NestPane;
 use crate::winobjects::ObjectsPane;
 use crate::winpresets::PresetsPane;
-use crate::winshop::Shop;
+use crate::winshop::{Shop, TestsPane};
 use std::path::{Path, PathBuf};
 
 /// The largest file the window reads.
@@ -1623,6 +1623,8 @@ pub struct Window {
     pub journal_pane: JournalPane,
     /// The layout of the parts of the drawing on a sheet (`winnest`).
     pub nest_pane: NestPane,
+    /// The results of material tests kept on the server (`winshop`).
+    pub tests_pane: TestsPane,
 }
 
 impl Window {
@@ -1696,6 +1698,7 @@ impl Window {
             live_pane: LivePane::default(),
             journal_pane: JournalPane::default(),
             nest_pane: NestPane::default(),
+            tests_pane: TestsPane::default(),
         }
     }
 
@@ -3011,7 +3014,7 @@ impl Window {
     }
 
     /// The client of the server of the settings, or `None` with the reason in the status.
-    fn server_client(&mut self) -> Option<server::Client> {
+    pub(crate) fn server_client(&mut self) -> Option<server::Client> {
         let lang = self.lang;
         let s = self.settings.server.clone();
         let Some(client) =

@@ -215,8 +215,24 @@ fn the_windows_of_the_tools_stay_inside_the_program_window() {
         );
         assert!(app.win.preset_give(0, true));
         app.win.journal_pane.file_text = "jobs.journal".into();
+        app.win.tests_pane.tests = vec![crate::server::MaterialTest {
+            id: "rc-1".into(),
+            material: "wood/birch-plywood".into(),
+            kind: "cut".into(),
+            power_pct: Some(35.0),
+            speed_mm_min: Some(400.0),
+            passes: Some(2.0),
+            ..Default::default()
+        }];
+        app.win.tests_pane.chosen = Some(0);
         for size in [Vec2::new(760.0, 480.0), Vec2::new(1180.0, 760.0)] {
-            for tool in [Tool::Presets, Tool::Live, Tool::Journal, Tool::Nest] {
+            for tool in [
+                Tool::Presets,
+                Tool::Live,
+                Tool::Journal,
+                Tool::Nest,
+                Tool::MaterialTests,
+            ] {
                 app.tools = toolwin::Tools::default();
                 app.tools.open(tool);
                 let ctx = egui::Context::default();

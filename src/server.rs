@@ -196,32 +196,72 @@ fn encoded(text: &str) -> String {
         .collect()
 }
 
-/// One result of a material test as a line; what is not there is left out, and nothing the server says can move the cursor of a terminal.
-fn material_test_line(v: &Json) -> String {
-    let word = |k: &str| {
-        text_of(v, k)
-            .chars()
-            .filter(|c| !c.is_control())
-            .collect::<String>()
-    };
-    let number = |k: &str| number_of(v.get(k)).map(number_text);
-    let mut line = format!("{} {}", word("id"), word("material"));
-    if let Some(t) = number("thickness_mm") {
-        line.push_str(&format!(" {t} mm"));
-    }
-    line.push_str(&format!(
-        ": {}, {} %, {} mm/min, x{}",
-        word("kind"),
-        number("power_pct").unwrap_or_default(),
-        number("speed_mm_min").unwrap_or_default(),
-        number("passes").unwrap_or_default()
-    ));
-    for (key, name) in [("interval_mm", "interval"), ("kerf_mm", "kerf")] {
-        if let Some(n) = number(key) {
-            line.push_str(&format!(", {name} {n} mm"));
+/// One result of a material test as the server keeps it. A text has no control characters, so nothing the server says can move the cursor of a terminal; what the server did not give is empty.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MaterialTest {
+    pub id: String,
+    pub material: String,
+    /// `power_speed`, `interval`, `kerf` or `cut`.
+    pub kind: String,
+    pub thickness_mm: Option<f64>,
+    pub power_pct: Option<f64>,
+    pub speed_mm_min: Option<f64>,
+    pub passes: Option<f64>,
+    pub interval_mm: Option<f64>,
+    pub kerf_mm: Option<f64>,
+    pub machine: String,
+    pub note: String,
+    /// Who kept it.
+    pub by: String,
+}
+
+impl MaterialTest {
+    /// The test from the JSON the server answers.
+    pub fn from_json(v: &Json) -> MaterialTest {
+        let word = |k: &str| {
+            text_of(v, k)
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+        };
+        let number = |k: &str| number_of(v.get(k));
+        MaterialTest {
+            id: word("id"),
+            material: word("material"),
+            kind: word("kind"),
+            thickness_mm: number("thickness_mm"),
+            power_pct: number("power_pct"),
+            speed_mm_min: number("speed_mm_min"),
+            passes: number("passes"),
+            interval_mm: number("interval_mm"),
+            kerf_mm: number("kerf_mm"),
+            machine: word("machine"),
+            note: word("note"),
+            by: word("by"),
         }
     }
-    line
+
+    /// The test as one line; what is not there is left out.
+    pub fn line(&self) -> String {
+        let number = |n: Option<f64>| n.map(number_text);
+        let mut line = format!("{} {}", self.id, self.material);
+        if let Some(t) = number(self.thickness_mm) {
+            line.push_str(&format!(" {t} mm"));
+        }
+        line.push_str(&format!(
+            ": {}, {} %, {} mm/min, x{}",
+            self.kind,
+            number(self.power_pct).unwrap_or_default(),
+            number(self.speed_mm_min).unwrap_or_default(),
+            number(self.passes).unwrap_or_default()
+        ));
+        for (value, name) in [(self.interval_mm, "interval"), (self.kerf_mm, "kerf")] {
+            if let Some(n) = number(value) {
+                line.push_str(&format!(", {name} {n} mm"));
+            }
+        }
+        line
+    }
 }
 
 fn text_of(v: &Json, key: &str) -> String {
@@ -1194,6 +1234,15 @@ impl Conn {
 
     /// The results of material tests the server keeps, the newest first, one line each; with `material`, only the ones of it.
     pub fn material_tests(&mut self, material: Option<&str>) -> Result<Vec<String>, Failure> {
+        let tests = self.material_test_list(material)?;
+        Ok(tests.iter().map(MaterialTest::line).collect())
+    }
+
+    /// As [`Conn::material_tests`], each test with all its values.
+    pub fn material_test_list(
+        &mut self,
+        material: Option<&str>,
+    ) -> Result<Vec<MaterialTest>, Failure> {
         let mut path = "/api/v1/laser/material-tests".to_string();
         if let Some(m) = material {
             path.push_str("?material=");
@@ -1204,7 +1253,7 @@ impl Conn {
             .get("tests")
             .and_then(Json::as_array)
             .ok_or_else(|| Failure::plain("the server did not give a list of material tests"))?;
-        Ok(tests.iter().map(material_test_line).collect())
+        Ok(tests.iter().map(MaterialTest::from_json).collect())
     }
 
     /// Keeps the result of a material test on the server: `body` is its JSON, as `docs/API.md` of the server writes it; the server checks it. The answer is the line of what was kept.
@@ -1215,7 +1264,7 @@ impl Conn {
             ));
         }
         let made = self.json("POST", "/api/v1/laser/material-tests", Some(body))?;
-        Ok(material_test_line(&made))
+        Ok(MaterialTest::from_json(&made).line())
     }
 
     /// Changes the power and the speed of the job that runs or is held on the machine (`laser/adjust`), in whole percents of what the job was planned with. Nothing is sent when a value is not

@@ -3,8 +3,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! The three windows that the ribbon opens: the presets linked to the layers, the live adjustment of the power and of the speed, and the journal of the jobs. They draw the state that
-//! `winpresets`, `winlive` and `winjournal` keep and do nothing else: every rule (the limits, the confirmation of a raise, the refusal to write over a file) is decided there, in code that
+//! The windows that the ribbon opens: the presets linked to the layers, the live adjustment of the power and of the speed, the journal of the jobs, the layout on a sheet and the material tests of
+//! the server. They draw the state that `winpresets`, `winlive`, `winjournal`, `winnest` and `winshop` keep and do nothing else: every rule (the limits, the confirmation of a raise, the refusal to write over a file) is decided there, in code that
 //! is tested without a screen. Every word is in the eight languages.
 
 use std::path::PathBuf;
@@ -18,6 +18,7 @@ use super::ribbonui::panel_button;
 use super::{view_lang, App, DANGER, DIM, OK};
 use crate::journal;
 use crate::winpresets::LinkState;
+use crate::winshop::{TestBox, TEST_KINDS};
 
 /// Which of the windows are open.
 #[derive(Debug, Default, Clone, Copy)]
@@ -26,6 +27,7 @@ pub(super) struct Tools {
     pub(super) live: bool,
     pub(super) journal: bool,
     pub(super) nest: bool,
+    pub(super) tests: bool,
 }
 
 impl Tools {
@@ -36,6 +38,7 @@ impl Tools {
             Tool::Live => self.live = true,
             Tool::Journal => self.journal = true,
             Tool::Nest => self.nest = true,
+            Tool::MaterialTests => self.tests = true,
         }
     }
 }
@@ -84,6 +87,167 @@ impl App {
             .default_width(460.0)
             .show(ctx, |ui| self.nest_body(ui));
         self.tools.nest = open;
+        // the answer of a request is taken whether or not the window is still open
+        if self.win.tests_poll() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        let mut open = self.tools.tests;
+        egui::Window::new(T_TESTS.get(vl))
+            .id(egui::Id::unique("tool-material-tests"))
+            .open(&mut open)
+            .default_width(560.0)
+            .show(ctx, |ui| self.tests_body(ui));
+        self.tools.tests = open;
+    }
+
+    fn tests_body(&mut self, ui: &mut egui::Ui) {
+        let vl = view_lang(self.win.lang);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new(W_TESTS_ONLY.get(vl)).color(DIM).small());
+            let free = !self.win.tests_busy();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(W_MATERIAL.get(vl));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.win.tests_pane.filter)
+                        .desired_width(140.0),
+                );
+                let read = ui
+                    .add_enabled_ui(free, |ui| {
+                        panel_button(ui, Glyph::OpenFile, Tint::Amber, W_READ.get(vl))
+                    })
+                    .inner;
+                if read {
+                    self.win.tests_load();
+                }
+            });
+            if !free {
+                ui.label(RichText::new(W_WAITING.get(vl)).color(DIM));
+            }
+            // what the last action said
+            let colour = if self.win.tests_pane.refused {
+                DANGER
+            } else {
+                OK
+            };
+            for note in &self.win.tests_pane.notes {
+                ui.label(RichText::new(note.as_str()).color(colour).small());
+            }
+            ui.separator();
+            if self.win.tests_pane.tests.is_empty() {
+                ui.label(RichText::new(W_NO_TESTS.get(vl)).color(DIM));
+            } else {
+                let mut pick = None;
+                egui::Grid::new("material-tests-list")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new("ID").strong());
+                        for head in [W_MATERIAL, W_POWER, W_SPEED, W_PASSES] {
+                            ui.label(RichText::new(head.get(vl)).strong());
+                        }
+                        ui.end_row();
+                        let pane = &self.win.tests_pane;
+                        for (i, test) in pane.tests.iter().enumerate() {
+                            if ui
+                                .selectable_label(pane.chosen == Some(i), test.id.as_str())
+                                .clicked()
+                            {
+                                pick = Some(i);
+                            }
+                            ui.label(test.material.as_str());
+                            for value in [test.power_pct, test.speed_mm_min, test.passes] {
+                                ui.label(value.map(|v| v.to_string()).unwrap_or_default());
+                            }
+                            ui.end_row();
+                        }
+                    });
+                if pick.is_some() {
+                    self.win.tests_pane.chosen = pick;
+                }
+            }
+            // everything of the chosen test, and the layer it can be written into
+            let pane = &self.win.tests_pane;
+            if let Some(test) = pane.chosen.and_then(|i| pane.tests.get(i)) {
+                let number = |v: Option<f64>| v.map(|v| v.to_string()).unwrap_or_default();
+                let kind = TEST_KINDS
+                    .iter()
+                    .position(|k| *k == test.kind)
+                    .map_or(test.kind.as_str(), |i| KIND_WORDS[i].get(vl));
+                for (label, value) in [
+                    (W_KIND, kind.to_string()),
+                    (W_THICKNESS, number(test.thickness_mm)),
+                    (W_INTERVAL, number(test.interval_mm)),
+                    (W_KERF, number(test.kerf_mm)),
+                    (W_MACHINE, test.machine.clone()),
+                    (W_NOTE, test.note.clone()),
+                    (W_BY, test.by.clone()),
+                ] {
+                    if !value.is_empty() {
+                        ui.label(format!("{}: {value}", label.get(vl)));
+                    }
+                }
+                let keys: Vec<String> = self.win.rows.iter().map(|r| r.key.clone()).collect();
+                if keys.is_empty() {
+                    ui.label(RichText::new(W_NO_LAYERS.get(vl)).color(DIM));
+                } else {
+                    let mut row = self.win.tests_pane.row.min(keys.len() - 1);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(W_LAYER.get(vl));
+                        egui::ComboBox::from_id_salt("material-tests-layer")
+                            .selected_text(keys[row].as_str())
+                            .show_ui(ui, |ui| {
+                                for (i, key) in keys.iter().enumerate() {
+                                    ui.selectable_value(&mut row, i, key.as_str());
+                                }
+                            });
+                        if panel_button(ui, Glyph::Preset, Tint::Violet, W_WRITE_LIVE.get(vl)) {
+                            self.win.tests_apply(row);
+                        }
+                    });
+                    self.win.tests_pane.row = row;
+                }
+            }
+            ui.separator();
+            // a new result, typed by the person
+            ui.label(RichText::new(W_NEW_TEST.get(vl)).strong());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(W_KIND.get(vl));
+                let kind = self.win.tests_pane.kind.min(KIND_WORDS.len() - 1);
+                egui::ComboBox::from_id_salt("material-tests-kind")
+                    .selected_text(KIND_WORDS[kind].get(vl))
+                    .show_ui(ui, |ui| {
+                        for (i, word) in KIND_WORDS.iter().enumerate() {
+                            ui.selectable_value(&mut self.win.tests_pane.kind, i, word.get(vl));
+                        }
+                    });
+            });
+            for (label, which, width) in [
+                (W_MATERIAL, TestBox::Material, 160.0),
+                (W_THICKNESS, TestBox::Thickness, 70.0),
+                (W_POWER, TestBox::Power, 70.0),
+                (W_SPEED, TestBox::Speed, 70.0),
+                (W_PASSES, TestBox::Passes, 70.0),
+                (W_INTERVAL, TestBox::Interval, 70.0),
+                (W_KERF, TestBox::Kerf, 70.0),
+                (W_MACHINE, TestBox::Machine, 160.0),
+                (W_NOTE, TestBox::Note, 260.0),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label.get(vl));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.win.tests_pane.form[which as usize])
+                            .desired_width(width),
+                    );
+                });
+            }
+            let add = ui
+                .add_enabled_ui(free, |ui| {
+                    panel_button(ui, Glyph::Export, Tint::Blue, W_ADD_TEST.get(vl))
+                })
+                .inner;
+            if add {
+                self.win.tests_add();
+            }
+        });
     }
 
     fn nest_body(&mut self, ui: &mut egui::Ui) {
@@ -1137,11 +1301,181 @@ const W_PROGRAM: Word = Text8([
     "プログラム",
 ]);
 
+// the material tests of the server
+const T_TESTS: Word = Text8([
+    "Material tests",
+    "Pruebas de material",
+    "Prove di materiale",
+    "Materialtests",
+    "Essais de matériau",
+    "Ensaios de material",
+    "材料测试",
+    "材料テスト",
+]);
+const W_TESTS_ONLY: Word = Text8([
+    "Records kept on the server. It is only asked when a button is pressed, and nothing is sent to the laser.",
+    "Registros guardados en el servidor. Solo se le pide algo al pulsar un botón, y no se envía nada al láser.",
+    "Registrazioni conservate sul server. Viene interrogato solo premendo un pulsante e nulla è inviato al laser.",
+    "Auf dem Server gespeicherte Einträge. Er wird nur auf Knopfdruck gefragt, und nichts geht an den Laser.",
+    "Enregistrements conservés sur le serveur. Il n'est interrogé qu'au clic sur un bouton et rien n'est envoyé au laser.",
+    "Registos guardados no servidor. Só é consultado quando se prime um botão e nada é enviado ao laser.",
+    "保存在服务器上的记录。只有按下按钮时才向服务器请求,且不会向激光机发送任何内容。",
+    "サーバーに保存された記録です。ボタンを押したときだけ問い合わせ、レーザーには何も送りません。",
+]);
+const W_READ: Word = Text8([
+    "Read from the server",
+    "Leer del servidor",
+    "Leggi dal server",
+    "Vom Server lesen",
+    "Lire sur le serveur",
+    "Ler do servidor",
+    "从服务器读取",
+    "サーバーから読み込む",
+]);
+const W_WAITING: Word = Text8([
+    "Waiting for the server...",
+    "Esperando al servidor...",
+    "In attesa del server...",
+    "Warten auf den Server...",
+    "En attente du serveur...",
+    "A aguardar o servidor...",
+    "正在等待服务器……",
+    "サーバーの応答待ち…",
+]);
+const W_NO_TESTS: Word = Text8([
+    "No test to show: read the list from the server.",
+    "No hay pruebas que mostrar: lea la lista del servidor.",
+    "Nessuna prova da mostrare: leggere l'elenco dal server.",
+    "Kein Test anzuzeigen: die Liste vom Server lesen.",
+    "Aucun essai à afficher : lisez la liste sur le serveur.",
+    "Não há ensaios para mostrar: leia a lista do servidor.",
+    "没有可显示的测试:请从服务器读取列表。",
+    "表示するテストがありません。サーバーから一覧を読み込んでください。",
+]);
+const W_KIND: Word = Text8([
+    "Kind", "Tipo", "Tipo", "Art", "Type", "Tipo", "类型", "種類",
+]);
+const KIND_WORDS: [Word; 4] = [
+    Text8([
+        "power and speed",
+        "potencia y velocidad",
+        "potenza e velocità",
+        "Leistung und Geschwindigkeit",
+        "puissance et vitesse",
+        "potência e velocidade",
+        "功率与速度",
+        "出力と速度",
+    ]),
+    Text8([
+        "line interval",
+        "intervalo de líneas",
+        "intervallo tra le linee",
+        "Linienabstand",
+        "intervalle des lignes",
+        "intervalo entre linhas",
+        "线间距",
+        "線間隔",
+    ]),
+    Text8([
+        "kerf",
+        "ancho del haz",
+        "larghezza del taglio",
+        "Schnittfuge",
+        "trait de coupe",
+        "largura do corte",
+        "切缝",
+        "切りしろ",
+    ]),
+    Text8([
+        "cut", "corte", "taglio", "Schnitt", "découpe", "corte", "切割", "切断",
+    ]),
+];
+const W_THICKNESS: Word = Text8([
+    "Thickness mm",
+    "Grosor mm",
+    "Spessore mm",
+    "Dicke mm",
+    "Épaisseur mm",
+    "Espessura mm",
+    "厚度 mm",
+    "厚さ mm",
+]);
+const W_INTERVAL: Word = Text8([
+    "Interval mm",
+    "Intervalo mm",
+    "Intervallo mm",
+    "Abstand mm",
+    "Intervalle mm",
+    "Intervalo mm",
+    "间距 mm",
+    "間隔 mm",
+]);
+const W_KERF: Word = Text8([
+    "Kerf mm",
+    "Ancho del haz mm",
+    "Taglio mm",
+    "Schnittfuge mm",
+    "Trait de coupe mm",
+    "Largura do corte mm",
+    "切缝 mm",
+    "切りしろ mm",
+]);
+const W_MACHINE: Word = Text8([
+    "Machine", "Máquina", "Macchina", "Maschine", "Machine", "Máquina", "机器", "機械",
+]);
+const W_BY: Word = Text8([
+    "Kept by",
+    "Guardada por",
+    "Salvata da",
+    "Gespeichert von",
+    "Enregistré par",
+    "Guardado por",
+    "保存者",
+    "保存した人",
+]);
+const W_NEW_TEST: Word = Text8([
+    "New result of a test",
+    "Nuevo resultado de una prueba",
+    "Nuovo risultato di una prova",
+    "Neues Testergebnis",
+    "Nouveau résultat d'essai",
+    "Novo resultado de um ensaio",
+    "新的测试结果",
+    "新しいテスト結果",
+]);
+const W_ADD_TEST: Word = Text8([
+    "Keep on the server",
+    "Guardar en el servidor",
+    "Salva sul server",
+    "Auf dem Server speichern",
+    "Conserver sur le serveur",
+    "Guardar no servidor",
+    "保存到服务器",
+    "サーバーに保存",
+]);
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const ALL_WORDS: &[Word] = &[
+        T_TESTS,
+        W_TESTS_ONLY,
+        W_READ,
+        W_WAITING,
+        W_NO_TESTS,
+        W_KIND,
+        KIND_WORDS[0],
+        KIND_WORDS[1],
+        KIND_WORDS[2],
+        KIND_WORDS[3],
+        W_THICKNESS,
+        W_INTERVAL,
+        W_KERF,
+        W_MACHINE,
+        W_BY,
+        W_NEW_TEST,
+        W_ADD_TEST,
         T_PRESETS,
         T_LIVE,
         T_JOURNAL,
@@ -1215,10 +1549,16 @@ mod tests {
 
     #[test]
     fn every_tool_opens_its_own_window_and_only_that_one() {
-        for tool in [Tool::Presets, Tool::Live, Tool::Journal, Tool::Nest] {
+        for tool in [
+            Tool::Presets,
+            Tool::Live,
+            Tool::Journal,
+            Tool::Nest,
+            Tool::MaterialTests,
+        ] {
             let mut t = Tools::default();
             t.open(tool);
-            let open = [t.presets, t.live, t.journal, t.nest];
+            let open = [t.presets, t.live, t.journal, t.nest, t.tests];
             assert_eq!(open.iter().filter(|o| **o).count(), 1, "{tool:?}");
         }
     }
