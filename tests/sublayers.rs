@@ -252,14 +252,13 @@ fn the_layers_command_lists_the_passes_with_their_time() {
 }
 
 #[test]
-fn the_server_is_told_that_the_passes_are_not_sent_as_operations() {
+fn the_passes_are_sent_to_the_server_as_operations_of_their_own() {
     let s = settings("[sublayer l/fill]\nmode = engrave\n");
-    let (job, notes) = vector_job(&square(), &s).unwrap();
-    assert_eq!(job.ops.len(), 1);
-    assert!(
-        notes.iter().any(|n| n.contains("sub-layers of the layer")),
-        "{notes:?}"
-    );
+    let (job, _) = vector_job(&square(), &s).unwrap();
+    assert_eq!(job.ops.len(), 2);
+    assert!(job.ops.iter().all(|o| o.layer == "l"));
+    // engraving comes before cutting, as in the program of this tool
+    assert_eq!(job.ops[0].mode, "engrave");
 }
 
 /// A small generator of numbers that gives the same series every time.

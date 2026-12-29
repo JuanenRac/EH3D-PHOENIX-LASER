@@ -109,6 +109,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
   phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+  phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
                 [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
   phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME]
@@ -2414,21 +2415,26 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
     let confirm_fire = switch(&mut args, "--confirm-fire");
     let adjust_speed = flag(&mut args, "--speed-percent")?;
     let confirm_raise = switch(&mut args, "--confirm-raise");
+    // the filter of the list of material tests (`vector` has taken its own `--material` above, with the drawing)
+    let material = flag(&mut args, "--material")?;
     if args.is_empty() {
         return Err(
-            "server needs status, send, vector, test-fire, adjust, job, pause, resume, stop or release (see help)".into(),
+            "server needs status, send, vector, test-fire, adjust, job, pause, resume, stop, release, material-tests or material-test-add (see help)".into(),
         );
     }
     let sub = args.remove(0);
     let words = match sub.as_str() {
-        "status" | "release" | "test-fire" | "adjust" => 0,
-        "send" | "vector" | "job" | "pause" | "resume" | "stop" => 1,
+        "status" | "release" | "test-fire" | "adjust" | "material-tests" => 0,
+        "send" | "vector" | "job" | "pause" | "resume" | "stop" | "material-test-add" => 1,
         other => {
             return Err(format!(
-                "{other}: not a server command (status, send, vector, test-fire, adjust, job, pause, resume, stop, release)"
+                "{other}: not a server command (status, send, vector, test-fire, adjust, job, pause, resume, stop, release, material-tests, material-test-add)"
             ))
         }
     };
+    if material.is_some() && sub != "material-tests" {
+        return Err("--material is for material-tests and vector".into());
+    }
     finish(&args, words)?;
     if args.len() < words {
         return Err(format!(
@@ -2437,6 +2443,8 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 "a G-code program"
             } else if sub == "vector" {
                 "a drawing (SVG or DXF)"
+            } else if sub == "material-test-add" {
+                "the JSON file of a material test"
             } else {
                 "the id of a job"
             }
@@ -2557,6 +2565,28 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 done.applied_to
             );
         }
+        "material-tests" => {
+            let tests = conn.material_tests(material.as_deref()).map_err(told)?;
+            if tests.is_empty() {
+                println!("the server keeps no material test");
+            }
+            for line in tests {
+                println!("{line}");
+            }
+        }
+        "material-test-add" => {
+            let path = &args[0];
+            let meta = fs::metadata(path).map_err(|e| format!("{path}: {e}"))?;
+            if meta.len() > server::MAX_MATERIAL_TEST_BYTES as u64 {
+                return Err(format!(
+                    "{path}: a material test is {} bytes at the most: it is not sent",
+                    server::MAX_MATERIAL_TEST_BYTES
+                ));
+            }
+            let body = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let kept = conn.add_material_test(&body).map_err(told)?;
+            println!("kept: {kept}");
+        }
         "vector" => {
             let path = &args[0];
             let (_, drawing) = read_drawing(path, &settings)?;
@@ -2564,8 +2594,10 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             let (mut job, mut notes) = server::vector_job(&drawing, &settings)?;
             server::check_vector_before_send(&job, &settings)?;
             let machine = conn.machine().map_err(told)?;
-            if server::asks_bridges(&job, &settings) && machine.vector_bridges {
-                (job, notes) = server::vector_job_for(&drawing, &settings, true)?;
+            let bridges = machine.vector_bridges && server::asks_bridges(&job, &settings);
+            let shape = machine.vector_shape && server::asks_shape(&job, &settings);
+            if bridges || shape {
+                (job, notes) = server::vector_job_with(&drawing, &settings, bridges, shape)?;
             }
             notes.extend(server::laser_mode_note(&job, &machine));
             for note in &notes {
