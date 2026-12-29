@@ -14,6 +14,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Air box for each layer in the window:** the table of layers has an Air box, unticked unless the settings ask for the air; it writes the same words as before (`air_command = m7|m8`), the choices are saved with the `.eh3d` project and older projects read the same. With no `air_command` the window says that no word is written. Tests in `src/window.rs` and `tests/suitewindow.rs`; no air was switched.
+
 - **Your own keys for the entries of the menus, and files changed outside:** `key.<entry> = <shortcut|none>` in the settings file changes the key of an entry of the program (refused, with the reason in the window, if it needs no modifier and is no function key, takes the key of another entry or of the frame, uses Escape or touches the stop, which always stays on F12); the settings file when the extra passes are saved, the book of presets, a file of objects and a G-code already written are not written over without a second order when something else changed them. Tests in `tests/winpanes.rs`.
 - **Air assist in the program:** `[machine] air_command = m7|m8` (none by default) together with `air = on` in a layer (off by default) writes the word and `M9` round the layer; a project never sets the word. The server of the suite takes `M8`, not `M7`. Tests in `tests/outputs.rs`; no air was switched.
 

@@ -225,6 +225,8 @@ pub enum Msg {
     HatchAngle,
     HatchSpacing,
     HatchCross,
+    AirHead,
+    AirNoWord,
     LegendCut,
     VectorOpened,
     NeedVector,
@@ -475,7 +477,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 347] = [
+    pub const ALL: [Msg; 349] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -576,6 +578,8 @@ impl Msg {
         Msg::HatchAngle,
         Msg::HatchSpacing,
         Msg::HatchCross,
+        Msg::AirHead,
+        Msg::AirNoWord,
         Msg::LegendCut,
         Msg::VectorOpened,
         Msg::NeedVector,
@@ -1792,6 +1796,26 @@ impl Msg {
                 "クロスハッチ",
                 "交叉填充",
                 "Hachura cruzada",
+            ],
+            Msg::AirHead => [
+                "Air",
+                "Aire",
+                "Luft",
+                "Air",
+                "Aria",
+                "エア",
+                "吹气",
+                "Ar",
+            ],
+            Msg::AirNoWord => [
+                "No air word is written: set air_command = m7 or m8 in [machine] of the settings file.",
+                "No se escribe ninguna orden de aire: pon air_command = m7 o m8 en [machine] del archivo de ajustes.",
+                "Es wird kein Luftbefehl geschrieben: setze air_command = m7 oder m8 in [machine] der Einstellungsdatei.",
+                "Aucune commande d'air n'est écrite : mettez air_command = m7 ou m8 dans [machine] du fichier de réglages.",
+                "Non viene scritto alcun comando dell'aria: imposta air_command = m7 o m8 in [machine] del file delle impostazioni.",
+                "エアの命令は出力されません。設定ファイルの [machine] で air_command = m7 または m8 を指定してください。",
+                "不会写入任何吹气指令：请在设置文件的 [machine] 中设置 air_command = m7 或 m8。",
+                "Não é escrita nenhuma ordem de ar: defina air_command = m7 ou m8 em [machine] no ficheiro de definições.",
             ],
             Msg::LegendCut => [
                 "Cut or engraved line",

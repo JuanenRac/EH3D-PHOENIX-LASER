@@ -25,6 +25,7 @@ File > Suite project (.eh3d) does the same with the window: Open suite project, 
 
 - Open replaces the work of the window with what `laser/` holds: the drawing, the settings, the library of materials and, with no drawing, the first program. A project without `laser/` is taken as it is, with no work, and Save puts the work there. A project that cannot be read changes nothing.
 - The file of objects (the settings of single objects) goes into the branch as `settings/objects.cfg` when the window has overrides, or when the project already held one (so removed overrides do not come back); opening a project replaces the overrides of the window with its own.
+- The air boxes that were ticked or cleared in the window (or by a preset) go into the branch as `settings/air.json`, one entry for each layer; opening the project puts them over what the settings say. A project without the file reads as before.
 - Save puts the drawing, the settings file and the library that were chosen in the window (or that the project held) and the program that was worked out and is up to date. A file the window read by itself when it started is not put, and neither is a settings file with the token of the server. What the project holds already is not written again, so a file taken from another branch keeps its reference. What is typed in the boxes is not kept, and a picture to engrave has no place in the branch: only its program goes.
 - Save as to a new file copies the whole project first, so every branch goes with it. A file that is there keeps its own branches: only `laser/` is written, after a question.
 - The window asks before writing a project it did not open, a `laser/` that changed since it was read, or one whose signature (of the project or of the branch) the write removes. Nothing is written until *Write* is pressed: Escape and *Cancel* say no, and no button has the keyboard, so Enter does not write. The commands do not ask.
@@ -45,6 +46,7 @@ laser/
   drawing/NAME         a drawing given to `save`
   settings/laser.cfg
   settings/materials.cfg
+  settings/air.json    the air boxes chosen in the window
   programs/NAME.nc
   origin/NAME          the original of the last import
   origin/report.json   what was read, not read and lost on export

@@ -106,7 +106,7 @@ the settings file it is made from.
 
 ## Air assist
 
-Nothing switches the air on unless both say so: `air_command = m7` or `m8` in `[machine]` (the word your controller and wiring use; `none` by default) and `air = on` in the layer (off by default). The program then writes `M7` or `M8` before the block of the layer and `M9` when a layer without air follows and before the end. A layer that asks for air on a machine with no `air_command` is told in a note. A project of the suite never changes `air_command`: yours holds. The EH3D server takes `M8` and `M9` in a laser program and refuses `M7` at present, so choose `m8` for a program that goes to it. The window has no box for the air of a layer: it is written in the settings file. No air was switched on a machine.
+Nothing switches the air on unless both say so: `air_command = m7` or `m8` in `[machine]` (the word your controller and wiring use; `none` by default) and `air = on` in the layer (off by default). The program then writes `M7` or `M8` before the block of the layer and `M9` when a layer without air follows and before the end. A layer that asks for air on a machine with no `air_command` is told in a note. A project of the suite never changes `air_command`: yours holds. The EH3D server takes `M8` and `M9` in a laser program and refuses `M7` at present, so choose `m8` for a program that goes to it. In the window the table of layers has an **Air** box for each layer: unticked unless the settings (or a preset) ask for the air, and saved with a `.eh3d` project. With no `air_command` the window says that no word is written. No air was switched on a machine.
 
 ## Post-processors
 

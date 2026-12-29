@@ -112,6 +112,7 @@ struct Loaded {
     drawing: Option<VectorFile>,
     program: Option<ProgramFile>,
     objects: Option<ObjectSettings>,
+    air: std::collections::BTreeMap<String, bool>,
     /// The keys of the files of the project that this version does not know, one line each.
     unknown: Vec<String>,
 }
@@ -288,6 +289,13 @@ fn drop_unchanged(contents: &mut Contents, held: &Opened) {
         .is_some_and(|h| same(&held.objects, &h.bytes))
     {
         contents.objects = None;
+    }
+    if contents
+        .air
+        .as_ref()
+        .is_some_and(|h| same(&held.air, &h.bytes))
+    {
+        contents.air = None;
     }
     contents
         .programs
@@ -474,9 +482,15 @@ impl Window {
             }
             None => None,
         };
+        let air = match sized(&held.air, crate::objects::MAX_FILE_BYTES)? {
+            Some((rel, bytes)) => eh3dfile::air_choices(&bytes)
+                .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?,
+            None => Default::default(),
+        };
         Ok(Loaded {
             unknown,
             objects,
+            air,
             settings,
             materials: library,
             drawing,
@@ -527,6 +541,7 @@ impl Window {
         if let Some(drawing) = loaded.drawing {
             self.show_vector(drawing);
         }
+        self.apply_air_choices(&loaded.air);
         // the overrides of the work of before never stay with another work
         self.show_objects(loaded.objects.unwrap_or_default());
         if let Some(program) = loaded.program {
@@ -576,6 +591,12 @@ impl Window {
                 name: "objects.cfg".to_owned(),
                 bytes: crate::objects::to_project_text(&self.settings.objects).into_bytes(),
             }),
+            air: Some(self.air_choices())
+                .filter(|c| !c.is_empty())
+                .map(|c| Held {
+                    name: "air.json".to_owned(),
+                    bytes: eh3dfile::air_text(&c),
+                }),
             programs: Vec::new(),
         };
         // a file of the person is held to every key; only what came out of a project may hold keys of a newer version
@@ -813,6 +834,11 @@ impl Window {
         let read = self.read_options().map_err(|s| s.text(lang))?;
         let drawing = read_vector(&beside(file, rel), bytes, &read).map_err(|s| s.text(lang))?;
         self.show_vector(drawing);
+        // the air boxes of the project stay with its layers when its drawing changes
+        if let Some(bytes) = held.air.as_ref().and_then(|r| held.files.get(r)) {
+            let choices = eh3dfile::air_choices(bytes)?;
+            self.apply_air_choices(&choices);
+        }
         Ok(())
     }
 
@@ -880,6 +906,17 @@ impl Window {
                                 name: "objects.cfg".to_owned(),
                                 bytes: crate::objects::to_project_text(&self.settings.objects)
                                     .into_bytes(),
+                            });
+                        }
+                        // the same for air boxes that the window no longer holds a choice for
+                        if (same || copy_from.is_some())
+                            && held.air.is_some()
+                            && contents.air.is_none()
+                            && self.vector.is_some()
+                        {
+                            contents.air = Some(Held {
+                                name: "air.json".to_owned(),
+                                bytes: eh3dfile::air_text(&Default::default()),
                             });
                         }
                         drop_unchanged(&mut contents, &held);
