@@ -466,6 +466,40 @@ fn a_project_never_loosens_the_limits_of_the_person_and_no_token_goes_into_one()
 }
 
 #[test]
+fn the_air_boxes_are_saved_with_the_project_and_an_older_one_reads_the_same() {
+    let dir = folder("air");
+    let project = dir.join("job.eh3d");
+    let mut w = window_with_drawing(&dir);
+    assert_eq!(w.suite_save_as(&project), Step::Done);
+    // a project with no choice holds no file of them, as before
+    assert_eq!(eh3dfile::held(&project).unwrap().air, None);
+    let mut again = Window::new(Lang::En);
+    assert!(again.suite_open(&project), "{:?}", again.status);
+    assert!(!again.rows[0].air);
+
+    w.set_layer_air(0, true);
+    assert_eq!(w.suite_save(), Step::Done, "{:?}", w.status);
+    let held = eh3dfile::held(&project).unwrap();
+    assert_eq!(held.air.as_deref(), Some("settings/air.json"));
+    assert_eq!(held.files["settings/air.json"], br##"{"#000000":true}"##);
+    let mut again = Window::new(Lang::En);
+    assert!(again.suite_open(&project), "{:?}", again.status);
+    assert!(again.rows[0].air);
+    // saving what was opened changes nothing
+    let bytes = fs::read(&project).unwrap();
+    assert_eq!(again.suite_save(), Step::Done);
+    assert_eq!(said(&again), S::NothingNew);
+    assert_eq!(fs::read(&project).unwrap(), bytes);
+
+    // a box that is cleared again is kept as cleared
+    again.set_layer_air(0, false);
+    assert_eq!(again.suite_save(), Step::Done, "{:?}", again.status);
+    let mut last = Window::new(Lang::En);
+    assert!(last.suite_open(&project), "{:?}", last.status);
+    assert!(!last.rows[0].air);
+}
+
+#[test]
 fn a_damaged_project_leaves_the_window_as_it_was() {
     let dir = folder("damaged");
     let junk = file(&dir, "junk.eh3d", "not a project");

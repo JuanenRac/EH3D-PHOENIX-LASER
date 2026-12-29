@@ -1797,6 +1797,7 @@ impl App {
                                 Msg::HatchAngle,
                                 Msg::HatchSpacing,
                                 Msg::HatchCross,
+                                Msg::AirHead,
                             ];
                             for h in heads {
                                 let own = program_text(ui.visuals());
@@ -1809,6 +1810,9 @@ impl App {
                             }
                         });
                 });
+            if self.win.air_has_no_word() {
+                ui.label(egui::RichText::new(Msg::AirNoWord.tr(lang)).color(DIM));
+            }
             egui::ScrollArea::vertical()
                 .id_salt("passes_scroll")
                 .show(ui, |ui| {
@@ -2177,6 +2181,10 @@ impl App {
         let mut cross = self.win.rows[r].hatch_cross;
         if ui.checkbox(&mut cross, "").changed() {
             self.win.set_layer_cross(r, cross);
+        }
+        let mut air = self.win.rows[r].air;
+        if ui.checkbox(&mut air, "").changed() {
+            self.win.set_layer_air(r, air);
         }
     }
 

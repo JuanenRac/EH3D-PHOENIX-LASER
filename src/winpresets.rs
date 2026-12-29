@@ -120,6 +120,7 @@ impl Window {
             return;
         };
         let (key, shapes) = (row.key.clone(), row.shapes);
+        let (air, chosen) = (row.air, row.air_chosen);
         let mut p = s.params_for(&key);
         // the boxes that a preset does not give stay as they were typed
         if let Ok(mine) = self.layer_params(&self.rows[at]) {
@@ -128,10 +129,13 @@ impl Window {
                 power_percent: p.power_percent,
                 speed_mm_min: p.speed_mm_min,
                 passes: p.passes,
+                // a preset that says whether it wants the air moves the box of the row
+                air: p.air,
                 ..mine
             };
         }
         self.rows[at] = LayerRow::new(&key, shapes, &p);
+        self.rows[at].air_chosen = chosen || p.air != air;
         self.mark_stale();
     }
 

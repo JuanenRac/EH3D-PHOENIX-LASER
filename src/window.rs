@@ -697,6 +697,10 @@ pub struct LayerRow {
     pub kerf_side: KerfSide,
     /// Whether the shapes that are engraved are filled a second time at right angles.
     pub hatch_cross: bool,
+    /// Whether the layer asks for the air assist. The air word is written only when `air_command` of `[machine]` is M7 or M8.
+    pub air: bool,
+    /// The person ticked or cleared the air box of this row (or gave it a preset that did): the project keeps that choice.
+    pub air_chosen: bool,
     /// The text of each box, in the order of [`LayerField::ALL`].
     pub fields: [String; 11],
 }
@@ -710,6 +714,8 @@ impl LayerRow {
             mode: p.mode,
             kerf_side: p.kerf_side,
             hatch_cross: p.hatch_cross,
+            air: p.air,
+            air_chosen: false,
             fields: [
                 t(p.power_percent),
                 t(p.speed_mm_min),
@@ -2249,6 +2255,7 @@ impl Window {
         p.mode = row.mode;
         p.kerf_side = row.kerf_side;
         p.hatch_cross = row.hatch_cross;
+        p.air = row.air;
         p.power_percent = num(LayerField::Power)?;
         p.speed_mm_min = num(LayerField::Speed)?;
         p.passes = whole(LayerField::Passes)?;
@@ -2638,7 +2645,9 @@ impl Window {
                 .layer_params(&self.rows[i])
                 .unwrap_or_else(|_| self.settings.params_for(&key));
             m.apply_to_layer(&mut p);
+            let chosen = self.rows[i].air_chosen;
             self.rows[i] = LayerRow::new(&key, shapes, &p);
+            self.rows[i].air_chosen = chosen;
         }
     }
 
@@ -3226,6 +3235,42 @@ impl Window {
                 self.mark_stale();
             }
         }
+    }
+
+    /// The air box of a row. The choice is kept with the project.
+    pub fn set_layer_air(&mut self, row: usize, on: bool) {
+        if let Some(r) = self.rows.get_mut(row) {
+            if r.air != on {
+                r.air = on;
+                r.air_chosen = true;
+                self.mark_stale();
+            }
+        }
+    }
+
+    /// The choices of the air boxes, by the name of the layer.
+    pub(crate) fn air_choices(&self) -> std::collections::BTreeMap<String, bool> {
+        self.rows
+            .iter()
+            .filter(|r| r.air_chosen)
+            .map(|r| (r.key.clone(), r.air))
+            .collect()
+    }
+
+    /// Puts the choices of a project over the rows of the drawing; a layer that is not named stays as the settings have it.
+    pub(crate) fn apply_air_choices(&mut self, choices: &std::collections::BTreeMap<String, bool>) {
+        for r in &mut self.rows {
+            if let Some(on) = choices.get(&r.key) {
+                r.air = *on;
+                r.air_chosen = true;
+            }
+        }
+    }
+
+    /// A row asks for air and `air_command` of `[machine]` names no word, so none will be written.
+    pub fn air_has_no_word(&self) -> bool {
+        self.settings.machine.air_command.is_none()
+            && self.rows.iter().any(|r| r.air && r.mode != LayerMode::Skip)
     }
 
     pub fn set_kerf_side(&mut self, row: usize, side: KerfSide) {
@@ -5519,6 +5564,42 @@ hatch_cross = on
         assert!(w.load_config(&cfg));
         assert!(w.rows[0].hatch_cross && !w.rows[1].hatch_cross);
         assert!(Msg::HatchCross.tr(Lang::Pt).contains("cruzada"));
+    }
+
+    #[test]
+    fn the_air_box_is_off_until_ticked_and_writes_the_word_of_the_machine() {
+        let (s, mut w, _p) = drawn("air");
+        assert!(w.rows.iter().all(|r| !r.air && !r.air_chosen));
+        assert!(w.air_choices().is_empty());
+        // ticked without a word in [machine]: nothing is written and the window says so
+        w.set_layer_air(0, true);
+        assert!(w.stale);
+        assert!(w.air_has_no_word());
+        assert!(w.compute());
+        let code = engraved_gcode(&w);
+        assert!(
+            !code.contains("\nM7\n") && !code.contains("\nM8\n"),
+            "{code}"
+        );
+        // with M7 in the settings the box writes it and M9 puts it off
+        let cfg = s.write("air.cfg", "[machine]\nair_command = m7\n");
+        assert!(w.load_config(&cfg));
+        w.set_layer_air(0, true);
+        assert!(!w.air_has_no_word());
+        assert!(w.compute());
+        let code = engraved_gcode(&w);
+        assert!(code.contains("\nM7\n") && code.contains("\nM9\n"), "{code}");
+        assert!(!code.contains("\nM8\n"), "{code}");
+        assert_eq!(w.air_choices().get(&w.rows[0].key), Some(&true));
+        assert_eq!(w.air_choices().len(), 1);
+        // a settings file that asks for air ticks the box without it being a choice of the person
+        let cfg = s.write(
+            "all.cfg",
+            "[machine]\nair_command = m8\n[layer #ff0000]\nair = on\n",
+        );
+        assert!(w.load_config(&cfg));
+        assert!(w.rows[0].air && !w.rows[1].air);
+        assert!(w.air_choices().is_empty());
     }
 
     #[test]

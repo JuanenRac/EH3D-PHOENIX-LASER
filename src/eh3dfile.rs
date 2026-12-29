@@ -72,6 +72,8 @@ pub struct Opened {
     pub materials: Option<String>,
     /// The file of objects.
     pub objects: Option<String>,
+    /// The choices of the air boxes of the layers.
+    pub air: Option<String>,
     /// The programs.
     pub programs: Vec<String>,
     /// The report of the last import.
@@ -104,6 +106,8 @@ pub struct Contents {
     pub materials: Option<Held>,
     /// The file of objects.
     pub objects: Option<Held>,
+    /// The choices of the air boxes of the layers, as [`air_text`] writes them.
+    pub air: Option<Held>,
     /// Programs of the laser, each under the name of its file.
     pub programs: Vec<Held>,
 }
@@ -115,8 +119,23 @@ impl Contents {
             && self.config.is_none()
             && self.materials.is_none()
             && self.objects.is_none()
+            && self.air.is_none()
             && self.programs.is_empty()
     }
+}
+
+/// The choices of the air boxes as a file of the branch: the name of each layer the person chose and whether it wants the air.
+pub fn air_text(choices: &BTreeMap<String, bool>) -> Vec<u8> {
+    let map: serde_json::Map<String, serde_json::Value> = choices
+        .iter()
+        .map(|(name, on)| (name.clone(), serde_json::Value::Bool(*on)))
+        .collect();
+    serde_json::Value::Object(map).to_string().into_bytes()
+}
+
+/// Reads what [`air_text`] writes.
+pub fn air_choices(bytes: &[u8]) -> Result<BTreeMap<String, bool>, String> {
+    serde_json::from_slice(bytes).map_err(|e| format!("not the choices of the air: {e}"))
 }
 
 fn describe(e: BranchError) -> String {
@@ -276,6 +295,9 @@ pub fn save_contents(
         crate::objects::parse_project(&text_of(&held.bytes))
             .map_err(|e| format!("{}: {e}", held.name))?;
     }
+    if let Some(held) = &contents.air {
+        air_choices(&held.bytes).map_err(|e| format!("{}: {e}", held.name))?;
+    }
     let programs: Vec<(String, Vec<u8>)> = contents
         .programs
         .iter()
@@ -302,6 +324,10 @@ pub fn save_contents(
             if let Some(held) = &contents.objects {
                 copy.put("settings/objects.cfg", held.bytes.clone())?;
                 copy.set("objects", "settings/objects.cfg");
+            }
+            if let Some(held) = &contents.air {
+                copy.put("settings/air.json", held.bytes.clone())?;
+                copy.set("air", "settings/air.json");
             }
             for (rel, bytes) in programs {
                 copy.put(&rel, bytes)?;
@@ -459,6 +485,7 @@ fn read_branch(path: &Path) -> Result<(Project, Opened), String> {
         settings: copy.text("settings"),
         materials: copy.text("materials"),
         objects: copy.text("objects"),
+        air: copy.text("air"),
         programs: copy.list("programs"),
         warnings,
         report: copy.report().map_err(describe)?,
