@@ -622,6 +622,7 @@ fn a_vector_job_with_wild_names_and_numbers_is_written_as_json_that_reads_back_i
                 speed_mm_min: wild_number(&mut rng),
                 passes: rng.below(100) as u32,
                 bridges: None,
+                shape: None,
             });
         }
         let name = wild_name(&mut rng);
@@ -694,6 +695,7 @@ fn a_vector_job_with_wild_numbers_is_refused_or_passes_the_limits_and_never_pani
                 speed_mm_min: wild_number(&mut rng) % 30_000.0,
                 passes: 1,
                 bridges: None,
+                shape: None,
             });
         }
         let verdict = check_vector_before_send(&job, &s);
