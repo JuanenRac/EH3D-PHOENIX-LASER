@@ -112,7 +112,14 @@ jobs:
           git() { local n=1; until command git "$@"; do [ "$n" -ge 3 ] && return 1; sleep $((n * 5)); n=$((n + 1)); done; }
           for dep in EH3D-COMMON EH3D-CORE-LIBS; do
             ref=$(printf '%s\n' ${SIBLING_REFS} | sed -n "s/^${dep}=//p")
-            git clone --quiet --depth 1 ${ref:+--branch "$ref"} "https://github.com/${GITHUB_REPOSITORY_OWNER}/${dep}.git" "${DEST}${dep}"
+            # a clone cannot name a commit: a commit id is fetched into an empty repository
+            if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              git init --quiet "${DEST}${dep}"
+              git -C "${DEST}${dep}" fetch --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY_OWNER}/${dep}.git" "$ref"
+              git -C "${DEST}${dep}" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+            else
+              git clone --quiet --depth 1 ${ref:+--branch "$ref"} "https://github.com/${GITHUB_REPOSITORY_OWNER}/${dep}.git" "${DEST}${dep}"
+            fi
           done
       - name: Linux libraries of the window
         if: runner.os == 'Linux'
