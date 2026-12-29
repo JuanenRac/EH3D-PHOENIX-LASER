@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
 mod camerapanel;
 mod glyphs;
+mod notice;
 #[cfg(test)]
 mod paneltests;
 mod ribbon;
@@ -131,6 +132,8 @@ struct App {
     tools: toolwin::Tools,
     /// The picture of the panel of the camera as it was last loaded: which picture, which view and the texture.
     camera_picture: Option<(u64, bool, egui::TextureHandle)>,
+    /// The notice of a new version: only in the window a person runs, never in the picture mode.
+    notice: notice::Notice,
 }
 
 impl App {
@@ -177,6 +180,7 @@ impl App {
             ribbon: ribbonwin::RibbonUi::default(),
             tools: toolwin::Tools::default(),
             camera_picture: None,
+            notice: notice::Notice::default(),
         }
     }
 
@@ -673,6 +677,7 @@ impl App {
                 }
             }
             Cmd::Fit => self.fit_pending = true,
+            Cmd::UpdateNotice => self.notice.turn(),
             Cmd::MakeReport => {
                 self.win.make_report();
             }
@@ -2601,6 +2606,7 @@ impl Shell {
         let lang = app.win.lang;
         let source = app.win.layout_source();
         let mut bar = panels::menu_bar();
+        notice::add_entry(&mut bar, Cmd::UpdateNotice);
         let frame = userkeys::frame_keys(&source);
         let refused: Vec<String> = userkeys::apply(&mut bar, &source, &frame)
             .iter()
@@ -2703,8 +2709,9 @@ impl Shell {
         self.dock.set_language(view_lang(lang));
         self.dock.set_about(Shell::about());
         self.dock.set_brand(panels::about_brand());
+        let ticked = vec![(notice::ENTRY.to_string(), self.app.borrow().notice.on())];
         self.dock
-            .set_menu_state(panels::disabled_entries(&facts), Vec::new());
+            .set_menu_state(panels::disabled_entries(&facts), ticked);
         // the menu bar, then the bars that no workspace can hide, then the frame with the panels
         let mut chosen = None;
         egui::Panel::top("menu").show(ui, |ui| {
@@ -2716,6 +2723,8 @@ impl Shell {
             app.suite_bar(ui);
             app.status_bar(ui);
             app.safety_bar(ui);
+            let code = app.win.lang.code();
+            app.notice.strip(ui, code);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -2856,6 +2865,8 @@ pub fn run(initial: Option<PathBuf>, lang: Lang) -> eframe::Result {
             install_fonts(&cc.egui_ctx);
             apply_theme(&cc.egui_ctx, ShotTheme::Forge);
             let mut shell = Shell::new(App::new(lang, initial));
+            // nothing is asked while the notice is off
+            shell.app.borrow_mut().notice.start();
             // the list of recent projects lives in the folder of the user
             shell
                 .dock

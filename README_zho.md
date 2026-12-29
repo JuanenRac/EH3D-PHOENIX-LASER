@@ -293,6 +293,8 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 要在不手动打开窗口的情况下截取窗口图像，请使用 `--shot FILE.png` 运行（还可用 `--size WxH`, `--theme forge|dark|light`, `--wait N`, `--window NAME`, `--lang CODE`, `--open FILE`, `--replace`）：它按该尺寸打开，保存 PNG，不保留任何设置并自动关闭（写入文件成功时退出码为 0，否则为 1，参数错误时为 2）。`--window NAME` 显示程序的某一个窗口：`engrave`, `calibrate`, `cut`, `focus`, `frame`, `preview`, `trace`, `text`, `qr`, `marks`, `barcode`（选中该模式）或 `server`（打开服务器部分），这样 README 的图像就能展示每种模式。 `--window` 还接受 `prepare`、`run`、`review` 和 `compact`，即面板的四个工作区。
 
+**帮助 > 有新版本时通知我**（开启之前一直关闭）最多每天一次向 GitHub 查询最新发布版本并校验其签名记录；不下载、不安装任何内容，也不发送任何关于您或您的文件的信息。
+
 ## 🧪 测试
 
 测试套件有 1508 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。

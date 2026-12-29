@@ -293,6 +293,8 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 To take a picture of the window without opening it by hand, run it with `--shot FILE.png` (also `--size WxH`, `--theme forge|dark|light`, `--wait N`, `--window NAME`, `--lang CODE`, `--open FILE`, `--replace`): it opens at that size, saves the PNG, keeps no settings and closes by itself (exit code 0 when the file was written, 1 when it was not, 2 for wrong arguments). `--window NAME` shows one window of the program: `engrave`, `calibrate`, `cut`, `focus`, `frame`, `preview`, `trace`, `text`, `qr`, `marks`, `barcode` (that mode is chosen) or `server` (the section for the server is open), so the pictures of the README can show every mode. `--window` also takes `prepare`, `run`, `review` and `compact`, the four workspaces of the panels.
 
+**Help > Tell me about new versions** (off until you turn it on) asks GitHub at most once a day for the latest release and checks its signed record; it downloads and installs nothing and sends nothing about you or your files.
+
 ## 🧪 Testing
 
 The suite has 1508 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.

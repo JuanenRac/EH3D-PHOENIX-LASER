@@ -293,6 +293,8 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 手動で開かずにウィンドウの画像を撮るには、`--shot FILE.png` を付けて実行します（`--size WxH`, `--theme forge|dark|light`, `--wait N`, `--window NAME`, `--lang CODE`, `--open FILE`, `--replace` も使えます）。指定のサイズで開き、PNG を保存し、設定は保持せず、自動で閉じます（終了コードは、ファイルを書き込めたら 0、書けなければ 1、引数が誤りなら 2）。`--window NAME` はプログラムの 1 つのウィンドウを表示します：`engrave`, `calibrate`, `cut`, `focus`, `frame`, `preview`, `trace`, `text`, `qr`, `marks`, `barcode`（そのモードが選ばれます）または `server`（サーバーのセクションが開きます）。これで README の画像にすべてのモードを載せられます。 `--window` には `prepare`、`run`、`review`、`compact`（パネルの4つのワークスペース）も指定できます。
 
+**ヘルプ > 新しいバージョンを知らせる**（有効にするまで無効）は、多くても 1 日 1 回 GitHub に最新リリースを問い合わせて署名付き記録を確認します。ダウンロードもインストールもせず、利用者やファイルに関する情報は送信しません。
+
 ## 🧪 テスト
 
 テストは 1508 件あります（`cargo test`、CI では Windows と Linux で実行）。通常ケース、境界ケース、破損入力を確認し、空のファイル、ゴミデータ、途中で切れたファイルでもパニックしません。CI は `cargo fmt --check`、警告をエラーにした `cargo clippy`、`python -I tools/ci_validate.py` も実行します。
