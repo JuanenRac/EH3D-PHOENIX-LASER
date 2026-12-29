@@ -2880,7 +2880,7 @@ mod tests {
         let s = crate::vconfig::parse(
             "[machine]\noverscan_mm = 2\n[defaults]\nkerf = 0.2\nkerf_side = auto\n\
              [layer #0000ff]\nmode = engrave\nhatch_angle = 45\nhatch_spacing = 0.5\n\
-             [sublayer #ff0000/outline]\npower = 10\n",
+             [layer #ff0000]\npower = 20\n[sublayer #ff0000/outline]\npower = 10\n",
         )
         .unwrap();
         // a server that does not take the shape: the sub-layer goes as an operation, the kerf and the hatch do not, and a note says so
