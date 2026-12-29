@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.9] - LASER: camera panel, air assist per layer, server material tests and version notice
+
 ### Added
 
 - **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
