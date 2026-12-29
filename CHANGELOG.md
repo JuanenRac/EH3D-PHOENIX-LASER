@@ -12,6 +12,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The number of tests in the eight READMEs and the status page was behind the code; a test now counts them and fails when a document is left behind.
 - **Notice of the camera panel cut in a small picture:** in a narrow or low panel the notice that the picture is simulated is now broken into lines and stays whole inside the picture. Tests in `src/gui/paneltests.rs`, which also draw every panel and tool window with no screen in the eight languages and press the newer buttons; not looked at on a screen.
 
 ### Changed
