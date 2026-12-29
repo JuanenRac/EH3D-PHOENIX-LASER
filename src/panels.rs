@@ -254,6 +254,8 @@ pub enum Cmd {
     SendToServer,
     /// The emergency stop of the job on the server.
     EmergencyStop,
+    /// Turn the notice of a new version on or off (the window only; its entry is added by the window).
+    UpdateNotice,
 }
 
 impl From<StdAction> for Cmd {

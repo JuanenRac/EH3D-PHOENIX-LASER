@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A notice of new versions:** Help has the switch **Tell me about new versions**, off until you turn it on; it asks GitHub at most once a day, checks the signed record of the release and downloads nothing. Not looked at on a screen.
 ### Fixed
 
 - **Notice of the camera panel cut in a small picture:** in a narrow or low panel the notice that the picture is simulated is now broken into lines and stays whole inside the picture. Tests in `src/gui/paneltests.rs`, which also draw every panel and tool window with no screen in the eight languages and press the newer buttons; not looked at on a screen.
