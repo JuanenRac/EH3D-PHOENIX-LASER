@@ -2784,6 +2784,91 @@ mod tests {
         assert!(sim.latched());
     }
 
+    /// The stand-in of the server, with the reading of a job left hanging while the switch is on: the answer is worked out when the request arrives and is given when the switch goes off.
+    #[derive(Clone)]
+    struct Hanging {
+        sim: LaserSim,
+        on: Arc<AtomicBool>,
+        held: Arc<AtomicBool>,
+    }
+
+    impl sc::Transport for Hanging {
+        fn send(&self, r: &sc::Request) -> Result<sc::Reply, sc::TransportError> {
+            let reply = sc::Transport::send(&self.sim, r);
+            if r.method == "GET" && r.path.contains("/work/jobs/") {
+                // at the most 10 s, so that a test that fails does not leave the thread behind for ever
+                for _ in 0..1000 {
+                    if !self.on.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    self.held.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+            reply
+        }
+    }
+
+    #[test]
+    fn the_stop_does_not_wait_for_a_reading_of_the_job_that_hangs() {
+        let sim = LaserSim::new("op", "adm");
+        let hanging = Hanging {
+            sim: sim.clone(),
+            on: Arc::new(AtomicBool::new(false)),
+            held: Arc::new(AtomicBool::new(false)),
+        };
+        let over = |h: &Hanging| {
+            Conn::over(
+                sc::Client::new(link("op"), Box::new(h.clone())),
+                "laser-1",
+                sc::Lang::En,
+            )
+        };
+        let long = format!(
+            "G21\nG90\nM4 S0\n{}M5\nM2\n",
+            "G1 X1 Y1 S100 F600\n".repeat(50)
+        );
+        let again = hanging.clone();
+        let f = Follow::spawn(
+            over(&hanging),
+            Some(Box::new(move || over(&again))),
+            "long".into(),
+            long,
+        );
+        f.pause();
+        wait_until(&f, |s| s.info.as_ref().is_some_and(JobInfo::held));
+        hanging.on.store(true, Ordering::SeqCst);
+        for _ in 0..200 {
+            if hanging.held.load(Ordering::SeqCst) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(hanging.held.load(Ordering::SeqCst), "no reading hangs");
+        f.stop();
+        for _ in 0..200 {
+            if f.snapshot().over {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            sim.latched(),
+            "the stop waited for the reading that hangs: {:?}",
+            sim.seen()
+        );
+        let s = f.snapshot();
+        assert!(s.over, "{s:?}");
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        // the old answer arrives now: it does not bring the job back
+        hanging.on.store(false, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(200));
+        let s = f.snapshot();
+        assert!(s.over, "{s:?}");
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        assert_eq!(s.latched, Some(true));
+    }
+
     #[test]
     fn dropping_the_follower_does_not_stop_the_job_on_the_server() {
         let sim = LaserSim::new("op", "adm");

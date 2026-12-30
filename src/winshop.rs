@@ -1205,6 +1205,40 @@ mod tests {
     }
 
     #[test]
+    fn the_interval_and_the_beam_width_of_a_test_go_into_the_layer() {
+        let mut w = with_layer();
+        let t = &mut w.tests_pane.tests[0];
+        (t.interval_mm, t.kerf_mm) = (Some(0.12), Some(0.18));
+        assert!(w.tests_apply(0), "{:?}", w.tests_pane.notes);
+        assert_eq!(w.rows[0].fields[LayerField::HatchSpacing as usize], "0.12");
+        assert_eq!(w.rows[0].fields[LayerField::Kerf as usize], "0.18");
+        assert!(
+            w.tests_pane
+                .notes
+                .iter()
+                .any(|n| n.contains("0.12") && n.contains("0.18")),
+            "{:?}",
+            w.tests_pane.notes
+        );
+        // a test without them leaves the boxes of the layer as they are
+        let mut w = with_layer();
+        let before = w.rows[0].clone();
+        assert!(w.tests_apply(0), "{:?}", w.tests_pane.notes);
+        for f in [LayerField::HatchSpacing, LayerField::Kerf] {
+            assert_eq!(w.rows[0].fields[f as usize], before.fields[f as usize]);
+        }
+        // a value the layer does not take is refused, and then nothing is written
+        for (interval, kerf) in [(Some(-1.0), None), (None, Some(500.0))] {
+            let mut w = with_layer();
+            let before = w.rows[0].clone();
+            let t = &mut w.tests_pane.tests[0];
+            (t.interval_mm, t.kerf_mm) = (interval, kerf);
+            assert!(!w.tests_apply(0), "{interval:?} {kerf:?}");
+            assert_eq!(w.rows[0], before);
+        }
+    }
+
+    #[test]
     fn a_test_without_its_values_or_without_a_layer_writes_nothing() {
         let mut w = with_layer();
         w.tests_pane.tests[0].passes = None;
