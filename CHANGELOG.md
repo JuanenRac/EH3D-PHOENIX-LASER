@@ -6,10 +6,12 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The stop of a job on the server waited behind a question that hung:** it went over the same thread and connection as the readings of the job, so a network that did not answer could hold it back for as long as their waits and retries. The stop now has a thread and a connection of its own, waits 3 s at the most at first (longer on each attempt that fails, up to `server_timeout_s`) and is sent again until it arrives; an old answer that arrives after it does not bring the job back. Tried on the stand-in of the server only, never on a laser.
 - **The stop of a job on the server could be turned off while the laser went on:** an order that the server refused, or a server that stopped answering, was taken as the end of the job. The job is now followed, and the stop stays available, until it is known to have ended; a stop that does not arrive is sent again and a large warning, in eight languages, says to use the physical emergency stop. Tried on the stand-in of the server only, never on a laser.
 
 ### Changed
 
+- **Writing a material test into a layer (changes behaviour):** besides the power, the speed and the passes, its interval is now written as the hatch spacing of the layer and its beam width as the kerf, when the test has them; a value that a layer does not take is refused and then nothing is written. Eight languages. Tried on the stand-in of the server only; not looked at on a screen.
 - **Pictures of the README:** taken again with the current window of the program.
 - The workflows build against EH3D-COMMON 0.5.6 and EH3D-CORE-LIBS 0.2.4, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
 

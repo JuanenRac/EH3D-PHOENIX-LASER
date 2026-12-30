@@ -41,6 +41,10 @@ pub const POLL_MS: u64 = 300;
 pub const LOST_AFTER: u32 = 40;
 /// How many turns of `POLL_MS` pass between two readings of a job that is told as lost.
 const LOST_WAIT: u32 = 10;
+/// How often the thread of the stop looks whether one was asked for, in milliseconds.
+const STOP_WATCH_MS: u64 = 10;
+/// The longest the first attempt of a stop may take, in seconds (less when `server_timeout_s` is less). Each attempt that fails doubles it, up to `server_timeout_s`.
+const STOP_TIMEOUT_S: u64 = 3;
 /// The name this program gives the server when it logs in and when it makes a job: one of the applications the server knows.
 pub const APP: &str = "laser";
 /// The most lines of a program the laser machine of the server takes.
@@ -165,7 +169,19 @@ impl Client {
 
     /// A connection over plain HTTP to the address of the settings.
     pub fn connect(&self) -> Conn {
-        let mut inner = sc::Client::connect(self.link.clone());
+        self.connect_with(self.link.clone())
+    }
+
+    /// The connection of one attempt of a stop, after `failed` attempts that did not arrive: a short wait, one try (the follower sends it again) and more time each time.
+    fn connect_for_stop(&self, failed: u32) -> Conn {
+        let mut link = self.link.clone();
+        link.server_timeout_s = link.server_timeout_s.min(STOP_TIMEOUT_S << failed.min(6));
+        link.server_retries = 0;
+        self.connect_with(link)
+    }
+
+    fn connect_with(&self, link: sc::Settings) -> Conn {
+        let mut inner = sc::Client::connect(link);
         if let Some(store) = &self.login {
             inner = inner.with_store(Box::new(store.clone()));
         }
@@ -1369,12 +1385,16 @@ enum Command {
 
 /// Makes the connection of a follower anew. A login that the server refused is forgotten by its connection, which could not send a stop any more; a new one takes the token of the settings,
 /// or the login made since in the panel.
-type Reconnect = Box<dyn Fn() -> Conn + Send>;
+type Reconnect = Box<dyn Fn() -> Conn + Send + Sync>;
 
-/// A job on the server and the thread that follows it.
+/// Makes the connection one attempt of a stop goes over, from the number of attempts that already failed.
+type StopConnect = Box<dyn Fn(u32) -> Conn + Send>;
+
+/// A job on the server and the thread that follows it. The stop has a thread and a connection of its own, so that it does not wait for a reading or an order that hangs.
 pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
     orders: Sender<Command>,
+    stop: Arc<AtomicBool>,
     detach: Arc<AtomicBool>,
 }
 
@@ -1382,28 +1402,49 @@ impl Follow {
     /// Sends the program as a new job and follows it.
     pub fn start(client: &Client, name: &str, gcode: &str) -> Follow {
         let again = client.clone();
-        Follow::spawn(
+        let stopper = client.clone();
+        Follow::spawn_with(
             client.connect(),
             Some(Box::new(move || again.connect())),
+            Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
             name.to_string(),
             gcode.to_string(),
         )
     }
 
-    /// As `start`, over a connection already made.
+    /// As `start`, over a connection already made. It is the only one there is: the stop goes over it, after the request that is on the way.
     pub fn start_over(conn: Conn, name: String, gcode: String) -> Follow {
-        Follow::spawn(conn, None, name, gcode)
+        Follow::spawn_with(conn, None, None, name, gcode)
     }
 
+    /// As `start`, over connections made by the caller, for the tests.
+    #[cfg(test)]
     fn spawn(conn: Conn, again: Option<Reconnect>, name: String, gcode: String) -> Follow {
+        let again = again.map(Arc::new);
+        let stop_over = again
+            .clone()
+            .map(|a| -> StopConnect { Box::new(move |_| a()) });
+        let again = again.map(|a| -> Reconnect { Box::new(move || a()) });
+        Follow::spawn_with(conn, again, stop_over, name, gcode)
+    }
+
+    fn spawn_with(
+        conn: Conn,
+        again: Option<Reconnect>,
+        stop_over: Option<StopConnect>,
+        name: String,
+        gcode: String,
+    ) -> Follow {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
         let detach = Arc::new(AtomicBool::new(false));
-        let (s, d) = (shared.clone(), detach.clone());
-        thread::spawn(move || follow(conn, again, &name, &gcode, &s, &rx, &d));
+        let (s, a, d) = (shared.clone(), stop.clone(), detach.clone());
+        thread::spawn(move || follow(conn, again, stop_over, &name, &gcode, &s, &rx, &a, &d));
         Follow {
             shared,
             orders,
+            stop,
             detach,
         }
     }
@@ -1422,7 +1463,7 @@ impl Follow {
 
     /// The emergency stop of the job on the server (the machine is latched afterwards).
     pub fn stop(&self) {
-        let _ = self.orders.send(Command::Order(Order::Stop));
+        self.stop.store(true, Ordering::SeqCst);
     }
 
     /// Asks the server to change the power and the speed of the job that is followed (percents of what it was planned with). The answer arrives in the snapshot (`adjusted`); the
@@ -1450,14 +1491,88 @@ fn set(shared: &Mutex<Snapshot>, f: impl FnOnce(&mut Snapshot)) {
     }
 }
 
+/// As `set`, for what a request answered: an answer that arrives after the job is known to have ended changes nothing.
+fn set_live(shared: &Mutex<Snapshot>, f: impl FnOnce(&mut Snapshot)) {
+    set(shared, |s| {
+        if !s.over {
+            f(s);
+        }
+    });
+}
+
+fn is_over(shared: &Mutex<Snapshot>) -> bool {
+    shared.lock().map(|g| g.over).unwrap_or(false)
+}
+
+/// One attempt of the stop that was asked for. A failure is told in the snapshot and gives `Err` with whether the server wants a new login.
+fn send_stop(
+    conn: &mut Conn,
+    id: &str,
+    shared: &Mutex<Snapshot>,
+    stop: &AtomicBool,
+) -> Result<(), bool> {
+    match conn.order(id, Order::Stop) {
+        Ok(info) => {
+            stop.store(false, Ordering::SeqCst);
+            // after a stop the machine is asked whether it is latched, so that the person is told
+            let latched = conn.machine().map(|m| m.latched).ok();
+            let over = info.finished();
+            set_live(shared, |s| {
+                s.info = Some(info);
+                s.link = Some(conn.link());
+                s.order_error = None;
+                s.stop_unanswered = false;
+                s.latched = latched.or(s.latched);
+                if over {
+                    s.error = None;
+                    s.over = true;
+                }
+            });
+            Ok(())
+        }
+        Err(why) => {
+            set_live(shared, |s| {
+                s.order_error = Some(why.text);
+                s.stop_unanswered = true;
+            });
+            Err(why.needs_login)
+        }
+    }
+}
+
+/// Waits for a stop to be asked for and sends it, over a new connection at each attempt, until the server takes it or the job is known to have ended.
+fn watch_stop(
+    connect: StopConnect,
+    id: &str,
+    shared: &Mutex<Snapshot>,
+    stop: &AtomicBool,
+    detach: &AtomicBool,
+) {
+    let mut failed = 0u32;
+    while !detach.load(Ordering::SeqCst) && !is_over(shared) {
+        if stop.load(Ordering::SeqCst) {
+            if send_stop(&mut connect(failed), id, shared, stop).is_ok() {
+                failed = 0;
+            } else {
+                failed = failed.saturating_add(1);
+                thread::sleep(Duration::from_millis(POLL_MS));
+            }
+        }
+        thread::sleep(Duration::from_millis(STOP_WATCH_MS));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn follow(
     mut conn: Conn,
     again: Option<Reconnect>,
+    stop_over: Option<StopConnect>,
     name: &str,
     gcode: &str,
-    shared: &Mutex<Snapshot>,
+    shared: &Arc<Mutex<Snapshot>>,
     orders: &Receiver<Command>,
-    detach: &AtomicBool,
+    stop: &Arc<AtomicBool>,
+    detach: &Arc<AtomicBool>,
 ) {
     let mut info = match conn.send(name, gcode) {
         Ok(i) => i,
@@ -1475,29 +1590,34 @@ fn follow(
         s.info = Some(info.clone());
         s.link = Some(conn.link());
     });
+    // without a connection of its own the stop is sent by this thread
+    let stops_here = stop_over.is_none();
+    if let Some(connect) = stop_over {
+        let (id, s, a, d) = (id.clone(), shared.clone(), stop.clone(), detach.clone());
+        thread::spawn(move || watch_stop(connect, &id, &s, &a, &d));
+    }
     let mut lost = 0u32;
-    // a stop that was asked for is kept until the server takes it or the job is known to have ended
-    let mut stopping = false;
     // turns to let pass before the next reading of a job the server gives no news of
     let mut wait = 0u32;
     loop {
-        if detach.load(Ordering::SeqCst) {
+        if detach.load(Ordering::SeqCst) || is_over(shared) {
             return;
         }
         while let Ok(command) = orders.try_recv() {
+            // looked at for each command: the stop may be asked while the one before it is on the way
+            let stopping = stop.load(Ordering::SeqCst);
             match command {
-                Command::Order(Order::Stop) => stopping = true,
                 // nothing sets the job going again while its stop is on the way
                 Command::Order(Order::Resume) if stopping => {}
                 Command::Order(order) => match conn.order(&id, order) {
                     Ok(i) => {
                         info = i;
-                        set(shared, |s| {
+                        set_live(shared, |s| {
                             s.info = Some(info.clone());
                             s.order_error = None;
                         });
                     }
-                    Err(why) => set(shared, |s| s.order_error = Some(why.text)),
+                    Err(why) => set_live(shared, |s| s.order_error = Some(why.text)),
                 },
                 Command::Adjust { .. } if stopping => set(shared, |s| {
                     s.adjusted = Some(Err("the job is being stopped".to_string()));
@@ -1512,38 +1632,12 @@ fn follow(
                 }
             }
         }
-        if stopping {
-            match conn.order(&id, Order::Stop) {
-                Ok(i) => {
-                    stopping = false;
-                    info = i;
-                    // after a stop the machine is asked whether it is latched, so that the person is told
-                    let latched = conn.machine().map(|m| m.latched).ok();
-                    let over = info.finished();
-                    set(shared, |s| {
-                        s.info = Some(info.clone());
-                        s.link = Some(conn.link());
-                        s.order_error = None;
-                        s.stop_unanswered = false;
-                        s.latched = latched.or(s.latched);
-                        if over {
-                            s.error = None;
-                            s.over = true;
-                        }
-                    });
-                    if over {
-                        return;
-                    }
-                }
-                Err(why) => {
-                    if let (true, Some(again)) = (why.needs_login, &again) {
-                        conn = again();
-                    }
-                    set(shared, |s| {
-                        s.order_error = Some(why.text);
-                        s.stop_unanswered = true;
-                    });
-                }
+        if stops_here && stop.load(Ordering::SeqCst) {
+            if let (Err(true), Some(again)) = (send_stop(&mut conn, &id, shared, stop), &again) {
+                conn = again();
+            }
+            if is_over(shared) {
+                return;
             }
         }
         if wait > 0 {
@@ -1557,7 +1651,7 @@ fn follow(
                     let latched = (over && info.state != "done")
                         .then(|| conn.machine().map(|m| m.latched).ok())
                         .flatten();
-                    set(shared, |s| {
+                    set_live(shared, |s| {
                         s.info = Some(info.clone());
                         s.link = Some(conn.link());
                         s.error = None;
@@ -1579,7 +1673,7 @@ fn follow(
                     // no news is not an end: the job may still be running, so it is followed on (more slowly) and can still be stopped
                     if why.needs_login || lost >= LOST_AFTER {
                         wait = LOST_WAIT;
-                        set(shared, |s| {
+                        set_live(shared, |s| {
                             s.error = Some(if why.needs_login {
                                 why.text.clone()
                             } else {
@@ -1590,7 +1684,7 @@ fn follow(
                             });
                         });
                     }
-                    set(shared, |s| s.link = Some(conn.link()));
+                    set_live(shared, |s| s.link = Some(conn.link()));
                     if let (true, Some(again)) = (why.needs_login, &again) {
                         conn = again();
                     }
@@ -2782,6 +2876,115 @@ mod tests {
         assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
         assert_eq!(s.error, None);
         assert!(sim.latched());
+    }
+
+    /// The stand-in of the server, with the reading of a job left hanging while the switch is on: the answer is worked out when the request arrives and is given when the switch goes off.
+    #[derive(Clone)]
+    struct Hanging {
+        sim: LaserSim,
+        on: Arc<AtomicBool>,
+        held: Arc<AtomicBool>,
+    }
+
+    impl sc::Transport for Hanging {
+        fn send(&self, r: &sc::Request) -> Result<sc::Reply, sc::TransportError> {
+            let reply = sc::Transport::send(&self.sim, r);
+            if r.method == "GET" && r.path.contains("/work/jobs/") {
+                // at the most 10 s, so that a test that fails does not leave the thread behind for ever
+                for _ in 0..1000 {
+                    if !self.on.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    self.held.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+            reply
+        }
+    }
+
+    #[test]
+    fn the_stop_does_not_wait_for_a_reading_of_the_job_that_hangs() {
+        let sim = LaserSim::new("op", "adm");
+        let hanging = Hanging {
+            sim: sim.clone(),
+            on: Arc::new(AtomicBool::new(false)),
+            held: Arc::new(AtomicBool::new(false)),
+        };
+        let over = |h: &Hanging| {
+            Conn::over(
+                sc::Client::new(link("op"), Box::new(h.clone())),
+                "laser-1",
+                sc::Lang::En,
+            )
+        };
+        let long = format!(
+            "G21\nG90\nM4 S0\n{}M5\nM2\n",
+            "G1 X1 Y1 S100 F600\n".repeat(50)
+        );
+        let again = hanging.clone();
+        let f = Follow::spawn(
+            over(&hanging),
+            Some(Box::new(move || over(&again))),
+            "long".into(),
+            long,
+        );
+        f.pause();
+        wait_until(&f, |s| s.info.as_ref().is_some_and(JobInfo::held));
+        hanging.on.store(true, Ordering::SeqCst);
+        for _ in 0..200 {
+            if hanging.held.load(Ordering::SeqCst) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(hanging.held.load(Ordering::SeqCst), "no reading hangs");
+        f.stop();
+        for _ in 0..200 {
+            if f.snapshot().over {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            sim.latched(),
+            "the stop waited for the reading that hangs: {:?}",
+            sim.seen()
+        );
+        let s = f.snapshot();
+        assert!(s.over, "{s:?}");
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        // the old answer arrives now: it does not bring the job back
+        hanging.on.store(false, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(200));
+        let s = f.snapshot();
+        assert!(s.over, "{s:?}");
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        assert_eq!(s.latched, Some(true));
+    }
+
+    #[test]
+    fn the_connection_of_a_stop_waits_little_at_first_and_never_more_than_the_settings_say() {
+        let s = ServerSettings {
+            server_timeout_s: 15,
+            server_retries: 2,
+            ..settings("10.0.0.2:18200", "laser-1")
+        };
+        let client = Client::from_settings(&s, Lang::En).unwrap();
+        for (failed, seconds) in [(0, 3), (1, 6), (2, 12), (3, 15), (u32::MAX, 15)] {
+            let conn = client.connect_for_stop(failed);
+            let link = conn.inner.settings();
+            assert_eq!((link.server_timeout_s, link.server_retries), (seconds, 0));
+        }
+        let quick = ServerSettings {
+            server_timeout_s: 1,
+            ..s
+        };
+        let client = Client::from_settings(&quick, Lang::En).unwrap();
+        assert_eq!(
+            client.connect_for_stop(4).inner.settings().server_timeout_s,
+            1
+        );
     }
 
     #[test]

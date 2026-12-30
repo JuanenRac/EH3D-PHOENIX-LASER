@@ -802,15 +802,26 @@ const T_CHECK: [&str; 8] = [
     "um resultado guardado no servidor não está verificado aqui: experimente-o primeiro num retalho",
 ];
 
-const T_EXTRA: [&str; 8] = [
-    "the interval and the kerf of the test are not written into the layer",
-    "el intervalo y el ancho del haz de la prueba no se escriben en la capa",
-    "Linienabstand und Schnittfuge des Tests werden nicht in die Ebene geschrieben",
-    "l'intervalle et le trait de coupe de l'essai ne sont pas écrits dans le calque",
-    "l'intervallo e il taglio della prova non vengono scritti nel livello",
-    "テストの線間隔と切りしろはレイヤーに書き込みません",
-    "测试的线间距和切缝不会写入图层",
-    "o intervalo e a largura do corte do ensaio não são escritos na camada",
+const T_INTERVAL: [&str; 8] = [
+    "the interval of the test, {0} mm, is written as the hatch spacing of the layer",
+    "el intervalo de la prueba, {0} mm, se escribe como separación del relleno de la capa",
+    "der Linienabstand des Tests, {0} mm, wird als Schraffurabstand der Ebene geschrieben",
+    "l'intervalle de l'essai, {0} mm, est écrit comme espacement du remplissage du calque",
+    "l'intervallo della prova, {0} mm, è scritto come spaziatura del riempimento del livello",
+    "テストの線間隔 {0} mm をレイヤーのハッチ間隔に書き込みました",
+    "测试的线间距 {0} mm 已写为图层的填充间距",
+    "o intervalo do ensaio, {0} mm, é escrito como espaçamento do preenchimento da camada",
+];
+
+const T_KERF: [&str; 8] = [
+    "the beam width of the test, {0} mm, is written as the kerf of the layer",
+    "el ancho de haz de la prueba, {0} mm, se escribe como ancho de haz de la capa",
+    "die Strahlbreite des Tests, {0} mm, wird als Strahlbreite der Ebene geschrieben",
+    "la largeur du faisceau de l'essai, {0} mm, est écrite comme largeur du faisceau du calque",
+    "la larghezza del fascio della prova, {0} mm, è scritta come larghezza del fascio del livello",
+    "テストのビーム幅 {0} mm をレイヤーのビーム幅に書き込みました",
+    "测试的光束宽度 {0} mm 已写为图层的光束宽度",
+    "a largura do feixe do ensaio, {0} mm, é escrita como largura do feixe da camada",
 ];
 
 /// A number typed in a box, above `above` and up to `up_to`.
@@ -1023,8 +1034,8 @@ impl Window {
         }
     }
 
-    /// Writes the power, the speed and the passes of the chosen test into the boxes of a layer of the table. A value over a limit of the machine or of the material is refused, never lowered, and
-    /// then nothing is written. Nothing is sent and nothing moves.
+    /// Writes the power, the speed and the passes of the chosen test into the boxes of a layer of the table, and its interval (the spacing of the hatch) and beam width when it has them. A value
+    /// over a limit of the machine or of the material, or that a layer does not take, is refused, never lowered, and then nothing is written. Nothing is sent and nothing moves.
     pub fn tests_apply(&mut self, at: usize) -> bool {
         let lang = self.lang;
         let pane = &self.tests_pane;
@@ -1046,6 +1057,16 @@ impl Window {
         trial.fields[LayerField::Power as usize] = power.to_string();
         trial.fields[LayerField::Speed as usize] = speed.to_string();
         trial.fields[LayerField::Passes as usize] = passes.to_string();
+        let mut extra = Vec::new();
+        for (field, value, said) in [
+            (LayerField::HatchSpacing, test.interval_mm, &T_INTERVAL),
+            (LayerField::Kerf, test.kerf_mm, &T_KERF),
+        ] {
+            if let Some(v) = value {
+                trial.fields[field as usize] = v.to_string();
+                extra.push(word(said, lang).replace("{0}", &v.to_string()));
+            }
+        }
         let checked = self
             .limits()
             .map_err(|e| e.text(lang))
@@ -1079,8 +1100,8 @@ impl Window {
             applied = applied.replace(&format!("{{{i}}}"), value);
         }
         let mut notes = vec![applied, word(&T_CHECK, lang).to_string()];
-        if test.interval_mm.is_some() || test.kerf_mm.is_some() {
-            notes.push(word(&T_EXTRA, lang).to_string());
+        if !extra.is_empty() {
+            notes.push(extra.join("; "));
         }
         self.tests_say(false, notes)
     }
@@ -1200,6 +1221,40 @@ mod tests {
             let t = &mut w.tests_pane.tests[0];
             (t.power_pct, t.speed_mm_min, t.passes) = (Some(power), Some(speed), Some(passes));
             assert!(!w.tests_apply(0), "{power} {speed} {passes}");
+            assert_eq!(w.rows[0], before);
+        }
+    }
+
+    #[test]
+    fn the_interval_and_the_beam_width_of_a_test_go_into_the_layer() {
+        let mut w = with_layer();
+        let t = &mut w.tests_pane.tests[0];
+        (t.interval_mm, t.kerf_mm) = (Some(0.12), Some(0.18));
+        assert!(w.tests_apply(0), "{:?}", w.tests_pane.notes);
+        assert_eq!(w.rows[0].fields[LayerField::HatchSpacing as usize], "0.12");
+        assert_eq!(w.rows[0].fields[LayerField::Kerf as usize], "0.18");
+        assert!(
+            w.tests_pane
+                .notes
+                .iter()
+                .any(|n| n.contains("0.12") && n.contains("0.18")),
+            "{:?}",
+            w.tests_pane.notes
+        );
+        // a test without them leaves the boxes of the layer as they are
+        let mut w = with_layer();
+        let before = w.rows[0].clone();
+        assert!(w.tests_apply(0), "{:?}", w.tests_pane.notes);
+        for f in [LayerField::HatchSpacing, LayerField::Kerf] {
+            assert_eq!(w.rows[0].fields[f as usize], before.fields[f as usize]);
+        }
+        // a value the layer does not take is refused, and then nothing is written
+        for (interval, kerf) in [(Some(-1.0), None), (None, Some(500.0))] {
+            let mut w = with_layer();
+            let before = w.rows[0].clone();
+            let t = &mut w.tests_pane.tests[0];
+            (t.interval_mm, t.kerf_mm) = (interval, kerf);
+            assert!(!w.tests_apply(0), "{interval:?} {kerf:?}");
             assert_eq!(w.rows[0], before);
         }
     }
