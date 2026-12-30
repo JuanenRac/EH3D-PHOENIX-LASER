@@ -37,8 +37,10 @@ pub use sc::Link;
 
 /// How often the job is asked how it goes, in milliseconds.
 pub const POLL_MS: u64 = 300;
-/// How many answers in a row may fail before the job is given up as lost (the job may still be running on the server).
+/// How many answers in a row may fail before the job is told as lost (it may still be running on the server, and it is followed on).
 pub const LOST_AFTER: u32 = 40;
+/// How many turns of `POLL_MS` pass between two readings of a job that is told as lost.
+const LOST_WAIT: u32 = 10;
 /// The name this program gives the server when it logs in and when it makes a job: one of the applications the server knows.
 pub const APP: &str = "laser";
 /// The most lines of a program the laser machine of the server takes.
@@ -1339,9 +1341,13 @@ impl Order {
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub info: Option<JobInfo>,
-    /// Why the job is not followed any more when it is not because it ended (a refusal, a lost server).
+    /// Why the program was not taken, or why there is no news of a job that may still be running (a lost server, a login that is gone).
     pub error: Option<String>,
-    /// The following is over (the job ended, was refused, or the server was lost).
+    /// Why the server did not take the last order; the job is followed all the same.
+    pub order_error: Option<String>,
+    /// A stop was asked and nothing says yet that it arrived: it is sent again and again, and the person has to be told to stop the machine by hand.
+    pub stop_unanswered: bool,
+    /// The following is over: the job ended or the server did not take the program. A job that is not known to have ended is followed on.
     pub over: bool,
     /// The state of the link after the last call: nothing until the first one.
     pub link: Option<Link>,
@@ -1455,13 +1461,32 @@ fn follow(
         s.link = Some(conn.link());
     });
     let mut lost = 0u32;
+    // a stop that was asked for is kept until the server takes it or the job is known to have ended
+    let mut stopping = false;
+    // turns to let pass before the next reading of a job the server gives no news of
+    let mut wait = 0u32;
     loop {
         if detach.load(Ordering::SeqCst) {
             return;
         }
         while let Ok(command) = orders.try_recv() {
-            let order = match command {
-                Command::Order(o) => o,
+            match command {
+                Command::Order(Order::Stop) => stopping = true,
+                // nothing sets the job going again while its stop is on the way
+                Command::Order(Order::Resume) if stopping => {}
+                Command::Order(order) => match conn.order(&id, order) {
+                    Ok(i) => {
+                        info = i;
+                        set(shared, |s| {
+                            s.info = Some(info.clone());
+                            s.order_error = None;
+                        });
+                    }
+                    Err(why) => set(shared, |s| s.order_error = Some(why.text)),
+                },
+                Command::Adjust { .. } if stopping => set(shared, |s| {
+                    s.adjusted = Some(Err("the job is being stopped".to_string()));
+                }),
                 Command::Adjust {
                     power,
                     speed,
@@ -1469,66 +1494,84 @@ fn follow(
                 } => {
                     let done = conn.adjust(power, speed, &settings).map_err(|why| why.text);
                     set(shared, |s| s.adjusted = Some(done));
-                    continue;
                 }
-            };
-            match conn.order(&id, order) {
+            }
+        }
+        if stopping {
+            match conn.order(&id, Order::Stop) {
                 Ok(i) => {
+                    stopping = false;
                     info = i;
-                    let stopped = order == Order::Stop;
                     // after a stop the machine is asked whether it is latched, so that the person is told
-                    let latched = stopped
+                    let latched = conn.machine().map(|m| m.latched).ok();
+                    let over = info.finished();
+                    set(shared, |s| {
+                        s.info = Some(info.clone());
+                        s.link = Some(conn.link());
+                        s.order_error = None;
+                        s.stop_unanswered = false;
+                        s.latched = latched.or(s.latched);
+                        if over {
+                            s.error = None;
+                            s.over = true;
+                        }
+                    });
+                    if over {
+                        return;
+                    }
+                }
+                Err(why) => set(shared, |s| {
+                    s.order_error = Some(why.text);
+                    s.stop_unanswered = true;
+                }),
+            }
+        }
+        if wait > 0 {
+            wait -= 1;
+        } else {
+            match conn.job(&id) {
+                Ok(i) => {
+                    lost = 0;
+                    info = i;
+                    let over = info.finished();
+                    let latched = (over && info.state != "done")
                         .then(|| conn.machine().map(|m| m.latched).ok())
                         .flatten();
                     set(shared, |s| {
                         s.info = Some(info.clone());
+                        s.link = Some(conn.link());
+                        s.error = None;
+                        s.over = over;
+                        if over {
+                            s.order_error = None;
+                            s.stop_unanswered = false;
+                        }
                         if latched.is_some() {
                             s.latched = latched;
                         }
                     });
-                }
-                Err(why) => set(shared, |s| s.error = Some(why.text)),
-            }
-        }
-        match conn.job(&id) {
-            Ok(i) => {
-                lost = 0;
-                info = i;
-                let over = info.finished();
-                let latched = (over && info.state != "done")
-                    .then(|| conn.machine().map(|m| m.latched).ok())
-                    .flatten();
-                set(shared, |s| {
-                    s.info = Some(info.clone());
-                    s.link = Some(conn.link());
-                    s.over = over;
-                    if latched.is_some() {
-                        s.latched = latched;
+                    if over {
+                        return;
                     }
-                });
-                if over {
-                    return;
                 }
-            }
-            Err(why) => {
-                lost += 1;
-                // a login that is gone will not come back by waiting: the person has to log in again
-                if why.needs_login || lost >= LOST_AFTER {
-                    set(shared, |s| {
-                        s.error = Some(if why.needs_login {
-                            why.text.clone()
-                        } else {
-                            format!(
-                                "lost the server ({}); the job may still be running on it",
-                                why.text
-                            )
+                Err(why) => {
+                    lost = lost.saturating_add(1);
+                    // no news is not an end: the job may still be running, so it is followed on (more slowly) and can still be stopped
+                    if why.needs_login || lost >= LOST_AFTER {
+                        wait = LOST_WAIT;
+                        set(shared, |s| {
+                            s.error = Some(if why.needs_login {
+                                why.text.clone()
+                            } else {
+                                format!(
+                                    "lost the server ({}); the job may still be running on it",
+                                    why.text
+                                )
+                            });
                         });
-                        s.link = Some(conn.link());
-                        s.over = true;
-                    });
-                    return;
+                    }
+                    set(shared, |s| s.link = Some(conn.link()));
                 }
-                set(shared, |s| s.link = Some(conn.link()));
             }
         }
         thread::sleep(Duration::from_millis(POLL_MS));
@@ -2607,6 +2650,106 @@ mod tests {
         let s = wait_over(&f);
         assert!(s.error.is_some());
         assert_eq!(s.link, Some(Link::LoggedOut));
+    }
+
+    /// The stand-in of the server, with the requests of one kind answered by a refusal while the switch is on.
+    #[derive(Clone)]
+    struct Failing {
+        sim: LaserSim,
+        method: &'static str,
+        ends: &'static str,
+        status: u16,
+        on: Arc<AtomicBool>,
+    }
+
+    impl sc::Transport for Failing {
+        fn send(&self, r: &sc::Request) -> Result<sc::Reply, sc::TransportError> {
+            if self.on.load(Ordering::SeqCst)
+                && r.method == self.method
+                && r.path.contains(self.ends)
+            {
+                return Ok(sc::Reply {
+                    status: self.status,
+                    body: "{\"error\":\"internal\",\"detail\":\"\"}".to_string(),
+                });
+            }
+            sc::Transport::send(&self.sim, r)
+        }
+    }
+
+    fn held_over(failing: &Failing) -> Follow {
+        let long = format!(
+            "G21\nG90\nM4 S0\n{}M5\nM2\n",
+            "G1 X1 Y1 S100 F600\n".repeat(50)
+        );
+        let conn = Conn::over(
+            sc::Client::new(link("op"), Box::new(failing.clone())),
+            "laser-1",
+            sc::Lang::En,
+        );
+        let f = Follow::start_over(conn, "long".into(), long);
+        f.pause();
+        wait_until(&f, |s| s.info.as_ref().is_some_and(JobInfo::held));
+        f
+    }
+
+    fn wait_until(f: &Follow, what: impl Fn(&Snapshot) -> bool) -> Snapshot {
+        for _ in 0..400 {
+            let s = f.snapshot();
+            if what(&s) {
+                return s;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        panic!("the following did not get there: {:?}", f.snapshot());
+    }
+
+    #[test]
+    fn a_stop_that_does_not_arrive_is_told_and_sent_again_until_it_does() {
+        let sim = LaserSim::new("op", "adm");
+        let failing = Failing {
+            sim: sim.clone(),
+            method: "POST",
+            ends: "/cancel",
+            status: 500,
+            on: Arc::new(AtomicBool::new(true)),
+        };
+        let f = held_over(&failing);
+        f.stop();
+        let s = wait_until(&f, |s| s.stop_unanswered);
+        assert!(
+            !s.over && s.error.is_none() && s.order_error.is_some(),
+            "{s:?}"
+        );
+        assert!(!sim.latched());
+        // the server answers again: the stop that was asked for arrives with nothing pressed
+        failing.on.store(false, Ordering::SeqCst);
+        let s = wait_over(&f);
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        assert!(!s.stop_unanswered && s.order_error.is_none());
+        assert_eq!(s.latched, Some(true));
+        assert!(sim.latched());
+    }
+
+    #[test]
+    fn a_job_the_server_gives_no_news_of_is_not_taken_as_ended_and_can_be_stopped() {
+        let sim = LaserSim::new("op", "adm");
+        let failing = Failing {
+            sim: sim.clone(),
+            method: "GET",
+            ends: "/work/jobs/",
+            status: 401,
+            on: Arc::new(AtomicBool::new(false)),
+        };
+        let f = held_over(&failing);
+        failing.on.store(true, Ordering::SeqCst);
+        let s = wait_until(&f, |s| s.error.is_some());
+        assert!(!s.over, "{s:?}");
+        f.stop();
+        let s = wait_over(&f);
+        assert_eq!(s.info.as_ref().map(|i| i.state.as_str()), Some("cancelled"));
+        assert_eq!(s.error, None);
+        assert!(sim.latched());
     }
 
     #[test]

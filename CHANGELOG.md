@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The stop of a job on the server could be turned off while the laser went on:** an order that the server refused, or a server that stopped answering, was taken as the end of the job. The job is now followed, and the stop stays available, until it is known to have ended; a stop that does not arrive is sent again and a large warning, in eight languages, says to use the physical emergency stop. Tried on the stand-in of the server only, never on a laser.
+
 ### Changed
 
 - **Pictures of the README:** taken again with the current window of the program.

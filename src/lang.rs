@@ -365,6 +365,7 @@ pub enum Msg {
     ServerJob,
     ServerError,
     ServerLatched,
+    ServerStopUnanswered,
     ServerSent,
     MatPower,
     MatSpeed,
@@ -477,7 +478,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 349] = [
+    pub const ALL: [Msg; 350] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -718,6 +719,7 @@ impl Msg {
         Msg::ServerJob,
         Msg::ServerError,
         Msg::ServerLatched,
+        Msg::ServerStopUnanswered,
         Msg::ServerSent,
         Msg::MatPower,
         Msg::MatSpeed,
@@ -3196,6 +3198,16 @@ impl Msg {
                 "マシンは非常停止でラッチされています。管理者が解除する必要があります。",
                 "机器已被紧急停止锁定：需要管理员解除。",
                 "A máquina está bloqueada pela paragem de emergência: um administrador tem de a libertar.",
+            ],
+            Msg::ServerStopUnanswered => [
+                "THE STOP HAS NOT REACHED THE MACHINE: use the physical emergency stop now.",
+                "LA PARADA NO HA LLEGADO A LA MÁQUINA: usa ya la parada de emergencia física.",
+                "DER STOPP HAT DIE MASCHINE NICHT ERREICHT: jetzt den physischen Not-Halt betätigen.",
+                "L'ARRÊT N'A PAS ATTEINT LA MACHINE : utilisez immédiatement l'arrêt d'urgence physique.",
+                "L'ARRESTO NON HA RAGGIUNTO LA MACCHINA: usa subito l'arresto di emergenza fisico.",
+                "停止指示がマシンに届いていません。今すぐ本体の非常停止を押してください。",
+                "停止指令尚未到达机器：请立即使用实体急停按钮。",
+                "A PARAGEM NÃO CHEGOU À MÁQUINA: utilize já a paragem de emergência física.",
             ],
             Msg::ServerSent => [
                 "Sent to the server as {0}",

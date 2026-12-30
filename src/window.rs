@@ -3120,8 +3120,15 @@ impl Window {
     pub fn server_active(&self) -> bool {
         self.server_job.as_ref().is_some_and(|j| {
             let s = j.0.snapshot();
-            !s.over && s.error.is_none()
+            !s.over
         })
+    }
+
+    /// A stop was asked for the followed job and nothing says yet that it reached the machine.
+    pub fn server_stop_unanswered(&self) -> bool {
+        self.server_job
+            .as_ref()
+            .is_some_and(|j| j.0.snapshot().stop_unanswered)
     }
 
     /// The followed job is held.
@@ -3175,8 +3182,11 @@ impl Window {
             }
             None => {}
         }
-        if let Some(e) = &snap.error {
+        for e in [&snap.error, &snap.order_error].into_iter().flatten() {
             lines.push(fill(Msg::ServerError.tr(self.lang), &[e]));
+        }
+        if snap.stop_unanswered {
+            lines.push(Msg::ServerStopUnanswered.tr(self.lang).to_string());
         }
         if snap.latched == Some(true) {
             lines.push(Msg::ServerLatched.tr(self.lang).to_string());
@@ -7265,6 +7275,33 @@ hatch_cross = on
             lines
                 .iter()
                 .any(|l| l.starts_with("Server: ") && l.contains("emergency stop")),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn an_order_the_server_refuses_leaves_the_job_followed_and_the_stop_working() {
+        let sim = server::sim::LaserSim::new("op", "adm");
+        sim.slow_jobs();
+        let mut w = Window::new(Lang::En);
+        w.set_mode(Mode::Text);
+        w.set_words("AB CD EF GH IJ KL MN OP QR ST UV WX YZ 01 23 45 67 89".to_string());
+        set(&mut w, Key::TextMaxMinutes, "1000");
+        assert!(w.send_with(sim_follower(&sim)));
+        w.server_pause();
+        wait_for(&w, Window::server_held);
+        // a job that is held already is not held again: the server refuses it
+        w.server_pause();
+        wait_for(&w, |w| {
+            w.server_lines().iter().any(|l| l.starts_with("Server: "))
+        });
+        assert!(w.server_active(), "{:?}", w.server_lines());
+        w.server_stop();
+        wait_for(&w, |w| !w.server_active());
+        assert!(sim.latched());
+        let lines = w.server_lines();
+        assert!(
+            !lines.iter().any(|l| l.starts_with("Server: ")),
             "{lines:?}"
         );
     }
