@@ -1367,6 +1367,10 @@ enum Command {
     },
 }
 
+/// Makes the connection of a follower anew. A login that the server refused is forgotten by its connection, which could not send a stop any more; a new one takes the token of the settings,
+/// or the login made since in the panel.
+type Reconnect = Box<dyn Fn() -> Conn + Send>;
+
 /// A job on the server and the thread that follows it.
 pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
@@ -1377,16 +1381,26 @@ pub struct Follow {
 impl Follow {
     /// Sends the program as a new job and follows it.
     pub fn start(client: &Client, name: &str, gcode: &str) -> Follow {
-        Follow::start_over(client.connect(), name.to_string(), gcode.to_string())
+        let again = client.clone();
+        Follow::spawn(
+            client.connect(),
+            Some(Box::new(move || again.connect())),
+            name.to_string(),
+            gcode.to_string(),
+        )
     }
 
     /// As `start`, over a connection already made.
     pub fn start_over(conn: Conn, name: String, gcode: String) -> Follow {
+        Follow::spawn(conn, None, name, gcode)
+    }
+
+    fn spawn(conn: Conn, again: Option<Reconnect>, name: String, gcode: String) -> Follow {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
         let detach = Arc::new(AtomicBool::new(false));
         let (s, d) = (shared.clone(), detach.clone());
-        thread::spawn(move || follow(conn, &name, &gcode, &s, &rx, &d));
+        thread::spawn(move || follow(conn, again, &name, &gcode, &s, &rx, &d));
         Follow {
             shared,
             orders,
@@ -1438,6 +1452,7 @@ fn set(shared: &Mutex<Snapshot>, f: impl FnOnce(&mut Snapshot)) {
 
 fn follow(
     mut conn: Conn,
+    again: Option<Reconnect>,
     name: &str,
     gcode: &str,
     shared: &Mutex<Snapshot>,
@@ -1520,10 +1535,15 @@ fn follow(
                         return;
                     }
                 }
-                Err(why) => set(shared, |s| {
-                    s.order_error = Some(why.text);
-                    s.stop_unanswered = true;
-                }),
+                Err(why) => {
+                    if let (true, Some(again)) = (why.needs_login, &again) {
+                        conn = again();
+                    }
+                    set(shared, |s| {
+                        s.order_error = Some(why.text);
+                        s.stop_unanswered = true;
+                    });
+                }
             }
         }
         if wait > 0 {
@@ -1571,6 +1591,9 @@ fn follow(
                         });
                     }
                     set(shared, |s| s.link = Some(conn.link()));
+                    if let (true, Some(again)) = (why.needs_login, &again) {
+                        conn = again();
+                    }
                 }
             }
         }
@@ -2677,17 +2700,26 @@ mod tests {
         }
     }
 
+    fn over(failing: &Failing) -> Conn {
+        Conn::over(
+            sc::Client::new(link("op"), Box::new(failing.clone())),
+            "laser-1",
+            sc::Lang::En,
+        )
+    }
+
     fn held_over(failing: &Failing) -> Follow {
         let long = format!(
             "G21\nG90\nM4 S0\n{}M5\nM2\n",
             "G1 X1 Y1 S100 F600\n".repeat(50)
         );
-        let conn = Conn::over(
-            sc::Client::new(link("op"), Box::new(failing.clone())),
-            "laser-1",
-            sc::Lang::En,
+        let again = failing.clone();
+        let f = Follow::spawn(
+            over(failing),
+            Some(Box::new(move || over(&again))),
+            "long".into(),
+            long,
         );
-        let f = Follow::start_over(conn, "long".into(), long);
         f.pause();
         wait_until(&f, |s| s.info.as_ref().is_some_and(JobInfo::held));
         f
