@@ -134,6 +134,7 @@ impl App {
     /// The button of the emergency stop, drawn above everything (the windows, the floating panels and the lists) in the room the ribbon kept for it, first in every view. It is pressed only
     /// while a job on the server is followed.
     pub(super) fn stop_button(&mut self, ctx: &egui::Context) {
+        self.stop_warning(ctx);
         let Some(slot) = self.ribbon.stop_slot.filter(|s| s.is_positive()) else {
             return;
         };
@@ -164,6 +165,37 @@ impl App {
         if clicked {
             self.win.server_stop();
         }
+    }
+
+    /// The warning of a stop that has not arrived, large and above everything, whatever panel is open. It also keeps the window drawing while a job is followed, so that the warning
+    /// shows without a click.
+    fn stop_warning(&mut self, ctx: &egui::Context) {
+        if !self.win.server_active() {
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        if !self.win.server_stop_unanswered() {
+            return;
+        }
+        let words = crate::lang::Msg::ServerStopUnanswered.tr(self.win.lang);
+        let width = (ctx.content_rect().width() - 40.0).clamp(120.0, 640.0);
+        egui::Area::new(egui::Id::unique("stop-unanswered"))
+            .order(egui::Order::Tooltip)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(DANGER)
+                    .inner_margin(16)
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        ui.label(
+                            RichText::new(words)
+                                .strong()
+                                .size(22.0)
+                                .color(Color32::WHITE),
+                        );
+                    });
+            });
     }
 
     /// The list of what does not exist yet, all of it turned off.
