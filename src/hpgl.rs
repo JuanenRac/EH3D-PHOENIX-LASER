@@ -6,7 +6,7 @@
 //! A HP-GL plot file (`.plt`, `.hpgl`) as a drawing to cut: what the pen draws, with a layer for each pen (`pen1`, `pen2`...). The reading itself is the one of
 //! `eh3d-parser-hpgl`, shared with the other programs; what it could not follow is said in the notes of the drawing.
 
-use eh3d_parser_hpgl::{parse_bytes_with, InputLimits, ParseLimits, UNIT_MM};
+use eh3d_parser_hpgl::{parse_bytes_with, InputLimits, ParseLimits, Severity, UNIT_MM};
 
 use crate::vector::{Collector, Drawing, Pt, ReadOptions, Source};
 
@@ -40,6 +40,14 @@ pub fn read_hpgl(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
     if let Some(d) = plot.diagnostics.iter().find(|d| d.code == "limit-exceeded") {
         return Err(d.message.clone());
     }
+    // an error of the reader is a plot that would be cut in another size or place than it says
+    if let Some(d) = plot
+        .diagnostics
+        .iter()
+        .find(|d| d.severity == Severity::Error)
+    {
+        return Err(format!("line {} of the plot: {}", d.line, d.message));
+    }
     if plot.paths.is_empty() {
         return Err("the plot draws nothing".to_string());
     }
@@ -63,4 +71,44 @@ pub fn read_hpgl(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         col.warn("the plot has more notes than are shown");
     }
     Ok(col.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn length(d: &Drawing) -> f64 {
+        d.shapes
+            .iter()
+            .map(|s| {
+                let mut l: f64 = s
+                    .points
+                    .windows(2)
+                    .map(|w| crate::vector::dist(w[0], w[1]))
+                    .sum();
+                if s.closed {
+                    l += crate::vector::dist(s.points[s.points.len() - 1], s.points[0]);
+                }
+                l
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_command_written_over_several_lines_keeps_all_its_strokes() {
+        let one = "IN;SP1;PU0,0;PD4000,0,4000,4000,0,4000,0,0;PU;";
+        let several = "IN;SP1;PU0,0;PD4000,0,\n4000,4000,\n0,4000,0,0;PU;";
+        let opts = ReadOptions::default();
+        let a = read_hpgl(one.as_bytes(), &opts).unwrap();
+        let b = read_hpgl(several.as_bytes(), &opts).unwrap();
+        assert!((length(&a) - 400.0).abs() < 1e-6, "{}", length(&a));
+        assert!((length(&b) - 400.0).abs() < 1e-6, "{}", length(&b));
+    }
+
+    #[test]
+    fn a_plot_with_a_change_of_geometry_that_is_not_followed_is_refused() {
+        let plot = "IN;SP1;RO90;PU0,0;PD4000,0;PU;";
+        let e = read_hpgl(plot.as_bytes(), &ReadOptions::default()).unwrap_err();
+        assert!(e.contains("RO"), "{e}");
+    }
 }

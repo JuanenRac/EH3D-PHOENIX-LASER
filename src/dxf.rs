@@ -12,7 +12,7 @@
 use crate::flatten::{bulge_arc, circle_arc, wrap_degrees};
 use crate::vconfig::TextAlign;
 use crate::vector::{Collector, Drawing, Pt, ReadOptions, Source};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 use std::rc::Rc;
 
@@ -256,6 +256,8 @@ fn mtext_plain(raw: &str) -> String {
 
 /// A polyline of the old kind while its vertices are being read.
 struct OldPolyline {
+    /// Drawn in the mirror (the extrusion of the `POLYLINE` points down).
+    mirrored: bool,
     layer: String,
     color: Option<String>,
     closed: bool,
@@ -286,6 +288,12 @@ struct Reader<'a> {
     depth: usize,
     /// How many measurements of the drawing (`DIMENSION`) were left out.
     dimensions: usize,
+    in_tables: bool,
+    /// The layers of the table that are switched off (negative colour) and the frozen ones, by name in capitals.
+    off_layers: HashSet<String>,
+    frozen_layers: HashSet<String>,
+    /// How many entities were left out because the drawing does not show them.
+    hidden: usize,
 }
 
 impl Reader<'_> {
@@ -313,6 +321,31 @@ impl Reader<'_> {
         float(g, 230).is_some_and(|z| z < 0.0)
     }
 
+    /// Whether the program that drew the file does not show this entity: invisible (60), in paper space (67), or on a layer that is off or frozen. An `INSERT` on a layer that
+    /// is only off still draws what its block has on other layers, so it is not left out for that.
+    fn not_shown(&self, g: &[Group], kind: &str, layer: &str) -> bool {
+        let name = layer.to_uppercase();
+        float(g, 60) == Some(1.0)
+            || float(g, 67) == Some(1.0)
+            || self.frozen_layers.contains(&name)
+            || (kind != "INSERT" && self.off_layers.contains(&name))
+    }
+
+    /// Runs `draw` with what it emits mirrored about the y axis, for an entity whose extrusion points down.
+    fn in_mirror(
+        &mut self,
+        mirrored: bool,
+        draw: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let outer = self.xf;
+        if mirrored {
+            self.xf = compose(&outer, &[-1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        }
+        let done = draw(self);
+        self.xf = outer;
+        done
+    }
+
     fn handle(&mut self, g: &[Group]) -> Result<(), String> {
         let Some(&(0, kind)) = g.first() else {
             return Ok(());
@@ -324,6 +357,7 @@ impl Reader<'_> {
                 self.in_header = name == "HEADER";
                 self.in_entities = name == "ENTITIES";
                 self.in_blocks = name == "BLOCKS";
+                self.in_tables = name == "TABLES";
                 if self.in_header {
                     for w in g.windows(2) {
                         if w[0].0 == 9
@@ -343,10 +377,22 @@ impl Reader<'_> {
                 self.in_header = false;
                 self.in_entities = false;
                 self.in_blocks = false;
+                self.in_tables = false;
                 self.current_block = None;
                 return Ok(());
             }
             _ => {}
+        }
+        if self.in_tables && kind == "LAYER" {
+            if let Some(name) = text(g, 2) {
+                if float(g, 62).is_some_and(|c| c < 0.0) {
+                    self.off_layers.insert(name.to_uppercase());
+                }
+                if float(g, 70).is_some_and(|f| (f as i64) & 1 == 1) {
+                    self.frozen_layers.insert(name.to_uppercase());
+                }
+            }
+            return Ok(());
         }
         if self.in_blocks {
             let u = self.unit;
@@ -417,6 +463,21 @@ impl Reader<'_> {
         }
         let (layer, color) = self.layer_and_color(g);
         let (layer, color) = self.inherited(layer, color);
+        if self.not_shown(g, &kind, &layer) {
+            self.hidden += 1;
+            // the vertices of a hidden polyline of the old kind are read and left out with it
+            if kind == "POLYLINE" {
+                self.old = Some(OldPolyline {
+                    mirrored: false,
+                    layer,
+                    color,
+                    closed: false,
+                    skip: true,
+                    verts: Vec::new(),
+                });
+            }
+            return Ok(());
+        }
         let u = self.unit;
         let (tol, max) = (self.tol(), self.max_seg());
         let mirror = Self::mirrored(g);
@@ -465,6 +526,7 @@ impl Reader<'_> {
                 if flags & (16 | 64) != 0 {
                     self.col.warn("a POLYLINE that is a mesh was skipped");
                     self.old = Some(OldPolyline {
+                        mirrored: false,
                         layer,
                         color,
                         closed: false,
@@ -474,6 +536,8 @@ impl Reader<'_> {
                     return Ok(());
                 }
                 self.old = Some(OldPolyline {
+                    // the points of a 3D polyline are not in the plane of an extrusion
+                    mirrored: mirror && flags & 8 == 0,
                     layer,
                     color,
                     closed: flags & 1 == 1,
@@ -526,8 +590,10 @@ impl Reader<'_> {
             }
             "ELLIPSE" => self.ellipse(g, &layer, color.as_deref())?,
             "INSERT" => self.insert(g, &layer, color.as_deref())?,
-            "HATCH" => self.hatch(g, &layer, color.as_deref())?,
-            "SOLID" | "TRACE" => self.solid(g, &layer, color.as_deref())?,
+            "HATCH" => self.in_mirror(mirror, |r| r.hatch(g, &layer, color.as_deref()))?,
+            "SOLID" | "TRACE" => {
+                self.in_mirror(mirror, |r| r.solid(g, &layer, color.as_deref()))?
+            }
             "TEXT" | "MTEXT" => self.text_entity(g, &kind, &layer, color.as_deref())?,
             // the value of an attribute of a block that was inserted: a text of its own, at its own place (bit 1 of its flags hides it)
             "ATTRIB" if float(g, 70).is_some_and(|v| (v as i64) & 1 == 1) => {}
@@ -1405,7 +1471,9 @@ impl Reader<'_> {
     fn finish_old(&mut self) -> Result<(), String> {
         if let Some(old) = self.old.take() {
             if !old.skip {
-                self.push_poly(&old.layer, old.color.as_deref(), &old.verts, old.closed)?;
+                self.in_mirror(old.mirrored, |r| {
+                    r.push_poly(&old.layer, old.color.as_deref(), &old.verts, old.closed)
+                })?;
             }
         }
         Ok(())
@@ -1524,6 +1592,10 @@ pub fn read_dxf(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         inherit: None,
         depth: 0,
         dimensions: 0,
+        in_tables: false,
+        off_layers: HashSet::new(),
+        frozen_layers: HashSet::new(),
+        hidden: 0,
     };
     let mut lines = text.lines();
     let mut entity: Vec<Group> = Vec::new();
@@ -1574,6 +1646,12 @@ pub fn read_dxf(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
             .warnings
             .push(format!("{}{DIMENSIONS_NOTE_TAIL}", rd.dimensions));
     }
+    if rd.hidden > 0 {
+        drawing.warnings.push(format!(
+            "{} entities that the drawing does not show (a layer switched off or frozen, invisible, or in paper space) were left out",
+            rd.hidden
+        ));
+    }
     Ok(drawing)
 }
 
@@ -1606,6 +1684,51 @@ mod tests {
 
     fn close(a: Pt, b: Pt) -> bool {
         dist(a, b) < 1e-9
+    }
+
+    #[test]
+    fn what_the_drawing_does_not_show_is_left_out_and_counted() {
+        let tables = "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nOFF\n62\n-7\n70\n0\n0\nLAYER\n2\nIce\n62\n7\n70\n1\n0\nENDTAB\n0\nENDSEC\n";
+        let line = |extra: &str| format!("0\nLINE\n{extra}10\n0\n20\n0\n11\n10\n21\n0\n");
+        let body = [
+            line("8\nOFF\n"),
+            line("8\nICE\n"),
+            line("60\n1\n"),
+            line("67\n1\n"),
+            "0\nPOLYLINE\n8\nOFF\n0\nVERTEX\n10\n0\n20\n0\n0\nVERTEX\n10\n5\n20\n5\n0\nSEQEND\n"
+                .to_string(),
+            line("8\nseen\n"),
+        ]
+        .concat();
+        let d = read(&format!("{tables}{}", entities(&body)));
+        assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
+        assert!(
+            d.warnings
+                .iter()
+                .any(|w| w.starts_with("5 entities that the drawing does not show")),
+            "{:?}",
+            d.warnings
+        );
+    }
+
+    #[test]
+    fn a_mirrored_old_polyline_and_solid_are_on_the_side_of_the_light_polyline() {
+        let light = read(&entities(
+            "0\nLWPOLYLINE\n70\n1\n10\n10\n20\n0\n10\n20\n20\n0\n10\n20\n20\n10\n230\n-1\n",
+        ));
+        let old = read(&entities(
+            "0\nPOLYLINE\n70\n1\n230\n-1\n0\nVERTEX\n10\n10\n20\n0\n0\nVERTEX\n10\n20\n20\n0\n0\nVERTEX\n10\n20\n20\n10\n0\nSEQEND\n",
+        ));
+        let solid = read(&entities(
+            "0\nSOLID\n10\n10\n20\n0\n11\n20\n21\n0\n12\n20\n22\n10\n230\n-1\n",
+        ));
+        for d in [&light, &old, &solid] {
+            assert!(
+                d.shapes[0].points.iter().all(|p| p.0 <= -10.0 + 1e-9),
+                "{:?}",
+                d.shapes[0].points
+            );
+        }
     }
 
     #[test]

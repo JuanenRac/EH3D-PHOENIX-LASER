@@ -560,6 +560,8 @@ struct Bits<'a> {
     have: u32,
     /// A marker was met: the bits that follow are zeros.
     hit_marker: bool,
+    /// A bit was asked for after the last one of the data: the picture that comes of it is made up.
+    invented: bool,
 }
 
 impl<'a> Bits<'a> {
@@ -567,6 +569,7 @@ impl<'a> Bits<'a> {
         if self.have == 0 {
             let byte = if self.hit_marker || self.at >= self.data.len() {
                 self.hit_marker = true;
+                self.invented = true;
                 0
             } else {
                 let b = self.data[self.at];
@@ -578,6 +581,7 @@ impl<'a> Bits<'a> {
                         }
                         _ => {
                             self.hit_marker = true;
+                            self.invented = true;
                             0
                         }
                     }
@@ -1308,6 +1312,7 @@ fn progressive_scan(
         acc: 0,
         have: 0,
         hit_marker: false,
+        invented: false,
     };
     let mut pred = vec![0i32; st.comps.len()];
     let mut eobrun = 0u32;
@@ -1416,6 +1421,7 @@ fn decode_scan(
         acc: 0,
         have: 0,
         hit_marker: false,
+        invented: false,
     };
     let mut pred = vec![0i32; comps.len()];
     let mut counted = 0usize;
@@ -1477,6 +1483,9 @@ fn decode_scan(
                 }
             }
         }
+    }
+    if bits.invented {
+        return Err(damaged("the JPEG ends before its picture does"));
     }
     // the luminance may be stored at a lower resolution than the biggest component: every pixel takes the block that covers it
     let mut grey = Vec::with_capacity(w * h);
