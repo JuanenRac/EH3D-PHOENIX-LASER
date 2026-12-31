@@ -736,3 +736,67 @@ fn a_job_that_runs_is_adjusted_from_the_command_line_and_what_burns_more_is_aske
     );
     assert_eq!(server.sim.adjusted(), (80.0, 80.0));
 }
+
+#[test]
+fn a_stop_whose_answer_does_not_say_that_the_job_ended_is_an_error() {
+    // a server that takes the order and answers with nothing about the job
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut chunk = [0u8; 4096];
+            let _ = stream.read(&mut chunk);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 X\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+            );
+        }
+    });
+    let w = Work::new(port, OPERATOR, "");
+    let o = w.run(&["stop", "w-1"]);
+    assert!(!o.status.success(), "{} {}", out(&o), err(&o));
+    assert!(err(&o).contains("NOT confirmed"), "{}", err(&o));
+}
+
+#[test]
+fn the_notes_of_the_reading_of_a_drawing_are_shown_before_it_is_sent_as_a_vector_job() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "[defaults]\npower = 10\n");
+    let drawing = w.path("plate.dxf");
+    fs::write(
+        &drawing,
+        "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n10\n21\n0\n0\nDIMENSION\n10\n0\n20\n0\n0\nENDSEC\n0\nEOF\n",
+    )
+    .unwrap();
+    let o = w.run(&["vector", drawing.to_str().unwrap()]);
+    assert!(o.status.success(), "{} {}", out(&o), err(&o));
+    assert!(err(&o).contains("DIMENSION"), "{}", err(&o));
+}
+
+#[test]
+fn the_token_of_the_settings_is_not_sent_to_the_server_of_the_address_option() {
+    let (own, other) = (Server::start(), Server::start());
+    let w = Work::new(own.port, OPERATOR, "");
+    let address = format!("127.0.0.1:{}", other.port);
+    let o = w.run(&["stop", "w-1", "--address", &address]);
+    assert!(!o.status.success());
+    assert!(err(&o).contains("belongs to"), "{}", err(&o));
+    assert!(other.sim.seen().is_empty(), "{:?}", other.sim.seen());
+    never_shows_the_token(&o);
+}
+
+/// A vector job settles the token as the other commands do: one that stays in the file leaves the file readable by its owner only.
+#[cfg(unix)]
+#[test]
+fn a_vector_job_settles_the_token_of_the_settings_file_as_the_other_commands_do() {
+    use std::os::unix::fs::PermissionsExt;
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "[defaults]\npower = 10\n");
+    let drawing = w.path("plate.svg");
+    fs::write(&drawing, PLATE_SVG).unwrap();
+    let cfg = w.path("laser.cfg");
+    fs::set_permissions(&cfg, fs::Permissions::from_mode(0o644)).unwrap();
+    let o = w.run(&["vector", drawing.to_str().unwrap()]);
+    assert!(o.status.success(), "{} {}", out(&o), err(&o));
+    let mode = fs::metadata(&cfg).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+}

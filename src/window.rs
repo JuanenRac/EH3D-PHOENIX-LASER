@@ -8381,6 +8381,33 @@ hatch_cross = on
     }
 
     #[test]
+    fn the_ladder_of_a_material_in_the_window_is_held_below_its_own_ceiling() {
+        let s = Scratch::new("cal-ceiling");
+        let lib = s.write(
+            "lib.cfg",
+            "[material capped]\npower = 50\nspeed = 1000\nmax_power = 55\nmax_speed = 1100\n",
+        );
+        let mut w = Window::new(Lang::En);
+        assert!(w.load_materials(&lib));
+        w.set_mode(Mode::Calibrate);
+        assert!(w.set_cal_material(Some("capped")));
+        assert!(w.compute());
+        let labels = Labels {
+            height_mm: 3.0,
+            power_percent: 50.0,
+            feed_mm_min: 1000.0,
+        };
+        let expected = labelled_grid(
+            &[30.0, 40.0, 50.0, 55.0],
+            &[600.0, 800.0, 1000.0, 1100.0],
+            &Grid::default(),
+            &labels,
+        )
+        .unwrap();
+        assert_eq!(w.done.as_ref().unwrap().gcode, expected);
+    }
+
+    #[test]
     fn the_ladder_of_the_window_obeys_the_limits_and_the_boxes_say_which_is_wrong() {
         let (_s, mut w) = calibrating("cal-limits");
         assert!(w.set_cal_material(Some("m")));
