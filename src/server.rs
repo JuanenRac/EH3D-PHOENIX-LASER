@@ -3720,7 +3720,7 @@ mod authorization_tests {
             {
                 let mut plain = r.clone();
                 plain.body = Some(job_request("laser-1", "test fire", PROGRAM));
-                return self.send(&plain);
+                return sc::Transport::send(self, &plain);
             }
             if r.path.ends_with("/authorize") {
                 self.authorised.store(true, Ordering::SeqCst);
