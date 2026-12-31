@@ -578,14 +578,14 @@ pub fn groups(f: &Facts) -> Vec<Group> {
 /// What is not in the program yet (`docs/NOT_YET.md`), in short words: it is listed in a window of its own, turned off.
 pub const NOT_YET: [Word; 3] = [
     Text8([
-        "Settings of the controller through a serial port (the command grbl takes a network port)",
-        "Ajustes del controlador por un puerto serie (el comando grbl usa un puerto de red)",
-        "Impostazioni del controller tramite porta seriale (il comando grbl usa una porta di rete)",
-        "Einstellungen der Steuerung über eine serielle Schnittstelle (der Befehl grbl nutzt einen Netzwerkanschluss)",
-        "Réglages du contrôleur par un port série (la commande grbl utilise un port réseau)",
-        "Definições do controlador por uma porta série (o comando grbl usa uma porta de rede)",
-        "通过串口读写控制器设置（grbl 命令使用网络端口）",
-        "シリアルポート経由のコントローラー設定（grbl コマンドはネットワークポートを使います）",
+        "A first run of the serial port on a real controller",
+        "Una primera prueba del puerto serie con un controlador real",
+        "Una prima prova della porta seriale con un controller reale",
+        "Ein erster Lauf der seriellen Schnittstelle an einer echten Steuerung",
+        "Un premier essai du port série sur un vrai contrôleur",
+        "Um primeiro ensaio da porta série num controlador real",
+        "在真实控制器上首次试用串口",
+        "実機のコントローラーでのシリアルポートの初回試験",
     ]),
     Text8([
         "A rotary written for an A axis, and other axes (the command rotary only plays a program on a simulated roller)",

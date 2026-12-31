@@ -73,8 +73,14 @@ pub fn layers(drawing: &Drawing, s: &Settings) -> Vec<LayerInfo> {
 }
 
 fn note(notes: &mut Vec<String>, text: String) {
-    if notes.len() < MAX_NOTES && !notes.contains(&text) {
-        notes.push(text);
+    if notes.contains(&text) {
+        return;
+    }
+    match notes.len().cmp(&MAX_NOTES) {
+        std::cmp::Ordering::Less => notes.push(text),
+        // one line more says that the list is not whole
+        std::cmp::Ordering::Equal => notes.push("more notes are not shown".to_string()),
+        std::cmp::Ordering::Greater => {}
     }
 }
 

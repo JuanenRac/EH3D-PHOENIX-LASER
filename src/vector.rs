@@ -442,8 +442,17 @@ impl Collector {
     /// Notes something that was skipped. The same note is kept once, and only [`MAX_WARNINGS`] of them are kept.
     pub fn warn(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
-        if self.drawing.warnings.len() < MAX_WARNINGS && !self.drawing.warnings.contains(&msg) {
-            self.drawing.warnings.push(msg);
+        if self.drawing.warnings.contains(&msg) {
+            return;
+        }
+        match self.drawing.warnings.len().cmp(&MAX_WARNINGS) {
+            std::cmp::Ordering::Less => self.drawing.warnings.push(msg),
+            // one line more says that the list is not whole
+            std::cmp::Ordering::Equal => self
+                .drawing
+                .warnings
+                .push("more notes are not shown".to_string()),
+            std::cmp::Ordering::Greater => {}
         }
     }
 
