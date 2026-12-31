@@ -7,9 +7,22 @@
 
 use std::process::Command;
 
+/// Runs the program. These tests write the same outputs again and again, so a command that writes is given `--replace` (what it refuses without it is in `safe_output.rs`).
 fn run(args: &[&str]) -> (bool, String, String) {
+    let writes = [
+        "engrave",
+        "cut",
+        "calibrate",
+        "focus",
+        "text",
+        "qr",
+        "barcode",
+        "marks",
+    ];
+    let replace = args.first().is_some_and(|c| writes.contains(c));
     let out = Command::new(env!("CARGO_BIN_EXE_phoenix-laser"))
         .args(args)
+        .args(replace.then_some("--replace"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .expect("the program starts");

@@ -22,7 +22,7 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 291 requirements: 244 implemented, 43 prototype, 4 planned and 0 validated. By progress: 244 done, 43 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 293 requirements: 246 implemented, 43 prototype, 4 planned and 0 validated. By progress: 246 done, 43 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 

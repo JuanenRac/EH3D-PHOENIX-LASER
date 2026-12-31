@@ -102,7 +102,7 @@ with `S0` after it and ends with `M5` and `M2`. Before it leaves the program, ev
 * the program ends with `M5` and `M2`.
 
 The file written by the commands and by the window has the same header as the one of a picture (generator, units, source with its SHA-256, tools) and is never written over the drawing or
-the settings file it is made from.
+the settings file it is made from. A command also refuses to write over any other output file that is already there unless `--replace` is given; when it writes several files, none is written if one of them is there.
 
 ## Air assist
 

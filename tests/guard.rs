@@ -360,6 +360,7 @@ fn a_material_ceiling_holds_over_the_options_of_the_command_line() {
         &lib,
         "--material",
         "soft",
+        "--replace",
     ]);
     assert_eq!(code, Some(0), "{err}");
 }

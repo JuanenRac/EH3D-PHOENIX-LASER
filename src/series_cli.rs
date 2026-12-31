@@ -397,8 +397,12 @@ pub fn run(
         gate::before_write(&text, &limits, job.zones).map_err(|e| format!("{called}: {e}"))?;
         checked.push((file, text));
     }
+    // every program is free before the first is written; the counter is kept up to date on purpose
+    for (file, _) in &checked {
+        crate::outfile::free(file)?;
+    }
     for (file, text) in &checked {
-        write_atomic(file, text)?;
+        crate::outfile::write_text(file, text)?;
         note_in_journal(job.journal, &file.to_string_lossy(), text, "auto: written");
     }
     // the counter moves on only once the programs are written

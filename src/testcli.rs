@@ -97,7 +97,7 @@ fn write_checked(
             v.problems.join("; ")
         ));
     }
-    write_atomic(Path::new(out), &text)?;
+    crate::outfile::write_text(Path::new(out), &text)?;
     if let Err(e) = journal::auto_note(&s.journal, out, text.as_bytes(), "auto: written") {
         eprintln!("note: the journal was not noted: {e}");
     }

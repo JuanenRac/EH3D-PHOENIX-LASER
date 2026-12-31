@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Before updating
 
+- **A command no longer writes over an output file that is there.** Give `--replace` to write over it. A script that writes the same file again must add it. It holds for every command that writes a program, a drawing or a picture, and nothing is written when one file of several is there. A journal, a counter, a library of materials and a project are kept up to date as before, and the window asks as before.
 - **Every G-code program now sets `G54` and `G94`.** `G54` changes the origin in force on the machine: a program is placed from the zero of the first work coordinate system, also when another one (`G55` to `G59`) was active. Set that zero before running. A controller or firmware that does not know these words may refuse them; a post-processor description of your own keeps the `start` you give it. Not tried on a machine.
 - A DXF written by the program numbers apart layers whose names come out the same; a post-processor description whose start turns the laser on and whose end does not turn it off is now refused; the frame with a pilot power arms at `S0` and gives the power with the first move; shapes with lengths in percent are left out; BMP and TIFF pictures with transparency can come out lighter than before. In the window, the question of a material that is already there offers to replace, to keep both or to cancel.
 

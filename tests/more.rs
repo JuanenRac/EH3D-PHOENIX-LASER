@@ -427,7 +427,11 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 }
 
 fn tmp(name: &str) -> String {
-    format!("{}/{name}", env!("CARGO_TARGET_TMPDIR"))
+    format!(
+        "{}/{}-{name}",
+        env!("CARGO_TARGET_TMPDIR"),
+        std::process::id()
+    )
 }
 
 fn pgm(name: &str, w: usize, h: usize, v: u8) -> String {

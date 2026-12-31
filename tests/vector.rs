@@ -231,7 +231,16 @@ fn options_over_the_defaults_change_the_power_the_speed_and_the_full_power_value
     assert_eq!(c.iter().filter(|l| **l == "F120").count(), 2);
     assert_eq!(c.iter().filter(|l| l.ends_with(" S63")).count(), 2);
     assert!(!text.contains("S500"));
-    let (c, _, e) = run(&["cut", &input, &out, "--power", "100", "--smax", "255"]);
+    let (c, _, e) = run(&[
+        "cut",
+        &input,
+        &out,
+        "--power",
+        "100",
+        "--smax",
+        "255",
+        "--replace",
+    ]);
     assert_eq!(c, Some(0), "{e}");
     assert!(fs::read_to_string(&out).unwrap().contains("G1 X10 Y0 S255"));
 }
@@ -394,7 +403,16 @@ fn a_settings_file_sets_each_layer_and_the_command_line_changes_them_all() {
     let text = fs::read_to_string(&out).unwrap();
     assert!(code(&text).contains(&"F300") && text.contains("G1 X10 Y0 S255"));
     // --speed over the file
-    let (c, _, e) = run(&["cut", &input, &out, "--config", &cfg, "--speed", "450"]);
+    let (c, _, e) = run(&[
+        "cut",
+        &input,
+        &out,
+        "--config",
+        &cfg,
+        "--speed",
+        "450",
+        "--replace",
+    ]);
     assert_eq!(c, Some(0), "{e}");
     assert!(code(&fs::read_to_string(&out).unwrap()).contains(&"F450"));
     // a mistake of the file names its line and the file, and nothing is written
@@ -570,17 +588,26 @@ fn a_book_of_presets_keeps_its_links_from_one_run_to_the_next() {
     assert!(e.contains("birch cut"), "{e}");
     // the book is changed and the next run follows it
     let book = s.write("book.cfg", &make(30.0, true));
-    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book]);
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book, "--replace"]);
     assert_eq!(c, Some(0), "{e}");
     let text = fs::read_to_string(&out).unwrap();
     assert!(text.contains("S300") && !text.contains("S700"), "{text}");
     // the options of the command line still win over it
-    let (c, _, e) = run(&["cut", &input, &out, "--presets", &book, "--power", "20"]);
+    let (c, _, e) = run(&[
+        "cut",
+        &input,
+        &out,
+        "--presets",
+        &book,
+        "--power",
+        "20",
+        "--replace",
+    ]);
     assert_eq!(c, Some(0), "{e}");
     assert!(fs::read_to_string(&out).unwrap().contains("S200"));
     // a copy is not followed: the layer keeps the default power of the program
     let copy = s.write("copy.cfg", &make(70.0, false));
-    let (c, _, e) = run(&["cut", &input, &out, "--presets", &copy]);
+    let (c, _, e) = run(&["cut", &input, &out, "--presets", &copy, "--replace"]);
     assert_eq!(c, Some(0), "{e}");
     assert!(fs::read_to_string(&out).unwrap().contains("S500"));
     // a power over the limit of the machine refuses the run and writes nothing
