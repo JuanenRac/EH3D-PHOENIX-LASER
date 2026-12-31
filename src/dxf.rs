@@ -484,7 +484,7 @@ impl Reader<'_> {
         let flip = |x: f64| if mirror { -x } else { x };
         // an extrusion that leans (not straight up or down) puts the entity on a plane of its own, which is not worked out here
         let flat_entity = matches!(
-            kind,
+            kind.as_str(),
             "ARC" | "CIRCLE" | "LWPOLYLINE" | "POLYLINE" | "HATCH" | "SOLID" | "INSERT"
         );
         if flat_entity
