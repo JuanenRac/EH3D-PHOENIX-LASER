@@ -148,7 +148,7 @@ pub(crate) fn luma(r: u8, g: u8, b: u8) -> u8 {
 }
 
 /// Reads a BMP: 1, 4, 8, 24 or 32 bits that are not compressed, from the bottom or from the top, or 4 and 8 bits that are run-length coded (from the bottom). The alpha of a 32-bit
-/// picture is ignored.
+/// picture is seen over white paper when it is not the same everywhere (most programs leave it at zero).
 pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     if !bytes.starts_with(b"BM") {
         return Err(damaged("the BMP has no signature"));
@@ -217,6 +217,8 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         let pixels = bytes.get(data_at..).ok_or_else(short)?;
         return Gray::new(w, hh, rle_pixels(pixels, w, hh, bpp, &palette)?);
     }
+    let alpha_of = |x: usize, y: usize| bytes[data_at + y * stride + x * 4 + 3];
+    let see_through = bpp == 32 && (0..hh).any(|y| (0..w).any(|x| alpha_of(x, y) != alpha_of(0, 0)));
     let mut data = Vec::with_capacity(w * hh);
     for row in 0..hh {
         let y = if top_down { row } else { hh - 1 - row };
@@ -230,7 +232,15 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                 ),
                 8 => palette_at(&palette, line[x]),
                 24 => luma(line[x * 3 + 2], line[x * 3 + 1], line[x * 3]),
-                _ => luma(line[x * 4 + 2], line[x * 4 + 1], line[x * 4]),
+                _ => {
+                    let v = luma(line[x * 4 + 2], line[x * 4 + 1], line[x * 4]);
+                    if see_through {
+                        let a = u32::from(line[x * 4 + 3]);
+                        ((u32::from(v) * a + 255 * (255 - a) + 127) / 255) as u8
+                    } else {
+                        v
+                    }
+                }
             };
             data.push(v);
         }
