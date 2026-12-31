@@ -746,6 +746,28 @@ pub struct Seg {
     pub level: f64,
 }
 
+/// The moves of a program that was opened, in millimetres, as [`preview::read`] understands them, cut short at [`MAX_SEGMENTS`].
+fn opened_segments(gcode: &str, smax: u32) -> (Vec<Seg>, bool) {
+    let program = preview::read(gcode);
+    let full = f64::from(smax.max(1));
+    let segs: Vec<Seg> = program
+        .moves
+        .iter()
+        .filter(|m| m.length() > 0.0)
+        .take(MAX_SEGMENTS + 1)
+        .map(|m| Seg {
+            x0: m.from.0,
+            y0: m.from.1,
+            x1: m.to.0,
+            y1: m.to.1,
+            burn: m.power > 0.0,
+            level: (m.power / full).clamp(0.0, 1.0),
+        })
+        .collect();
+    let cut = segs.len() > MAX_SEGMENTS;
+    (segs.into_iter().take(MAX_SEGMENTS).collect(), cut)
+}
+
 /// The passes of a G-code program of the laser, read from its text (the same text that is written), and whether the list was cut short at [`MAX_SEGMENTS`]. A move with `G1` is a
 /// pass; it burns when the spindle value `S` is more than 0. `smax` is the value that is full power.
 pub fn passes(gcode: &str, smax: u32) -> (Vec<Seg>, bool) {
@@ -3449,7 +3471,11 @@ impl Window {
                     &self.preview_options(done.s_max),
                 )
                 .ok();
-                let (segs, cut) = passes_of(
+                // an opened program may be in inches, relative or with arcs: it is drawn as the reader of programs understands it
+                let (segs, cut) = if self.mode == Mode::Preview {
+                    opened_segments(&done.gcode, done.s_max)
+                } else {
+                    passes_of(
                     &done.gcode,
                     done.s_max,
                     matches!(
@@ -3464,7 +3490,8 @@ impl Window {
                             | Mode::Marks
                             | Mode::Barcode
                     ),
-                );
+                )
+                };
                 self.segs = segs;
                 self.truncated = cut;
                 self.status = Status::Done(done.summary);
