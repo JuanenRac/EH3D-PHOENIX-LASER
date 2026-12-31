@@ -3186,9 +3186,7 @@ impl Window {
     /// As `send_to_server`, with the follower made by the caller (a server in memory for the tests).
     pub fn send_with(&mut self, start: impl FnOnce(&str, &str) -> server::Follow) -> bool {
         if self.server_active() {
-            self.status = Status::Failed(
-                Msg::ServerFollowedAlready.tr(self.lang).to_string(),
-            );
+            self.status = Status::Failed(Msg::ServerFollowedAlready.tr(self.lang).to_string());
             return false;
         }
         match self.server_program() {

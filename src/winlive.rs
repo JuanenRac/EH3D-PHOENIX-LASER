@@ -196,8 +196,7 @@ impl Window {
         // a slower head burns more: it can be confirmed for a job that runs even when the range of `[live]` ends at 100 %
         let slows = self.live_view().is_ok_and(|v| v.slows());
         if !self.live_may_raise() && !(slows && self.server_active()) {
-            self.live_pane.note =
-                Some(Msg::LiveNoRaise.tr(self.lang).to_string());
+            self.live_pane.note = Some(Msg::LiveNoRaise.tr(self.lang).to_string());
             return false;
         }
         self.live_pane.confirmed = Some((
@@ -255,9 +254,7 @@ impl Window {
     /// and nothing is sent without a job that runs on the server; the answer, or why the server did not take it, comes later (`live_answer`). Simulator only: nothing was tried on a laser.
     pub fn live_send(&mut self) -> bool {
         if !self.server_active() {
-            self.live_pane.note = Some(
-                Msg::LiveNoJob.tr(self.lang).to_string(),
-            );
+            self.live_pane.note = Some(Msg::LiveNoJob.tr(self.lang).to_string());
             return false;
         }
         let view = match self
@@ -279,8 +276,7 @@ impl Window {
             return false;
         };
         if view.needs_confirmation_to_send() && !self.live_confirmed() {
-            self.live_pane.note =
-                Some(Msg::LiveSlowConfirm.tr(self.lang).to_string());
+            self.live_pane.note = Some(Msg::LiveSlowConfirm.tr(self.lang).to_string());
             return false;
         }
         let (power_pct, speed_pct) = whole_percents(power, speed);
