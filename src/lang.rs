@@ -386,6 +386,7 @@ pub enum Msg {
     ServerJob,
     ServerError,
     ServerLatched,
+    MachineStopTaken,
     ServerStopUnanswered,
     LeaveTitle,
     LeavePending,
@@ -516,7 +517,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 368] = [
+    pub const ALL: [Msg; 369] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -757,6 +758,7 @@ impl Msg {
         Msg::ServerJob,
         Msg::ServerError,
         Msg::ServerLatched,
+        Msg::MachineStopTaken,
         Msg::ServerStopUnanswered,
         Msg::LeaveTitle,
         Msg::LeavePending,
@@ -3253,6 +3255,16 @@ impl Msg {
                 "マシンは非常停止でラッチされています。管理者が解除する必要があります。",
                 "机器已被紧急停止锁定：需要管理员解除。",
                 "A máquina está bloqueada pela paragem de emergência: um administrador tem de a libertar.",
+            ],
+            Msg::MachineStopTaken => [
+                "The server took the emergency stop of the machine.",
+                "El servidor ha aceptado la parada de emergencia de la máquina.",
+                "Der Server hat den Not-Halt der Maschine angenommen.",
+                "Le serveur a pris en compte l'arrêt d'urgence de la machine.",
+                "Il server ha accettato l'arresto di emergenza della macchina.",
+                "サーバーがマシンの非常停止を受け付けました。",
+                "服务器已接受机器的紧急停止。",
+                "O servidor aceitou a paragem de emergência da máquina.",
             ],
             Msg::ServerStopUnanswered => [
                 "THE STOP HAS NOT REACHED THE MACHINE: use the physical emergency stop now.",

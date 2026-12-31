@@ -1327,6 +1327,19 @@ impl Conn {
         )?))
     }
 
+    /// The emergency stop of the machine, whatever it does and whoever started it (`emergency-stop`, open to any login); the machine stays latched until an administrator releases it.
+    pub fn emergency_stop(&mut self) -> Result<HaltAnswer, Failure> {
+        let path = format!("{}/emergency-stop", self.machine_path()?);
+        let v = self.json("POST", &path, None)?;
+        Ok(HaltAnswer {
+            outcome: text_of(&v, "outcome"),
+            latched: v
+                .get("latched")
+                .and_then(Json::as_bool)
+                .or_else(|| v.get("estop_latched").and_then(Json::as_bool)),
+        })
+    }
+
     /// The results of material tests the server keeps, the newest first, one line each; with `material`, only the ones of it.
     pub fn material_tests(&mut self, material: Option<&str>) -> Result<Vec<String>, Failure> {
         let tests = self.material_test_list(material)?;
@@ -1408,6 +1421,83 @@ impl Conn {
         let path = format!("{}/laser/release", self.machine_path()?);
         let v = self.json("POST", &path, None)?;
         Ok(v.get("released").and_then(Json::as_bool).unwrap_or(false))
+    }
+}
+
+/// What the server answers to the emergency stop of a machine.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HaltAnswer {
+    /// `stopped`, `idle`, `asked`, `not_reached`, `refused`, `error` or `no_answer`; empty when the server does not say.
+    pub outcome: String,
+    /// Whether the machine is left latched.
+    pub latched: Option<bool>,
+}
+
+impl HaltAnswer {
+    /// The order left for the machine, or there was nothing to stop.
+    pub fn taken(&self) -> bool {
+        matches!(self.outcome.as_str(), "" | "stopped" | "idle" | "asked")
+    }
+}
+
+/// What is known of a stop of the machine that no followed job stands behind.
+#[derive(Debug, Clone, Default)]
+pub struct StopState {
+    /// The server took the stop.
+    pub over: bool,
+    pub latched: Option<bool>,
+    /// Why the last attempt did not arrive.
+    pub error: Option<String>,
+}
+
+/// The emergency stop of a machine, whoever started what it does: it has a thread of its own and is sent again until the server takes it.
+pub struct MachineStop {
+    shared: Arc<Mutex<StopState>>,
+    detach: Arc<AtomicBool>,
+}
+
+impl MachineStop {
+    pub fn start(client: &Client) -> MachineStop {
+        let client = client.clone();
+        MachineStop::start_over(move |failed| client.connect_for_stop(failed))
+    }
+
+    /// As `start`, over connections made by the caller, told how many attempts have failed.
+    pub fn start_over(connect: impl Fn(u32) -> Conn + Send + 'static) -> MachineStop {
+        let shared = Arc::new(Mutex::new(StopState::default()));
+        let detach = Arc::new(AtomicBool::new(false));
+        let (s, d) = (shared.clone(), detach.clone());
+        thread::spawn(move || {
+            let mut failed = 0u32;
+            while !d.load(Ordering::SeqCst) {
+                let answer = connect(failed).emergency_stop();
+                if let Ok(mut state) = s.lock() {
+                    match answer {
+                        Ok(halt) if halt.taken() => {
+                            state.over = true;
+                            state.latched = halt.latched;
+                            state.error = None;
+                            return;
+                        }
+                        Ok(halt) => state.error = Some(halt.outcome),
+                        Err(why) => state.error = Some(why.text),
+                    }
+                }
+                failed = failed.saturating_add(1);
+                thread::sleep(Duration::from_millis(POLL_MS));
+            }
+        });
+        MachineStop { shared, detach }
+    }
+
+    pub fn snapshot(&self) -> StopState {
+        self.shared.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for MachineStop {
+    fn drop(&mut self) {
+        self.detach.store(true, Ordering::SeqCst);
     }
 }
 
@@ -2057,6 +2147,21 @@ pub mod sim {
                         "{{\"job\":\"w-1\",\"power_pct\":{p},\"speed_pct\":{s},\"was\":{{\"power_pct\":{},\"speed_pct\":{}}},\"applied_to\":\"simulator\"}}",
                         was.0, was.1
                     ),
+                );
+            }
+            if method == "POST" && path == format!("{own}/emergency-stop") {
+                let mut was_busy = false;
+                for job in st.jobs.iter_mut() {
+                    if matches!(job.state, "queued" | "running" | "paused") {
+                        was_busy |= job.state != "queued";
+                        job.state = "cancelled";
+                    }
+                }
+                st.latched = true;
+                let outcome = if was_busy { "stopped" } else { "idle" };
+                return answer(
+                    200,
+                    format!("{{\"ok\":true,\"outcome\":\"{outcome}\",\"latched\":true}}"),
                 );
             }
             if method == "POST" && path == format!("{own}/laser/release") {

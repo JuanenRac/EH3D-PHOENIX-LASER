@@ -6,6 +6,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The window could not stop a job it had not started:** the stop (button, menu and F12) is now offered as soon as the settings name a server and a machine; with no job followed it sends the emergency stop of the machine, again until the server takes it. Tried on a stand-in of the server only.
+- **Closing with a job running, and opening a project over work (changes behaviour):** the window now asks first: stop the job, leave it running or do not close; and before a project replaces the drawing and the settings of the window.
 - **Drawings cut differently from what they show:** a spline of a DXF with control points and fit points is cut along its curve, and one with only fit points is drawn as a curve through them (both used to be straight lines, with no word of it); a part drawn with loose lines that meet is laid out by **Nest** as one part; an SVG with a `viewBox` and no width or height says what size it is read as. Tests in `tests/files_and_drawings.rs`.
 - **A file that is there was written over at once (changes behaviour):** the export of a program, a file of objects and the nesting result from the window now say that the file exists and write it only when the order is given again; the temporary file used while writing no longer takes the name of a file of yours.
 - **Saving a project dropped the picture with no word of it:** the window now says that the picture is not kept in the project.

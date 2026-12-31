@@ -1528,6 +1528,15 @@ impl std::fmt::Debug for ServerJob {
     }
 }
 
+/// A stop of the machine that is being sent.
+struct MachineStop(server::MachineStop);
+
+impl std::fmt::Debug for MachineStop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MachineStop")
+    }
+}
+
 /// The state of the whole window.
 #[derive(Debug)]
 pub struct Window {
@@ -1620,6 +1629,8 @@ pub struct Window {
     pub server_job: Option<ServerJob>,
     /// The name and the text of the program that was last sent.
     server_asked: Option<(String, String)>,
+    /// The emergency stop of the machine that was asked for with no job of its own followed.
+    machine_stop: Option<MachineStop>,
     /// The login of the panel of the server, kept in memory: the job that is sent uses it when the settings give no token.
     pub login: LoginStore,
     /// The person ticked the box that says that the program that is open is sent as it is (it is asked again for every program that is opened).
@@ -1710,6 +1721,7 @@ impl Window {
             material_delete_armed: None,
             server_job: None,
             server_asked: None,
+            machine_stop: None,
             login: LoginStore::new(),
             send_opened_confirmed: false,
             common_id: None,
@@ -3133,6 +3145,7 @@ impl Window {
         match self.server_program() {
             Ok((name, text)) => {
                 self.server_asked = Some((name.clone(), text.clone()));
+                self.machine_stop = None;
                 self.server_job = Some(ServerJob(start(&name, &text)));
                 self.status = Status::ServerSent(name.clone());
                 self.note_in_journal(&name, &text, "auto: send asked");
@@ -3187,11 +3200,24 @@ impl Window {
         self.server_job
             .as_ref()
             .is_some_and(|j| j.0.snapshot().stop_unanswered)
+            || self.machine_stop.as_ref().is_some_and(|m| {
+                let s = m.0.snapshot();
+                !s.over && s.error.is_some()
+            })
     }
 
     /// A stop was asked for the followed job and the server has not taken it, so it is still being sent: it would be lost with the program.
     pub fn server_stop_pending(&self) -> bool {
         self.server_job.as_ref().is_some_and(|j| j.0.stop_pending())
+            || self
+                .machine_stop
+                .as_ref()
+                .is_some_and(|m| !m.0.snapshot().over)
+    }
+
+    /// The stop can be asked for: a job is followed, or the settings say where the machine is.
+    pub fn server_can_stop(&self) -> bool {
+        self.server_active() || self.server_configured()
     }
 
     /// The followed job is held.
@@ -3214,21 +3240,48 @@ impl Window {
         }
     }
 
-    /// The emergency stop of the job on the server: it ends at once and the machine is latched until an administrator releases it.
-    pub fn server_stop(&self) {
-        if let Some(j) = &self.server_job {
-            j.0.stop();
+    /// The emergency stop: of the job that is followed, or else of the machine of the settings, whoever started what it does. It ends at once and the machine is latched until an
+    /// administrator releases it.
+    pub fn server_stop(&mut self) {
+        if self.server_active() {
+            if let Some(j) = &self.server_job {
+                j.0.stop();
+            }
+            return;
         }
+        if !self.server_configured() {
+            return;
+        }
+        if let Some(client) = self.server_client() {
+            self.server_stop_with(|| server::MachineStop::start(&client));
+        }
+    }
+
+    /// As `server_stop` with no job followed, with the stop made by the caller (a server in memory for the tests).
+    pub fn server_stop_with(&mut self, start: impl FnOnce() -> server::MachineStop) {
+        self.machine_stop = Some(MachineStop(start()));
     }
 
     /// What the server says of the job that is followed, in the language of the window: its state and how far it is, why the following ended when it did not end with the job, and the latch of the
     /// machine after an emergency stop.
     pub fn server_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if let Some(stop) = &self.machine_stop {
+            let s = stop.0.snapshot();
+            if s.over {
+                lines.push(Msg::MachineStopTaken.tr(self.lang).to_string());
+            } else if let Some(e) = &s.error {
+                lines.push(fill(Msg::ServerError.tr(self.lang), &[e]));
+                lines.push(Msg::ServerStopUnanswered.tr(self.lang).to_string());
+            }
+            if s.latched == Some(true) {
+                lines.push(Msg::ServerLatched.tr(self.lang).to_string());
+            }
+        }
         let Some(job) = &self.server_job else {
-            return Vec::new();
+            return lines;
         };
         let snap = job.0.snapshot();
-        let mut lines = Vec::new();
         match &snap.info {
             Some(i) => lines.push(fill(
                 Msg::ServerJob.tr(self.lang),
@@ -7248,6 +7301,35 @@ hatch_cross = on
             );
             server::Follow::start_over(conn, name.to_string(), gcode.to_string())
         }
+    }
+
+    fn sim_conn(sim: &server::sim::LaserSim) -> server::Conn {
+        let mut link = eh3d_serverclient::Settings::default();
+        link.set("server_address", "10.0.0.2:18200").unwrap();
+        link.set("server_token", "op").unwrap();
+        link.set("server_machine", "laser-1").unwrap();
+        link.set("server_retries", "0").unwrap();
+        server::Conn::over(
+            eh3d_serverclient::Client::new(link, Box::new(sim.clone())),
+            "laser-1",
+            eh3d_serverclient::Lang::En,
+        )
+    }
+
+    #[test]
+    fn the_stop_reaches_a_machine_whose_job_the_window_did_not_start() {
+        let sim = server::sim::LaserSim::new("op", "adm");
+        sim.slow_jobs();
+        sim_conn(&sim).send("other.nc", "G21\nG90\nM5\n").unwrap();
+        let mut w = Window::new(Lang::En);
+        assert!(!w.server_can_stop());
+        let other = sim.clone();
+        w.server_stop_with(move || server::MachineStop::start_over(move |_| sim_conn(&other)));
+        wait_for(&w, |w| !w.server_stop_pending());
+        assert!(sim.latched());
+        assert!(w
+            .server_lines()
+            .contains(&Msg::MachineStopTaken.tr(Lang::En).to_string()));
     }
 
     #[test]

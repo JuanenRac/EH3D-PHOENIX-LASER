@@ -139,6 +139,8 @@ struct App {
     leave_asking: bool,
     /// The window is closing and no question holds it.
     leaving: bool,
+    /// A project that waits for the person to say that it may replace the work of the window.
+    replace_ask: Option<PathBuf>,
 }
 
 impl App {
@@ -187,6 +189,7 @@ impl App {
             camera_picture: None,
             notice: notice::Notice::default(),
             leave_asking: false,
+            replace_ask: None,
             leaving: false,
         }
     }
@@ -603,6 +606,7 @@ impl App {
             has_done: self.win.done.is_some(),
             can_send: self.win.can_send(),
             server_active: self.win.server_active(),
+            can_stop: self.win.server_can_stop(),
         }
     }
 
@@ -622,6 +626,13 @@ impl App {
 
     /// Opens a file by what it is (a file of settings, a picture, a drawing, a program) and works the result out.
     fn open_path(&mut self, path: &Path) {
+        let is_project = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("eh3d"));
+        if is_project && self.win.has_work() {
+            self.replace_ask = Some(path.to_path_buf());
+            return;
+        }
         let is_settings = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("cfg"));
@@ -2442,6 +2453,43 @@ impl App {
         );
     }
 
+    /// Asks before a project takes the place of the work of the window.
+    fn replace_window(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.replace_ask.clone() else {
+            return;
+        };
+        let lang = self.win.lang;
+        let mut open = false;
+        let mut close = false;
+        egui::Window::new(Msg::SuiteReplace.tr(lang))
+            .id(egui::Id::unique("replace-project"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.set_max_width(440.0);
+                ui.add(egui::Label::new(Msg::SuiteReplaceAsk.tr(lang)).wrap());
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    open = ui.button(Msg::SuiteReplace.tr(lang)).clicked();
+                    close = ui.button(Msg::Cancel.tr(lang)).clicked();
+                });
+            });
+        if open {
+            self.replace_project(&path);
+        } else if close {
+            self.replace_ask = None;
+        }
+    }
+
+    /// The person said that the project may replace the work.
+    fn replace_project(&mut self, path: &Path) {
+        self.replace_ask = None;
+        if self.win.run_job(Job::SuiteOpen, path) {
+            self.after_suite();
+        }
+    }
+
     fn dialog_window(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.dialog.take() else {
             return;
@@ -2449,6 +2497,9 @@ impl App {
         match show_dialog(ctx, &mut dialog, self.win.lang) {
             None => self.dialog = Some(dialog),
             Some(Outcome::Cancel) => {}
+            Some(Outcome::Pick(path)) if dialog.job == Job::SuiteOpen && self.win.has_work() => {
+                self.replace_ask = Some(path);
+            }
             Some(Outcome::Pick(path)) => {
                 if self.win.run_job(dialog.job, &path) {
                     match dialog.job {
@@ -2757,6 +2808,7 @@ impl Shell {
             app.tool_windows(&ctx);
             app.not_yet_window(&ctx);
             app.dialog_window(&ctx);
+            app.replace_window(&ctx);
             app.confirm_window(&ctx);
             app.suite_list_window(&ctx);
             app.suite_confirm_window(&ctx);

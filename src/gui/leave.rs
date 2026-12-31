@@ -3,8 +3,9 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 // GPL-3.0-or-later - see LICENSE
 // =============================================================================
-//! Closing the window while the stop of a job on the server has not arrived. The stop is sent again only as long as the program runs, so the close box of the window and Quit are held
-//! and the person chooses to keep waiting or to leave. A job on the server with no stop asked for does not depend on this window: it closes without a question and the job goes on.
+//! Closing the window while a job is followed on the server, or while a stop has not arrived. The stop is sent again only as long as the program runs, so the close box of the window
+//! and Quit are held and the person chooses to keep waiting or to leave. A job with no stop asked for goes on without this window, so the person chooses to stop it, to leave it running
+//! or not to close.
 
 use super::*;
 use eframe::egui::ViewportCommand;
@@ -17,8 +18,9 @@ impl App {
             return;
         }
         let pending = self.win.server_stop_pending();
+        let running = self.win.server_active();
         if ctx.input(|i| i.viewport().close_requested()) && !self.leaving {
-            if pending {
+            if pending || running {
                 self.leave_asking = true;
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 // the question has to be seen, also when the window was minimised
@@ -28,8 +30,8 @@ impl App {
                 self.leaving = true;
             }
         }
-        // the stop arrived, or the job is known to have ended: there is nothing left to ask, and the window stays
-        if !pending {
+        // the job is known to have ended and no stop is on its way: there is nothing left to ask, and the window stays
+        if !pending && !running {
             self.leave_asking = false;
         }
         self.leave_window(ctx);
@@ -56,6 +58,8 @@ impl App {
         let lang = self.win.lang;
         let mut wait = false;
         let mut anyway = false;
+        let mut stop = false;
+        let pending = self.win.server_stop_pending();
         egui::Window::new(Msg::LeaveTitle.tr(lang))
             .id(egui::Id::unique("leave"))
             // over the frame, as the stop button is
@@ -65,15 +69,28 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_max_width(440.0);
-                let words = egui::RichText::new(Msg::LeavePending.tr(lang)).color(DANGER);
+                let asked = if pending {
+                    Msg::LeavePending
+                } else {
+                    Msg::LeaveRunningAsk
+                };
+                let words = egui::RichText::new(asked.tr(lang)).color(DANGER);
                 ui.add(egui::Label::new(words).wrap());
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
-                    wait = ui.button(Msg::LeaveWait.tr(lang)).clicked();
-                    anyway = ui.button(Msg::LeaveAnyway.tr(lang)).clicked();
+                    if pending {
+                        wait = ui.button(Msg::LeaveWait.tr(lang)).clicked();
+                        anyway = ui.button(Msg::LeaveAnyway.tr(lang)).clicked();
+                    } else {
+                        stop = ui.button(Msg::LeaveStop.tr(lang)).clicked();
+                        anyway = ui.button(Msg::LeaveRunning.tr(lang)).clicked();
+                        wait = ui.button(Msg::LeaveKeep.tr(lang)).clicked();
+                    }
                 });
             });
-        if wait {
+        if stop {
+            self.win.server_stop();
+        } else if wait {
             self.leave_wait();
         } else if anyway {
             self.leave_anyway(ctx);
@@ -179,7 +196,7 @@ mod tests {
     #[test]
     fn the_close_box_asks_while_the_stop_has_not_arrived_and_the_window_stays_open() {
         let (mut s, ctx, _refusing) = following();
-        s.app.borrow().win.server_stop();
+        s.app.borrow_mut().win.server_stop();
         let asked = frame(&mut s, &ctx, true);
         assert!(asked.contains(&ViewportCommand::CancelClose), "{asked:?}");
         assert!(s.app.borrow().leave_asking);
@@ -211,7 +228,7 @@ mod tests {
     #[test]
     fn once_the_stop_arrives_the_question_goes_and_the_window_stays() {
         let (mut s, ctx, refusing) = following();
-        s.app.borrow().win.server_stop();
+        s.app.borrow_mut().win.server_stop();
         frame(&mut s, &ctx, true);
         assert!(s.app.borrow().leave_asking);
         refusing.store(false, Ordering::SeqCst);
@@ -223,11 +240,33 @@ mod tests {
     }
 
     #[test]
-    fn a_job_on_the_server_with_no_stop_pending_closes_without_a_question() {
+    fn the_close_box_asks_while_a_job_runs_on_the_server_and_it_can_be_left_running() {
         let (mut s, ctx, _refusing) = following();
         assert!(s.app.borrow().win.server_active());
         let asked = frame(&mut s, &ctx, true);
-        assert!(!asked.contains(&ViewportCommand::CancelClose), "{asked:?}");
+        assert!(asked.contains(&ViewportCommand::CancelClose), "{asked:?}");
+        assert!(s.app.borrow().leave_asking);
+        // not closing puts the question away
+        s.app.borrow_mut().leave_wait();
+        assert!(!frame(&mut s, &ctx, false).contains(&ViewportCommand::Close));
         assert!(!s.app.borrow().leave_asking);
+        // leaving the job running closes the window and sends no stop
+        assert!(frame(&mut s, &ctx, true).contains(&ViewportCommand::CancelClose));
+        s.app.borrow_mut().leave_anyway(&ctx);
+        let after = frame(&mut s, &ctx, true);
+        assert!(!after.contains(&ViewportCommand::CancelClose), "{after:?}");
+        assert!(!s.app.borrow().win.server_stop_pending());
+    }
+
+    #[test]
+    fn a_project_opened_over_work_is_asked_for_first() {
+        let mut app = App::build(Lang::En, None, false);
+        app.win.set_mode(Mode::Text);
+        app.win.set_words("OK".to_string());
+        assert!(app.win.compute());
+        app.open_path(std::path::Path::new("another.eh3d"));
+        assert!(app.replace_ask.is_some());
+        // the work is still there
+        assert!(app.win.done.is_some());
     }
 }
