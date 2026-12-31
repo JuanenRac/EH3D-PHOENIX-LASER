@@ -26,6 +26,7 @@ All notable changes to this project are documented here.
 - **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
 - **The refusals of the live adjustment** and of a second send came out in English only; they are in the eight languages.
 - **The check before `server vector`** did not count the kerf and the run-up that the server adds, and was not made again after the job was rebuilt.
+- **The exit code** no longer changes because a file name holds words such as `is needed`.
 
 ## [0.3.0] - Stop whatever started the job, safer files and drawings
 
