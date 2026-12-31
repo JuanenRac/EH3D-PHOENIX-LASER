@@ -441,7 +441,6 @@ EH3D-PHOENIX-LASER/
 │   ├── reqs.rs                                  tests of the register of requirements
 │   ├── more.rs                                  the G-code read back, the numbers and the grid
 │   ├── more2.rs                                 the engraving at the edge of every value
-│   ├── readings_and_exports.rs                 pictures, lengths, layer names, post-processors and the frame read and written as they are
 │   ├── rapid_power.rs                           no rapid move with a power still set
 │   ├── camera_bed.rs                            the camera calibration on simulated pictures
 │   ├── macros.rs                                what a macro may say, and the theme for orange goggles

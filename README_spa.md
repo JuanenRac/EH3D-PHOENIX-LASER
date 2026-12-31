@@ -441,7 +441,6 @@ EH3D-PHOENIX-LASER/
 │   ├── reqs.rs                                  pruebas del registro de requisitos
 │   ├── more.rs                                  el G-code releído, los números y la rejilla
 │   ├── more2.rs                                 el grabado en el borde de cada valor
-│   ├── readings_and_exports.rs                 imágenes, longitudes, nombres de capas, posprocesadores y el marco, leídos y escritos como son
 │   ├── rapid_power.rs                           ningún movimiento rápido con potencia puesta
 │   ├── camera_bed.rs                            la calibración de la cámara con imágenes simuladas
 │   ├── macros.rs                                lo que puede decir una macro y el tema para gafas naranjas

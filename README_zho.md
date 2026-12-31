@@ -441,7 +441,6 @@ EH3D-PHOENIX-LASER/
 │   ├── reqs.rs                                  需求登记表的测试
 │   ├── more.rs                                  回读 G 代码、数字和网格
 │   ├── more2.rs                                 每个值边界上的雕刻
-│   ├── readings_and_exports.rs                 图片、长度、图层名称、后处理器和边框按原样读写
 │   ├── rapid_power.rs                           快速移动时不带功率
 │   ├── camera_bed.rs                            用模拟图片进行的相机标定
 │   ├── macros.rs                                宏允许的内容以及橙色护目镜主题

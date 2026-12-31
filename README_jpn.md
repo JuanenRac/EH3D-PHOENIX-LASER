@@ -441,7 +441,6 @@ EH3D-PHOENIX-LASER/
 │   ├── reqs.rs                                  要件一覧のテスト
 │   ├── more.rs                                  G コードの読み戻し、数値、格子
 │   ├── more2.rs                                 各値の限界での彫刻
-│   ├── readings_and_exports.rs                 画像、長さ、レイヤー名、ポストプロセッサー、フレームを正しく読み書きする
 │   ├── rapid_power.rs                           出力を設定したままの高速移動なし
 │   ├── camera_bed.rs                            模擬画像によるカメラ校正
 │   ├── macros.rs                                マクロに書ける内容と、オレンジ色のメガネ用テーマ

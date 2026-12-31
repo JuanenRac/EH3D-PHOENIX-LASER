@@ -441,7 +441,6 @@ EH3D-PHOENIX-LASER/
 │   ├── reqs.rs                                  test del registro dei requisiti
 │   ├── more.rs                                  il G-code riletto, i numeri e la griglia
 │   ├── more2.rs                                 l'incisione al limite di ogni valore
-│   ├── readings_and_exports.rs                 immagini, lunghezze, nomi dei livelli, post-processori e cornice, letti e scritti come sono
 │   ├── rapid_power.rs                           nessun movimento rapido con potenza impostata
 │   ├── camera_bed.rs                            la calibrazione della telecamera su immagini simulate
 │   ├── macros.rs                                che cosa può dire una macro e il tema per occhiali arancioni
