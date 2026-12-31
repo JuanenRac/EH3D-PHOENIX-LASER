@@ -890,13 +890,38 @@ pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 /// As `write_atomic`, for bytes that are not text (a picture).
 pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     crate::pathlist::check_write(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let tmp = PathBuf::from(format!("{}.tmp", path.display()));
-    std::fs::write(&tmp, bytes)
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let (tmp, mut file) = create_beside(path).map_err(fail)?;
+    let written = std::io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all());
+    drop(file);
+    written
         .and_then(|()| std::fs::rename(&tmp, path))
         .map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
-            format!("{}: {e}", path.display())
+            fail(e)
         })
+}
+
+/// A new file beside `path` to write into before it takes its name; a file that is there already is left alone.
+fn create_beside(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    loop {
+        let tmp = PathBuf::from(format!(
+            "{}.{}-{}.tmp",
+            path.display(),
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// True when two paths name the same file (compared once resolved; by their text when one does not exist yet).
@@ -4400,8 +4425,8 @@ impl Window {
             self.status = Status::Failed(e);
             return false;
         }
-        if self.outside.refuse_once(path) {
-            self.status = Status::Failed(crate::outside::refusal(path, self.lang));
+        if let Some(why) = self.outside.refuse_write(path, self.lang) {
+            self.status = Status::Failed(why);
             return false;
         }
         match write_atomic(path, &text) {

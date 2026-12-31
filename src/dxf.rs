@@ -11,7 +11,7 @@
 
 use crate::flatten::{bulge_arc, circle_arc, wrap_degrees};
 use crate::vconfig::TextAlign;
-use crate::vector::{Collector, Drawing, Pt, ReadOptions, Source};
+use crate::vector::{dist, Collector, Drawing, Pt, ReadOptions, Source};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 use std::rc::Rc;
@@ -580,12 +580,15 @@ impl Reader<'_> {
                 }
             }
             "SPLINE" => {
-                let pts = self.spline(g);
+                let closed = float(g, 70).is_some_and(|f| (f as i64) & 1 == 1);
+                let (pts, note) = self.spline(g, closed);
                 if pts.len() < 2 {
                     self.col.warn("a SPLINE that cannot be read was skipped");
                     return Ok(());
                 }
-                let closed = float(g, 70).is_some_and(|f| (f as i64) & 1 == 1);
+                if let Some(note) = note {
+                    self.col.warn(note);
+                }
                 self.emit(&layer, color.as_deref(), pts, closed)?;
             }
             "ELLIPSE" => self.ellipse(g, &layer, color.as_deref())?,
@@ -1479,8 +1482,9 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// The points of a spline: through its fit points when it has them, otherwise the curve of its control points and knots (rational when it has weights).
-    fn spline(&self, g: &[Group]) -> Vec<Pt> {
+    /// The points of a spline and what has to be said about them: the curve of its control points and knots (rational when it has weights), which is exact; with no usable knots, a
+    /// smooth curve through its fit points; with neither, its control points joined with straight lines.
+    fn spline(&self, g: &[Group], closed: bool) -> (Vec<Pt>, Option<&'static str>) {
         let u = self.unit;
         let pair = |cx: i32, cy: i32| -> Vec<Pt> {
             // the groups of one code come in order, and the x of a point is followed by its y
@@ -1492,9 +1496,6 @@ impl Reader<'_> {
                 .collect()
         };
         let fit = pair(11, 21);
-        if fit.len() >= 2 {
-            return fit;
-        }
         let ctrl = pair(10, 20);
         let degree = float(g, 71).map_or(3, |d| d.max(1.0) as usize);
         let knots = all_floats(g, 40);
@@ -1509,7 +1510,11 @@ impl Reader<'_> {
         };
         let sorted = knots.windows(2).all(|w| w[0] <= w[1]);
         if n <= degree || knots.len() != n + degree + 1 || !sorted || knots[n] <= knots[degree] {
-            return ctrl;
+            if fit.len() >= 2 {
+                let curve = curve_through(&fit, closed, self.tol(), self.max_seg());
+                return (curve, Some(SPLINE_THROUGH_FIT_POINTS));
+            }
+            return (ctrl, Some(SPLINE_STRAIGHT));
         }
         let (t0, t1) = (knots[degree], knots[n]);
         let pieces = (n * 16).clamp(8, self.max_seg().max(8));
@@ -1522,8 +1527,68 @@ impl Reader<'_> {
             };
             out.push(de_boor(&ctrl, &weights, &knots, degree, t));
         }
-        out
+        (out, None)
     }
+}
+
+/// The note of a spline that gives only the points it goes through.
+pub const SPLINE_THROUGH_FIT_POINTS: &str = "a SPLINE with only fit points was drawn as a smooth curve through them: check its shape before cutting";
+
+/// The note of a spline whose curve cannot be worked out.
+pub const SPLINE_STRAIGHT: &str = "a SPLINE with no usable knots and no fit points was drawn as straight lines between its control points: check its shape before cutting";
+
+/// A smooth curve (centripetal Catmull-Rom) that goes through every point, cut into pieces no farther than about `tol` from it and no more than `max` for each pair of points.
+fn curve_through(fit: &[Pt], closed: bool, tol: f64, max: usize) -> Vec<Pt> {
+    let mut pts: Vec<Pt> = fit.to_vec();
+    pts.dedup_by(|a, b| dist(*a, *b) <= 1e-9);
+    // a closed spline does not repeat its first point at the end
+    if closed && pts.len() > 2 && dist(pts[0], pts[pts.len() - 1]) <= 1e-9 {
+        pts.pop();
+    }
+    let n = pts.len();
+    if n < 3 {
+        return pts;
+    }
+    let mirror = |a: Pt, b: Pt| (2.0 * a.0 - b.0, 2.0 * a.1 - b.1);
+    let spans = if closed { n } else { n - 1 };
+    let mut out = vec![pts[0]];
+    for k in 0..spans {
+        let (p1, p2) = (pts[k], pts[(k + 1) % n]);
+        let p0 = if closed || k > 0 {
+            pts[(k + n - 1) % n]
+        } else {
+            mirror(p1, p2)
+        };
+        let p3 = if closed || k + 2 < n {
+            pts[(k + 2) % n]
+        } else {
+            mirror(p2, p1)
+        };
+        let knot = |a: Pt, b: Pt| dist(a, b).sqrt().max(1e-6);
+        let t1 = knot(p0, p1);
+        let t2 = t1 + knot(p1, p2);
+        let t3 = t2 + knot(p2, p3);
+        let mix = |a: Pt, b: Pt, ta: f64, tb: f64, t: f64| {
+            let f = (t - ta) / (tb - ta);
+            (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
+        };
+        // the sagitta of a piece falls with the square of the number of pieces
+        let pieces = ((dist(p1, p2) / tol.max(1e-3)).sqrt().ceil() as usize).clamp(4, max.max(4));
+        for i in 1..=pieces {
+            let t = t1 + (t2 - t1) * i as f64 / pieces as f64;
+            let a1 = mix(p0, p1, 0.0, t1, t);
+            let a2 = mix(p1, p2, t1, t2, t);
+            let a3 = mix(p2, p3, t2, t3, t);
+            let b1 = mix(a1, a2, 0.0, t2, t);
+            let b2 = mix(a2, a3, t1, t3, t);
+            out.push(mix(b1, b2, t1, t2, t));
+        }
+    }
+    if closed {
+        // the first point closes the shape by itself
+        out.pop();
+    }
+    out
 }
 
 /// The point of a spline at the parameter `t` (the algorithm of de Boor, in homogeneous coordinates so that the weights are taken into account).
@@ -1897,7 +1962,10 @@ mod tests {
         let d = read(&entities(
             "0\nSPLINE\n8\n0\n70\n0\n71\n3\n74\n3\n11\n0\n21\n0\n11\n5\n21\n5\n11\n9\n21\n0\n",
         ));
-        assert_eq!(d.shapes[0].pts, vec![(0.0, 0.0), (5.0, 5.0), (9.0, 0.0)]);
+        let pts = &d.shapes[0].pts;
+        for p in [(0.0, 0.0), (5.0, 5.0), (9.0, 0.0)] {
+            assert!(pts.iter().any(|q| close(*q, p)), "{pts:?}");
+        }
     }
 
     #[test]

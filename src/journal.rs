@@ -207,7 +207,7 @@ pub fn auto_note(
 }
 
 /// The words of the answers of the command, in the order of [`Lang::ALL`].
-const WORDS: [[&str; 8]; 7] = [
+const WORDS: [[&str; 8]; 8] = [
     [
         "noted in the journal",
         "anotado en el diario",
@@ -278,6 +278,16 @@ const WORDS: [[&str; 8]; 7] = [
         "每一行只表示某人所记录的内容，并不证明已经加工。",
         "Uma linha diz o que uma pessoa anotou, não que algo tenha sido queimado.",
     ],
+    [
+        "every line of this program says that it failed the check",
+        "todas las líneas de este programa dicen que no pasó la comprobación",
+        "jede Zeile zu diesem Programm sagt, dass es die Prüfung nicht bestanden hat",
+        "toutes les lignes de ce programme disent qu'il a échoué à la vérification",
+        "tutte le righe di questo programma dicono che non ha superato il controllo",
+        "このプログラムの行はすべて検査に不合格と記録されています",
+        "该程序的所有记录都表明它未通过检查",
+        "todas as linhas deste programa dizem que não passou a verificação",
+    ],
 ];
 
 /// A sentence of the command.
@@ -290,6 +300,7 @@ pub enum Word {
     Missing,
     Empty,
     Reminder,
+    OnlyFailed,
 }
 
 impl Word {

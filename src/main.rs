@@ -1677,6 +1677,13 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
     if (sub != "write" && !wanted.is_empty()) || (sub != "read" && save.is_some()) {
         return Err("--set is for write and --save is for read".into());
     }
+    if let (Some(save), Some(config)) = (&save, &config) {
+        if same_file(Path::new(save), Path::new(config)) {
+            return Err(format!(
+                "{save}: it is the file of settings; the listing is not written over it"
+            ));
+        }
+    }
     if sub == "read" && (confirm.write || confirm.dangerous) {
         return Err("--confirm-write and --confirm-dangerous are for write and laser-mode".into());
     }
@@ -2618,7 +2625,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                     server::MAX_MATERIAL_TEST_BYTES
                 ));
             }
-            let body = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            let body = pathlist::read_text(path).map_err(|e| format!("{path}: {e}"))?;
             let kept = conn.add_material_test(&body).map_err(told)?;
             println!("kept: {kept}");
         }
@@ -3488,8 +3495,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let threshold = threshold_word
                 .map(|v| num(&v, "--threshold"))
                 .transpose()?
-                .unwrap_or(material_threshold)
-                .clamp(0.0, 255.0) as u8;
+                .unwrap_or(material_threshold);
+            if !(0.0..=255.0).contains(&threshold) {
+                return Err("--threshold is from 0 to 255".into());
+            }
+            let threshold = threshold as u8;
             // how the lines are burnt: the settings file, then the command line
             let mut raster = limits.raster;
             let gray_flag = switch(&mut args, "--grayscale");

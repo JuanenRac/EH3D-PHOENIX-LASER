@@ -130,25 +130,110 @@ fn inside(poly: &[Pt], p: Pt) -> bool {
     c
 }
 
+/// How near the ends of two strokes are to be one line of the same outline, in mm.
+const LOOSE_END_MM: f64 = 0.01;
+
+/// The most open strokes whose ends are compared with each other (the search is quadratic).
+const MAX_LOOSE: usize = 4_000;
+
+/// The outlines drawn with loose strokes (a square made of four lines): for the first stroke of each, the strokes that make it and the closed line they draw.
+fn loops_of(shapes: &[Shape]) -> std::collections::BTreeMap<usize, (Vec<usize>, Vec<Pt>)> {
+    let mut found = std::collections::BTreeMap::new();
+    let open: Vec<usize> = (0..shapes.len())
+        .filter(|&i| !shapes[i].closed && shapes[i].pts.len() >= 2)
+        .collect();
+    if open.len() > MAX_LOOSE {
+        return found;
+    }
+    let ends = |i: usize| [shapes[i].pts[0], shapes[i].pts[shapes[i].pts.len() - 1]];
+    let meet = |a: usize, b: usize| {
+        ends(a).iter().any(|p| {
+            ends(b)
+                .iter()
+                .any(|q| (p.0 - q.0).hypot(p.1 - q.1) <= LOOSE_END_MM)
+        })
+    };
+    let mut taken = vec![false; open.len()];
+    for seed in 0..open.len() {
+        if taken[seed] {
+            continue;
+        }
+        taken[seed] = true;
+        let mut group = vec![open[seed]];
+        let mut next = 0;
+        while next < group.len() {
+            for k in 0..open.len() {
+                if !taken[k] && meet(group[next], open[k]) {
+                    taken[k] = true;
+                    group.push(open[k]);
+                }
+            }
+            next += 1;
+        }
+        group.sort_unstable();
+        let contours = group
+            .iter()
+            .map(|&i| crate::order::Contour {
+                pts: shapes[i].pts.clone(),
+                closed: false,
+            })
+            .collect();
+        let joined = crate::order::join(contours, LOOSE_END_MM, MAX_LOOSE);
+        if let [one] = joined.as_slice() {
+            if one.closed && one.pts.len() >= 3 {
+                found.insert(group[0], (group, one.pts.clone()));
+            }
+        }
+    }
+    found
+}
+
+/// The line that stands for the part of the stroke `r` in a layout by outlines: the loop its loose strokes draw, or the stroke itself.
+fn outline_points(
+    shapes: &[Shape],
+    loops: &std::collections::BTreeMap<usize, (Vec<usize>, Vec<Pt>)>,
+    r: usize,
+) -> (Vec<Pt>, bool) {
+    match loops.get(&r) {
+        Some((_, ring)) => (ring.clone(), true),
+        None => (shapes[r].pts.clone(), shapes[r].closed),
+    }
+}
+
 /// For each stroke, the part it belongs to: a closed stroke that lies inside another one belongs to the smallest one that holds it, and an open stroke belongs to the part that holds
-/// its first point (or to a part of its own).
+/// its first point (or to a part of its own). Loose strokes that draw a closed line together are one outline.
 fn parts_of(shapes: &[Shape]) -> Vec<usize> {
-    let boxes: Vec<Option<Box2>> = shapes.iter().map(box_of).collect();
+    let loops = loops_of(shapes);
+    let mut leader: Vec<usize> = (0..shapes.len()).collect();
+    for (&first, (members, _)) in &loops {
+        for &i in members {
+            leader[i] = first;
+        }
+    }
+    let ring = |i: usize| loops.get(&i).map_or(&shapes[i].pts, |(_, ring)| ring);
+    let closes = |i: usize| shapes[i].closed || loops.contains_key(&i);
+    let boxes: Vec<Option<Box2>> = (0..shapes.len())
+        .map(|i| bounds_of(ring(i).iter().copied()).map(|(lo, hi)| Box2 { lo, hi }))
+        .collect();
     let area = |i: usize| boxes[i].map_or(0.0, |b| b.w() * b.h());
     let mut parent: Vec<Option<usize>> = vec![None; shapes.len()];
     for i in 0..shapes.len() {
+        if leader[i] != i {
+            parent[i] = Some(leader[i]);
+            continue;
+        }
         let Some(bi) = boxes[i] else { continue };
         let mut best: Option<usize> = None;
         for j in 0..shapes.len() {
-            if i == j || !shapes[j].closed || shapes[j].pts.len() < 3 {
+            if i == j || leader[j] != j || !closes(j) || ring(j).len() < 3 {
                 continue;
             }
             let Some(bj) = boxes[j] else { continue };
             // an outline holds a stroke when its box holds the box of the stroke, it is the larger one, and the first point of the stroke is inside
-            let larger = area(j) > area(i) || (area(j) == area(i) && j < i && shapes[i].closed);
+            let larger = area(j) > area(i) || (area(j) == area(i) && j < i && closes(i));
             if larger
                 && bj.contains_box(&bi)
-                && inside(&shapes[j].pts, shapes[i].pts[0])
+                && inside(ring(j), ring(i)[0])
                 && best.is_none_or(|b| area(j) < area(b))
             {
                 best = Some(j);
@@ -841,6 +926,7 @@ fn nest_shapes(
         s.sheet_w_mm - 2.0 * s.margin_mm,
         s.sheet_h_mm - 2.0 * s.margin_mm,
     );
+    let loops = loops_of(&drawing.shapes);
     // the outline of each part, with its lower left corner at the origin, and the box of the whole part
     struct Part {
         root: usize,
@@ -858,10 +944,10 @@ fn nest_shapes(
         let Some((lo, hi)) = bounds_of(pts) else {
             continue;
         };
-        let sh = &drawing.shapes[*r];
+        let (line, closed) = outline_points(&drawing.shapes, &loops, *r);
         let outline = Outline::new(
-            sh.pts.iter().map(|p| (p.0 - lo.0, p.1 - lo.1)).collect(),
-            sh.closed,
+            line.iter().map(|p| (p.0 - lo.0, p.1 - lo.1)).collect(),
+            closed,
         );
         parts.push(Part {
             root: *r,
@@ -994,9 +1080,13 @@ fn nest_shapes(
         }
     }
     verify_shapes(&out, &placed.iter().map(|p| p.0).collect::<Vec<_>>(), s)?;
+    let laid_loops = loops_of(&out.shapes);
     let outlines: Vec<Outline> = placed
         .iter()
-        .map(|(r, _, _)| Outline::new(out.shapes[*r].pts.clone(), out.shapes[*r].closed))
+        .map(|(r, _, _)| {
+            let (line, closed) = outline_points(&out.shapes, &laid_loops, *r);
+            Outline::new(line, closed)
+        })
         .collect();
     let used = bounds_of(
         placed
@@ -1039,9 +1129,13 @@ pub fn verify_shapes(drawing: &Drawing, roots: &[usize], s: &NestSettings) -> Re
             }
         }
     }
+    let loops = loops_of(&drawing.shapes);
     let outlines: Vec<Outline> = roots
         .iter()
-        .map(|r| Outline::new(drawing.shapes[*r].pts.clone(), drawing.shapes[*r].closed))
+        .map(|r| {
+            let (line, closed) = outline_points(&drawing.shapes, &loops, *r);
+            Outline::new(line, closed)
+        })
         .collect();
     for (i, a) in outlines.iter().enumerate() {
         for b in &outlines[i + 1..] {

@@ -293,7 +293,7 @@ pub fn read_dump(path: &str) -> Result<grblset::Dump, String> {
             grblset::MAX_DUMP_BYTES
         ));
     }
-    let bytes = fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = pathlist::read_file(path).map_err(|e| format!("{path}: {e}"))?;
     let text =
         eh3d_phoenix_laser::vector::decode_text(&bytes).map_err(|e| format!("{path}: {e}"))?;
     grblset::parse(text).map_err(|e| format!("{path}: {e}"))
@@ -633,10 +633,16 @@ pub fn journal_job(mut args: Vec<String>) -> Result<(), String> {
                 return Err(format!("{program}: {}", journal::Word::Missing.text(lang)));
             }
             println!("{}:", journal::Word::Found.text(lang));
-            for e in found {
+            for e in &found {
                 println!("{}", entry_line(e, lang));
             }
             println!("{}", journal::Word::Reminder.text(lang));
+            if found.iter().all(|e| !e.passed) {
+                return Err(format!(
+                    "{program}: {}",
+                    journal::Word::OnlyFailed.text(lang)
+                ));
+            }
             Ok(())
         }
         "add" => {
