@@ -178,7 +178,7 @@ pub fn auto_note(
             )))
         }
         // a file that is not UTF-8 text is not a journal: it is left as it is
-        Ok(_) => std::fs::read_to_string(log).map_err(|e| said(e.to_string()))?,
+        Ok(_) => crate::pathlist::read_text(log).map_err(|e| said(e.to_string()))?,
     };
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -956,6 +956,10 @@ impl App {
     /// What is done at the start of a frame: a file dropped on the window is opened, and a project is read again when the window
     /// gets the keyboard back, so what another program changed is told.
     fn frame_start(&mut self, ctx: &egui::Context) {
+        // a job is followed by a thread of its own: the window looks at it again soon, whatever is on the screen
+        if self.win.server_active() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        }
         let focused = ctx.input(|i| i.focused);
         if focused && !self.was_focused {
             self.win.suite_refresh();
@@ -2504,9 +2508,15 @@ impl App {
     /// The person said that the project may replace the work.
     fn replace_project(&mut self, path: &Path) {
         self.replace_ask = None;
-        if self.win.run_job(Job::SuiteOpen, path) {
-            self.after_suite();
-        }
+        let path = path.to_path_buf();
+        self.off_ui(
+            move |win| win.run_job(Job::SuiteOpen, &path),
+            |app, ok| {
+                if ok {
+                    app.after_suite();
+                }
+            },
+        );
     }
 
     fn dialog_window(&mut self, ctx: &egui::Context) {
@@ -2519,24 +2529,49 @@ impl App {
             Some(Outcome::Pick(path)) if dialog.job == Job::SuiteOpen && self.win.has_work() => {
                 self.replace_ask = Some(path);
             }
+            // a drawing, a picture, a program or a project takes time to read: off the screen while a job runs, so the stop stays
+            Some(Outcome::Pick(path))
+                if matches!(
+                    dialog.job,
+                    Job::OpenImage | Job::OpenGcode | Job::SuiteOpen | Job::SuiteImport
+                ) =>
+            {
+                let job = dialog.job;
+                self.off_ui(
+                    move |win| {
+                        let ok = win.run_job(job, &path);
+                        // the work of a new picture is worked out at once
+                        if ok && job == Job::OpenImage {
+                            win.compute();
+                        }
+                        ok
+                    },
+                    move |app, ok| match job {
+                        // the window stays open so that another file can be tried
+                        _ if !ok => app.dialog = Some(dialog),
+                        Job::SuiteOpen | Job::SuiteImport => app.after_suite(),
+                        _ => app.fit_pending = true,
+                    },
+                );
+            }
             Some(Outcome::Pick(path)) => {
                 if self.win.run_job(dialog.job, &path) {
                     match dialog.job {
-                        Job::SuiteOpen | Job::SuiteSaveAs | Job::SuiteImport => {
+                        Job::SuiteSaveAs => {
                             self.after_suite();
                         }
-                        Job::SuiteExtract => {}
-                        Job::OpenImage => {
-                            // the work of the new file is worked out at once
-                            self.compute_then(|app, _| app.fit_pending = true);
-                        }
+                        // handled above
+                        Job::SuiteOpen
+                        | Job::SuiteImport
+                        | Job::SuiteExtract
+                        | Job::OpenImage
+                        | Job::OpenGcode => {}
                         Job::OpenConfig => {
                             self.token_from_keychain();
                             if self.win.vector.is_some() {
                                 self.compute_then(|_, _| ());
                             }
                         }
-                        Job::OpenGcode => self.fit_pending = true,
                         Job::OpenMaterials
                         | Job::NewMaterials
                         | Job::ExportGcode
