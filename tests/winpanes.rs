@@ -711,6 +711,8 @@ fn a_file_changed_outside_is_not_written_over_without_a_second_order() {
     // a file of objects
     let objects = dir.join("objects.cfg");
     assert!(w.save_objects(&objects), "{:?}", w.status);
+    // a file that is there is replaced when the order is given again
+    assert!(!w.save_objects(&objects));
     assert!(w.save_objects(&objects), "{:?}", w.status);
     fs::write(&objects, "# mine\n").unwrap();
     assert!(!w.save_objects(&objects));

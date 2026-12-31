@@ -592,6 +592,16 @@ fn a_drawing_over_a_limit_of_the_machine_or_a_machine_that_is_latched_is_not_sen
 }
 
 #[test]
+fn a_test_fire_the_server_did_not_do_is_not_a_success() {
+    let server = Server::start();
+    server.sim.misfire();
+    let w = Work::new(server.port, OPERATOR, "");
+    let o = w.run(&["test-fire", "--power-percent", "1", "--confirm-fire"]);
+    assert!(!o.status.success(), "{}", out(&o));
+    assert!(err(&o).contains("did not fire"), "{}", err(&o));
+}
+
+#[test]
 fn a_test_fire_needs_the_confirmation_and_the_limits_and_the_server_refuses_what_is_over_its_own() {
     let server = Server::start();
     let w = Work::new(server.port, OPERATOR, "");

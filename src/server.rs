@@ -1074,6 +1074,11 @@ impl std::fmt::Display for Failure {
 }
 
 impl Failure {
+    /// The server does no pulse outside a job on this machine: it asks for the test fire as a job.
+    pub fn wants_test_fire_job(&self) -> bool {
+        self.text.contains("\"kind\": \"test_fire\"")
+    }
+
     fn plain(text: &str) -> Failure {
         Failure {
             text: text.to_string(),
@@ -1327,6 +1332,31 @@ impl Conn {
         )?))
     }
 
+    /// The test fire of a machine whose jobs go to its real controller: a job of the kind `test_fire`, started like any other, with the authorization of its hash.
+    pub fn test_fire_job(&mut self, power_pct: f64, seconds: f64) -> Result<JobInfo, Failure> {
+        let body = format!(
+            "{{\"machine\":{},\"name\":\"test fire\",\"app\":{},\"request\":{{\"kind\":\"test_fire\",\"power_pct\":{},\"seconds\":{}}}}}",
+            quote(&self.machine),
+            quote(APP),
+            number_text(power_pct),
+            number_text(seconds)
+        );
+        self.send_body(&body)
+    }
+
+    /// The emergency stop of the machine, whatever it does and whoever started it (`emergency-stop`, open to any login); the machine stays latched until an administrator releases it.
+    pub fn emergency_stop(&mut self) -> Result<HaltAnswer, Failure> {
+        let path = format!("{}/emergency-stop", self.machine_path()?);
+        let v = self.json("POST", &path, None)?;
+        Ok(HaltAnswer {
+            outcome: text_of(&v, "outcome"),
+            latched: v
+                .get("latched")
+                .and_then(Json::as_bool)
+                .or_else(|| v.get("estop_latched").and_then(Json::as_bool)),
+        })
+    }
+
     /// The results of material tests the server keeps, the newest first, one line each; with `material`, only the ones of it.
     pub fn material_tests(&mut self, material: Option<&str>) -> Result<Vec<String>, Failure> {
         let tests = self.material_test_list(material)?;
@@ -1408,6 +1438,83 @@ impl Conn {
         let path = format!("{}/laser/release", self.machine_path()?);
         let v = self.json("POST", &path, None)?;
         Ok(v.get("released").and_then(Json::as_bool).unwrap_or(false))
+    }
+}
+
+/// What the server answers to the emergency stop of a machine.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HaltAnswer {
+    /// `stopped`, `idle`, `asked`, `not_reached`, `refused`, `error` or `no_answer`; empty when the server does not say.
+    pub outcome: String,
+    /// Whether the machine is left latched.
+    pub latched: Option<bool>,
+}
+
+impl HaltAnswer {
+    /// The order left for the machine, or there was nothing to stop.
+    pub fn taken(&self) -> bool {
+        matches!(self.outcome.as_str(), "" | "stopped" | "idle" | "asked")
+    }
+}
+
+/// What is known of a stop of the machine that no followed job stands behind.
+#[derive(Debug, Clone, Default)]
+pub struct StopState {
+    /// The server took the stop.
+    pub over: bool,
+    pub latched: Option<bool>,
+    /// Why the last attempt did not arrive.
+    pub error: Option<String>,
+}
+
+/// The emergency stop of a machine, whoever started what it does: it has a thread of its own and is sent again until the server takes it.
+pub struct MachineStop {
+    shared: Arc<Mutex<StopState>>,
+    detach: Arc<AtomicBool>,
+}
+
+impl MachineStop {
+    pub fn start(client: &Client) -> MachineStop {
+        let client = client.clone();
+        MachineStop::start_over(move |failed| client.connect_for_stop(failed))
+    }
+
+    /// As `start`, over connections made by the caller, told how many attempts have failed.
+    pub fn start_over(connect: impl Fn(u32) -> Conn + Send + 'static) -> MachineStop {
+        let shared = Arc::new(Mutex::new(StopState::default()));
+        let detach = Arc::new(AtomicBool::new(false));
+        let (s, d) = (shared.clone(), detach.clone());
+        thread::spawn(move || {
+            let mut failed = 0u32;
+            while !d.load(Ordering::SeqCst) {
+                let answer = connect(failed).emergency_stop();
+                if let Ok(mut state) = s.lock() {
+                    match answer {
+                        Ok(halt) if halt.taken() => {
+                            state.over = true;
+                            state.latched = halt.latched;
+                            state.error = None;
+                            return;
+                        }
+                        Ok(halt) => state.error = Some(halt.outcome),
+                        Err(why) => state.error = Some(why.text),
+                    }
+                }
+                failed = failed.saturating_add(1);
+                thread::sleep(Duration::from_millis(POLL_MS));
+            }
+        });
+        MachineStop { shared, detach }
+    }
+
+    pub fn snapshot(&self) -> StopState {
+        self.shared.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+}
+
+impl Drop for MachineStop {
+    fn drop(&mut self) {
+        self.detach.store(true, Ordering::SeqCst);
     }
 }
 
@@ -1560,6 +1667,14 @@ impl Follow {
         self.stop.store(true, Ordering::SeqCst);
     }
 
+    /// The stop of this job, apart from the follower.
+    pub fn stopper(&self) -> StopHandle {
+        StopHandle {
+            stop: self.stop.clone(),
+            shared: self.shared.clone(),
+        }
+    }
+
     /// A stop was asked for, the server has not taken it yet and the job is not known to have ended.
     pub fn stop_pending(&self) -> bool {
         self.stop.load(Ordering::SeqCst) && !is_over(&self.shared)
@@ -1574,6 +1689,25 @@ impl Follow {
             speed,
             settings: Box::new(settings.clone()),
         });
+    }
+}
+
+/// The stop of a followed job, to be asked for from a screen that does not hold the follower.
+pub struct StopHandle {
+    stop: Arc<AtomicBool>,
+    shared: Arc<Mutex<Snapshot>>,
+}
+
+impl StopHandle {
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+
+    /// A stop was asked for and nothing says yet that it reached the machine.
+    pub fn unanswered(&self) -> bool {
+        self.shared
+            .lock()
+            .is_ok_and(|s| s.stop_unanswered && !s.over)
     }
 }
 
@@ -1831,6 +1965,8 @@ pub mod sim {
         seen: Vec<String>,
         bodies: Vec<String>,
         fires: Vec<(f64, f64)>,
+        /// The next test fires are answered as not done.
+        misfires: bool,
     }
 
     /// The server in memory. Clones share the same state, so a test keeps one to look at and gives the other to the client.
@@ -1880,6 +2016,7 @@ pub mod sim {
                 slow: false,
                 bodies: Vec::new(),
                 fires: Vec::new(),
+                misfires: false,
             })))
         }
 
@@ -1905,6 +2042,11 @@ pub mod sim {
         /// The test fires the server did, as (percent of power, seconds).
         pub fn fires(&self) -> Vec<(f64, f64)> {
             self.state().fires.clone()
+        }
+
+        /// Makes the server answer a test fire as one it did not do.
+        pub fn misfire(&self) {
+            self.state().misfires = true;
         }
 
         /// Whether an emergency stop holds the machine.
@@ -2059,6 +2201,21 @@ pub mod sim {
                     ),
                 );
             }
+            if method == "POST" && path == format!("{own}/emergency-stop") {
+                let mut was_busy = false;
+                for job in st.jobs.iter_mut() {
+                    if matches!(job.state, "queued" | "running" | "paused") {
+                        was_busy |= job.state != "queued";
+                        job.state = "cancelled";
+                    }
+                }
+                st.latched = true;
+                let outcome = if was_busy { "stopped" } else { "idle" };
+                return answer(
+                    200,
+                    format!("{{\"ok\":true,\"outcome\":\"{outcome}\",\"latched\":true}}"),
+                );
+            }
             if method == "POST" && path == format!("{own}/laser/release") {
                 if !is_admin {
                     return refusal(403, "forbidden", "");
@@ -2100,6 +2257,12 @@ pub mod sim {
                         422,
                         "test_fire_refused",
                         "a test fire may use 1 percent at the most (test_fire_max_pct)",
+                    );
+                }
+                if st.misfires {
+                    return answer(
+                        200,
+                        format!("{{\"fired\":false,\"power_pct\":{pct},\"seconds\":{seconds}}}"),
                     );
                 }
                 st.fires.push((pct, seconds));
@@ -3544,6 +3707,21 @@ mod authorization_tests {
                 .lock()
                 .unwrap()
                 .push(format!("{} {}", r.method, r.path));
+            if r.path.ends_with("/laser/test-fire") {
+                return Ok(sc::Reply {
+                    status: 422,
+                    body: "{\"error\":\"bad_plugin_request\",\"detail\":\"a test fire goes as a job ({\\\"kind\\\": \\\"test_fire\\\"})\"}".to_string(),
+                });
+            }
+            // the stand-in makes its jobs of a program only
+            if r.body
+                .as_deref()
+                .is_some_and(|b| b.contains("\"test_fire\""))
+            {
+                let mut plain = r.clone();
+                plain.body = Some(job_request("laser-1", "test fire", PROGRAM));
+                return sc::Transport::send(self, &plain);
+            }
             if r.path.ends_with("/authorize") {
                 self.authorised.store(true, Ordering::SeqCst);
                 return Ok(sc::Reply {
@@ -3624,6 +3802,19 @@ mod authorization_tests {
             !asked.contains("/start") && !asked.contains("/authorize"),
             "{asked}"
         );
+    }
+
+    #[test]
+    fn a_test_fire_on_a_real_controller_goes_as_a_job_the_person_authorises() {
+        let real = real(false);
+        let mut c = over(&real);
+        let why = c.test_fire(1.0, 0.1).unwrap_err();
+        assert!(why.wants_test_fire_job(), "{}", why.text);
+        assert!(c.test_fire_job(1.0, 0.1).is_err());
+        assert_eq!(c.asked_authorization(), Some(HASH));
+        let mut c = over(&real);
+        c.approve(HASH);
+        assert_eq!(c.test_fire_job(1.0, 0.1).unwrap().state, "running");
     }
 
     #[test]

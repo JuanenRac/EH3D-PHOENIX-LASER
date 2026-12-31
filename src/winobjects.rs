@@ -239,8 +239,8 @@ impl Window {
             self.status = Status::SameFile(path.display().to_string());
             return false;
         }
-        if self.outside.refuse_once(path) {
-            self.status = Status::Failed(crate::outside::refusal(path, self.lang));
+        if let Some(why) = self.outside.refuse_write(path, self.lang) {
+            self.status = Status::Failed(why);
             return false;
         }
         match write_atomic(path, &objects::to_text(&self.settings.objects)) {

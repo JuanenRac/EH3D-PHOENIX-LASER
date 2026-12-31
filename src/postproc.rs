@@ -204,7 +204,8 @@ impl Post {
         if meta.len() > MAX_POST_BYTES {
             return Err(format!("{}: the file is too large", path.display()));
         }
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let text =
+            crate::pathlist::read_text(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Post::from_text(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 

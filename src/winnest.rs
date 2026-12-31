@@ -162,11 +162,15 @@ impl Window {
             Ok(m) => m,
             Err(e) => return self.nest_say(true, e),
         };
+        if let Some(why) = self.outside.refuse_write(&out, self.lang) {
+            return self.nest_say(true, why);
+        }
         let written =
             export::write(&made.drawing, format).and_then(|text| write_atomic(&out, &text));
         if let Err(e) = written {
             return self.nest_say(true, e);
         }
+        self.outside.remember(&out);
         let mut text = format!(
             "{} parts ({} turned) laid out on a sheet of {} x {} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {} as {}",
             made.parts,

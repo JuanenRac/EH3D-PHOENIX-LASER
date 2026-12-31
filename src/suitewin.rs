@@ -895,6 +895,13 @@ impl Window {
             Err(e) => return self.suite_fail(e),
         };
         let nothing_held = contents.is_empty();
+        // a project does not keep a picture: the person is told, whatever else is saved
+        if self.picture.is_some() {
+            let said = crate::lang::Msg::ProjectNoPicture.tr(self.lang).to_string();
+            if !self.warnings.contains(&said) {
+                self.warnings.push(said);
+            }
+        }
         let current = self.suite.file.clone();
         let same = current
             .as_deref()

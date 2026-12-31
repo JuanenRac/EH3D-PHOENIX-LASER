@@ -74,7 +74,7 @@ pub fn read_text(path: &Path) -> Result<String, String> {
             materials::MAX_FILE_BYTES
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("{shown}: {e}"))?;
+    let bytes = crate::pathlist::read_file(path).map_err(|e| format!("{shown}: {e}"))?;
     String::from_utf8(bytes)
         .map_err(|_| format!("{shown}: the library is not UTF-8 text, so it is not rewritten"))
 }
