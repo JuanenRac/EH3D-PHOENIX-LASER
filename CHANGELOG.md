@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **The saved token belongs to one server (changes behaviour):** the token of `[server]` kept in the keychain of the system is kept under the address of the server, so another settings file that names another server does not get it, and the login of the window is only given to the server it came from. **A token kept by an earlier version is not used:** write `server_token` in the settings file, or in the panel of the server, once more. A token saved with no server address, or with one that names no server, is removed when a server is typed in the panel of the server.
+- **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
+
 ### Before updating
 
 - **A command no longer writes over an output file that is there.** Give `--replace` to write over it. A script that writes the same file again must add it. It holds for every command that writes a program, a drawing or a picture, and nothing is written when one file of several is there. A journal, a counter, a library of materials and a project are kept up to date as before, and the window asks as before.
