@@ -607,7 +607,7 @@ fn the_top_threshold_takes_all_and_the_overscan_auto_follows_the_acceleration() 
             "--dither",
             "threshold",
             "--threshold",
-            "300",
+            "255",
             "--overscan",
             "auto",
             "--accel",
