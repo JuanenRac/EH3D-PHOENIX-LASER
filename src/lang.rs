@@ -122,6 +122,7 @@ pub fn localize_note(note: &str, lang: Lang) -> String {
     for (english, msg) in [
         (crate::dxf::SPLINE_THROUGH_FIT_POINTS, Msg::SplineFitPoints),
         (crate::dxf::SPLINE_STRAIGHT, Msg::SplineStraight),
+        (crate::dxf::TILTED_EXTRUSION, Msg::DxfTilted),
     ] {
         if note == english {
             return msg.tr(lang).to_string();
@@ -498,6 +499,7 @@ pub enum Msg {
     SvgViewBoxOnly,
     SplineFitPoints,
     SplineStraight,
+    DxfTilted,
     ProjectNoPicture,
     SuiteReplaceAsk,
     SuiteReplace,
@@ -523,7 +525,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 374] = [
+    pub const ALL: [Msg; 375] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -876,6 +878,7 @@ impl Msg {
         Msg::SvgViewBoxOnly,
         Msg::SplineFitPoints,
         Msg::SplineStraight,
+        Msg::DxfTilted,
         Msg::ProjectNoPicture,
         Msg::SuiteReplaceAsk,
         Msg::SuiteReplace,
@@ -4377,6 +4380,16 @@ impl Msg {
                 "通過点だけの SPLINE は、それらを通る滑らかな曲線として描きました：切断前に形を確認してください",
                 "只有拟合点的 SPLINE 已画成经过这些点的光滑曲线：切割前请检查形状",
                 "Uma SPLINE só com pontos de passagem foi desenhada como uma curva suave por eles: verifique a forma antes de cortar",
+            ],
+            Msg::DxfTilted => [
+                "an entity whose extrusion is tilted was drawn flat on the table: check its place and shape before cutting",
+                "una entidad con la extrusión inclinada se ha dibujado plana sobre la mesa: comprueba su sitio y su forma antes de cortar",
+                "ein Element mit geneigter Extrusion wurde flach auf den Tisch gezeichnet: Lage und Form vor dem Schneiden prüfen",
+                "une entité à extrusion inclinée a été dessinée à plat sur la table : vérifiez sa place et sa forme avant de couper",
+                "un'entità con estrusione inclinata è stata disegnata piatta sul piano: controlla posizione e forma prima di tagliare",
+                "押し出し方向が傾いた図形をテーブル上に平らに描きました。切断の前に位置と形を確認してください",
+                "挤出方向倾斜的图元已按平面绘制在台面上：切割前请检查其位置和形状",
+                "uma entidade com a extrusão inclinada foi desenhada plana sobre a mesa: verifique o lugar e a forma antes de cortar",
             ],
             Msg::SplineStraight => [
                 "a SPLINE with no usable knots and no fit points was drawn as straight lines between its control points: check its shape before cutting",

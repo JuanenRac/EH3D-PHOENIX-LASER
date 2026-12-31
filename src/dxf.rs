@@ -482,6 +482,18 @@ impl Reader<'_> {
         let (tol, max) = (self.tol(), self.max_seg());
         let mirror = Self::mirrored(g);
         let flip = |x: f64| if mirror { -x } else { x };
+        // an extrusion that leans (not straight up or down) puts the entity on a plane of its own, which is not worked out here
+        let flat_entity = matches!(
+            kind,
+            "ARC" | "CIRCLE" | "LWPOLYLINE" | "POLYLINE" | "HATCH" | "SOLID" | "INSERT"
+        );
+        if flat_entity
+            && [210, 220]
+                .iter()
+                .any(|&c| float(g, c).is_some_and(|v| v.abs() > 1e-6))
+        {
+            self.col.warn(TILTED_EXTRUSION);
+        }
         match kind.as_str() {
             "LINE" => {
                 let (Some(x1), Some(y1), Some(x2), Some(y2)) =
@@ -1534,6 +1546,9 @@ impl Reader<'_> {
 /// The note of a spline that gives only the points it goes through.
 pub const SPLINE_THROUGH_FIT_POINTS: &str = "a SPLINE with only fit points was drawn as a smooth curve through them: check its shape before cutting";
 
+/// The note of an entity on a leaning plane.
+pub const TILTED_EXTRUSION: &str = "an entity whose extrusion is tilted was drawn flat on the table: check its place and shape before cutting";
+
 /// The note of a spline whose curve cannot be worked out.
 pub const SPLINE_STRAIGHT: &str = "a SPLINE with no usable knots and no fit points was drawn as straight lines between its control points: check its shape before cutting";
 
@@ -1977,6 +1992,18 @@ mod tests {
         let pts = &d.shapes[0].pts;
         assert!(close(pts[0], (-10.0, 5.0)));
         assert!(close(*pts.last().unwrap(), (-15.0, 0.0)));
+    }
+
+    #[test]
+    fn an_arc_on_a_leaning_plane_is_said_to_be_drawn_flat() {
+        let arc =
+            "0\nARC\n8\n0\n10\n10\n20\n0\n40\n5\n50\n0\n51\n90\n210\n0.5\n220\n0\n230\n0.8660254\n";
+        let d = read(&entities(arc));
+        assert!(
+            d.warnings.iter().any(|w| w == TILTED_EXTRUSION),
+            "{:?}",
+            d.warnings
+        );
     }
 
     /// A file with the blocks given and the entities that draw them.
