@@ -7,7 +7,7 @@
 //! serial number or a mark can be burnt with no picture and no font file. A letter that the font has not is refused, never skipped, and the height, the number of characters, the power and
 //! the speed are held between limits that the settings can narrow.
 
-use crate::gcode_out::number as n;
+use crate::gcode_out::{number as n, MODES};
 use crate::vconfig::{TextAlign, TextSettings};
 
 /// The width of a letter on the lattice of the font.
@@ -760,7 +760,7 @@ pub fn program(
     }
     let s = crate::safety::spindle(m.s_max, t.power_percent);
     let feed = n(t.speed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     out.push_str(&format!(
         "(text of {} strokes, {} passes)\n",
         l.strokes.len(),

@@ -7,7 +7,7 @@
 //! penalty, so that a serial number, a web address or a short note can be burnt with no picture. It is burnt by filling the dark modules with lines. Data that does not fit in the version
 //! the settings allow, a symbol bigger than the size the settings allow, a power or a speed over the limit or work outside of the bed is refused, never cut down.
 
-use crate::gcode_out::number as n;
+use crate::gcode_out::{number as n, MODES};
 use crate::vconfig::{QrEcc, QrSettings};
 
 /// The largest version that this encoder makes.
@@ -599,7 +599,7 @@ pub fn program(
     }
     let s = crate::safety::spindle(m.s_max, q.power_percent);
     let feed = n(q.speed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     let mut notes = String::new();
     if q.invert {
         notes.push_str(", inverted");

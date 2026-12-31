@@ -539,12 +539,15 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                             format!("line {line}: G28, G30 and G53 move in the coordinates of the machine: the places in this report are the ones the program writes"),
                         );
                     }
-                    541..=593 => {
+                    540..=593 => {
+                        // G54, the usual one, ends another offset and says nothing on its own
                         other_offset = (v * 10.0).round() as i64 != 540;
-                        note(
-                            &mut p.notes,
-                            format!("line {line}: G55 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
-                        );
+                        if other_offset {
+                            note(
+                                &mut p.notes,
+                                format!("line {line}: G55 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
+                            );
+                        }
                     }
                     _ => {}
                 },
