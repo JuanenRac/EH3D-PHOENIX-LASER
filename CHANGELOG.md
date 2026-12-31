@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Before updating
+
+- A DXF written by the program numbers apart layers whose names come out the same; a post-processor description whose start turns the laser on and whose end does not turn it off is now refused; the frame with a pilot power arms at `S0` and gives the power with the first move; shapes with lengths in percent are left out; BMP and TIFF pictures with transparency can come out lighter than before. In the window, the question of a material that is already there offers to replace, to keep both or to cancel.
+
+### Added
+
+- **A material that is already there:** bringing another library in can keep both, the one that comes in as `name (2)`, from the window and with `merge --keep-both`. Eight languages.
+
+### Fixed
+
+- **Opening a file while a job runs:** the dialogs of pictures, programs and projects now read the file apart, so the stop stays on the screen; a followed job keeps the screen being drawn.
+- **A DXF mixed layers** whose names are not Latin or differ only past what the format holds.
+- **Read as something else:** a length in percent was read as zero; a binding of a layer with a `/` in its name came back as another; a transparent BMP of 32 bits came out black; a TIFF with multiplied alpha was darkened twice; a program that was opened was drawn without its units, relative moves and arcs.
+- **A layer that fills and cuts** in a project of another laser program now says that its outline is not cut.
+- **The journal:** a `server vector` job is noted, and the journal is not read outside the allowed folders.
+- **A job that stops being followed** because the server does not answer now says that it may still be running and how to stop it.
+- **Words and lists:** a cut list of notes says that there are more; the confirmation of a slower head no longer says that it is a raise; the list of what is missing, the documents about what is built and published, and the header check of the files were brought up to date.
+
 ## [0.3.0] - Stop whatever started the job, safer files and drawings
 
 ### Before updating
