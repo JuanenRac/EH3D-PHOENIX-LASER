@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **The saved token belongs to one server (changes behaviour):** the token of `[server]` kept in the keychain of the system is kept under the address of the server, so another settings file that names another server does not get it, and the login of the window is only given to the server it came from. **A token kept by an earlier version is not used:** write `server_token` in the settings file, or in the panel of the server, once more. A token saved with no server address, or with one that names no server, is removed when a server is typed in the panel of the server.
+- **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
+
 ### Fixed
 
 - **A job for the real laser could not be started from this program:** a server whose jobs go to its real controller starts them only with an authorization. The window now says so, with the program, its lines and the hash of the job, and offers **Authorise and start** (eight languages); the command line says how to give it with `--authorize HASH`. Only the job with that hash is started. A test fire on such a server still cannot be asked from here. Tried on a stand-in of the server only, never on a laser.

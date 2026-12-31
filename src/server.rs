@@ -90,7 +90,14 @@ pub fn resolve_token(
     path: &std::path::Path,
     vault: Option<&dyn sc::Vault>,
 ) -> Option<String> {
-    let loaded = sc::resolve_file_token(vault, APP, path, &s.server_token, s.server_token_keychain);
+    let loaded = sc::resolve_file_token(
+        vault,
+        APP,
+        path,
+        &s.server_address,
+        &s.server_token,
+        s.server_token_keychain,
+    );
     s.server_token = loaded.token.expose().to_string();
     loaded.warning
 }
@@ -2296,6 +2303,28 @@ mod tests {
             );
         }
         assert!(safe_segment("laser_1-b") && !safe_segment("") && !safe_segment("a.b"));
+    }
+
+    #[test]
+    fn the_token_kept_for_one_server_is_not_given_to_another() {
+        let dir = std::env::temp_dir().join(format!("phoenix-laser-two-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("laser.cfg");
+        let vault = sc::MemoryVault::default();
+        let read = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            let mut s = crate::vconfig::load(&file).unwrap().server;
+            resolve_token(&mut s, &file, Some(&vault));
+            s.server_token
+        };
+        let first = "[server]\nserver_address = 10.20.30.40:18200\n";
+        assert_eq!(
+            read(&format!("{first}server_token = tok-first\n")),
+            "tok-first"
+        );
+        assert!(read("[server]\nserver_address = 10.20.30.41:18200\n").is_empty());
+        assert_eq!(read(first), "tok-first");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
