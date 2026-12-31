@@ -27,7 +27,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **安全状态：** 本程序自身不驱动任何机器，也不是安全系统：它写出 G 代码、检查它，并可把它发送到 EH3D 服务器的激光插件，而该插件目前只是模拟器。它的输出在机器上运行之前必须由人检查；这里的任何内容都没有在真实硬件上运行过。
+> **安全状态：** 本程序自身不驱动任何机器，也不是安全系统：它写出 G 代码、检查它，并可把它发送到 EH3D 服务器的激光插件，该插件默认只模拟激光，也可设置为驱动真实的 GRBL 控制器（`laser_grbl_jobs`，默认关闭；未在机器上试过）。它的输出在机器上运行之前必须由人检查；这里的任何内容都没有在真实硬件上运行过。
 
 
 ## 📋 速览
@@ -266,7 +266,7 @@ phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--a
 phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
-phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--config FILE] [--profile NAME]
 phoenix-laser [gui] [FILE]                       the window (a build with --features gui); with no arguments it opens

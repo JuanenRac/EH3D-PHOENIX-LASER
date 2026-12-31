@@ -4608,6 +4608,9 @@ mod tests {
             assert_eq!(l as usize, k);
         }
         assert_eq!(Msg::Cancel.tr(Lang::Es), "Cancelar");
+        // holding a job is not stopping it
+        assert_eq!(Msg::ServerPause.tr(Lang::Es), "Pausar el trabajo");
+        assert_eq!(Msg::ServerPause.tr(Lang::It), "Sospendi il lavoro");
         assert_eq!(Msg::Cancel.tr(Lang::De), "Abbrechen");
         assert_eq!(Msg::Cancel.tr(Lang::Pt), "Cancelar");
     }

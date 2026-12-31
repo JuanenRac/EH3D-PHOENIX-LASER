@@ -27,7 +27,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **安全とセキュリティの状況：** このプログラムは自分では機械を制御せず、安全システムでもありません。G コードを書き、検査し、EH3D サーバーのレーザープラグイン（現時点ではシミュレーター）へ送ることができます。出力は、機械で何かを実行する前に人が確認する必要があります。ここにあるものは実機で動かしたことがありません。
+> **安全とセキュリティの状況：** このプログラムは自分では機械を制御せず、安全システムでもありません。G コードを書き、検査し、EH3D サーバーのレーザープラグイン（既定ではレーザーを模擬し、実際の GRBL コントローラーを動かす設定も可能：`laser_grbl_jobs`、既定はオフ、実機では未試験）へ送ることができます。出力は、機械で何かを実行する前に人が確認する必要があります。ここにあるものは実機で動かしたことがありません。
 
 
 ## 📋 ひと目で
@@ -266,7 +266,7 @@ phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--a
 phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
-phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--config FILE] [--profile NAME]
 phoenix-laser [gui] [FILE]                       the window (a build with --features gui); with no arguments it opens

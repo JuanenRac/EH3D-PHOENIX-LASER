@@ -1074,6 +1074,11 @@ impl std::fmt::Display for Failure {
 }
 
 impl Failure {
+    /// The server does no pulse outside a job on this machine: it asks for the test fire as a job.
+    pub fn wants_test_fire_job(&self) -> bool {
+        self.text.contains("\"kind\": \"test_fire\"")
+    }
+
     fn plain(text: &str) -> Failure {
         Failure {
             text: text.to_string(),
@@ -1325,6 +1330,18 @@ impl Conn {
             &path,
             Some(&body),
         )?))
+    }
+
+    /// The test fire of a machine whose jobs go to its real controller: a job of the kind `test_fire`, started like any other, with the authorization of its hash.
+    pub fn test_fire_job(&mut self, power_pct: f64, seconds: f64) -> Result<JobInfo, Failure> {
+        let body = format!(
+            "{{\"machine\":{},\"name\":\"test fire\",\"app\":{},\"request\":{{\"kind\":\"test_fire\",\"power_pct\":{},\"seconds\":{}}}}}",
+            quote(&self.machine),
+            quote(APP),
+            number_text(power_pct),
+            number_text(seconds)
+        );
+        self.send_body(&body)
     }
 
     /// The emergency stop of the machine, whatever it does and whoever started it (`emergency-stop`, open to any login); the machine stays latched until an administrator releases it.
@@ -1921,6 +1938,8 @@ pub mod sim {
         seen: Vec<String>,
         bodies: Vec<String>,
         fires: Vec<(f64, f64)>,
+        /// The next test fires are answered as not done.
+        misfires: bool,
     }
 
     /// The server in memory. Clones share the same state, so a test keeps one to look at and gives the other to the client.
@@ -1970,6 +1989,7 @@ pub mod sim {
                 slow: false,
                 bodies: Vec::new(),
                 fires: Vec::new(),
+                misfires: false,
             })))
         }
 
@@ -1995,6 +2015,11 @@ pub mod sim {
         /// The test fires the server did, as (percent of power, seconds).
         pub fn fires(&self) -> Vec<(f64, f64)> {
             self.state().fires.clone()
+        }
+
+        /// Makes the server answer a test fire as one it did not do.
+        pub fn misfire(&self) {
+            self.state().misfires = true;
         }
 
         /// Whether an emergency stop holds the machine.
@@ -2205,6 +2230,12 @@ pub mod sim {
                         422,
                         "test_fire_refused",
                         "a test fire may use 1 percent at the most (test_fire_max_pct)",
+                    );
+                }
+                if st.misfires {
+                    return answer(
+                        200,
+                        format!("{{\"fired\":false,\"power_pct\":{pct},\"seconds\":{seconds}}}"),
                     );
                 }
                 st.fires.push((pct, seconds));
@@ -3649,6 +3680,21 @@ mod authorization_tests {
                 .lock()
                 .unwrap()
                 .push(format!("{} {}", r.method, r.path));
+            if r.path.ends_with("/laser/test-fire") {
+                return Ok(sc::Reply {
+                    status: 422,
+                    body: "{\"error\":\"bad_plugin_request\",\"detail\":\"a test fire goes as a job ({\\\"kind\\\": \\\"test_fire\\\"})\"}".to_string(),
+                });
+            }
+            // the stand-in makes its jobs of a program only
+            if r.body
+                .as_deref()
+                .is_some_and(|b| b.contains("\"test_fire\""))
+            {
+                let mut plain = r.clone();
+                plain.body = Some(job_request("laser-1", "test fire", PROGRAM));
+                return self.send(&plain);
+            }
             if r.path.ends_with("/authorize") {
                 self.authorised.store(true, Ordering::SeqCst);
                 return Ok(sc::Reply {
@@ -3729,6 +3775,19 @@ mod authorization_tests {
             !asked.contains("/start") && !asked.contains("/authorize"),
             "{asked}"
         );
+    }
+
+    #[test]
+    fn a_test_fire_on_a_real_controller_goes_as_a_job_the_person_authorises() {
+        let real = real(false);
+        let mut c = over(&real);
+        let why = c.test_fire(1.0, 0.1).unwrap_err();
+        assert!(why.wants_test_fire_job(), "{}", why.text);
+        assert!(c.test_fire_job(1.0, 0.1).is_err());
+        assert_eq!(c.asked_authorization(), Some(HASH));
+        let mut c = over(&real);
+        c.approve(HASH);
+        assert_eq!(c.test_fire_job(1.0, 0.1).unwrap().state, "running");
     }
 
     #[test]

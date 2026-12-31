@@ -107,7 +107,7 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
-  phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+  phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
@@ -2492,8 +2492,14 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             }
         ));
     }
-    if (follow || name.is_some() || authorize.is_some()) && sub != "send" && sub != "vector" {
-        return Err("--follow and --name are for send and vector, and so is --authorize".into());
+    let sends = sub == "send" || sub == "vector";
+    if ((follow || name.is_some()) && !sends)
+        || (authorize.is_some() && !sends && sub != "test-fire")
+    {
+        return Err(
+            "--follow and --name are for send and vector; --authorize is for them and test-fire"
+                .into(),
+        );
     }
     if (fire_seconds.is_some() || confirm_fire) && sub != "test-fire" {
         return Err("--seconds and --confirm-fire are for test-fire".into());
@@ -2571,14 +2577,28 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                     "a test fire lights the laser at {power} % for {seconds} s: check that the enclosure is shut and the material is in place, then give --confirm-fire"
                 ));
             }
-            let f = conn.test_fire(power, seconds).map_err(told)?;
-            println!(
-                "{} {} % for {} s on {}",
-                if f.fired { "fired" } else { "not fired:" },
-                f.power_pct,
-                f.seconds,
-                s.server_machine
-            );
+            match conn.test_fire(power, seconds) {
+                Ok(f) if f.fired => println!(
+                    "fired {} % for {} s on {}",
+                    f.power_pct, f.seconds, s.server_machine
+                ),
+                Ok(_) => {
+                    return Err(format!(
+                        "the server did not fire {power} % for {seconds} s on {}",
+                        s.server_machine
+                    ))
+                }
+                // jobs that go to a real controller: the pulse is a job of its own, started with an authorization
+                Err(why) if why.wants_test_fire_job() => {
+                    if let Some(hash) = &authorize {
+                        conn.approve(hash);
+                    }
+                    let sent = conn.test_fire_job(power, seconds);
+                    let job = sent.map_err(|why| ask_authorization(&conn, told(why)))?;
+                    println!("job {} on {}: {}", job.id, s.server_machine, job.state);
+                }
+                Err(why) => return Err(told(why)),
+            }
         }
         "adjust" => {
             let power = fire_power
