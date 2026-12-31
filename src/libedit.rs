@@ -146,6 +146,23 @@ pub enum OnClash {
     Stop,
     KeepMine,
     TakeTheirs,
+    /// The one that comes in is added under a name of its own, `name (2)`.
+    KeepBoth,
+}
+
+/// The first of `name (2)`, `name (3)`, ... that neither library has, cut so that it is still a name.
+fn free_name(name: &str, taken: &[&materials::Library]) -> String {
+    let mut n = 2;
+    loop {
+        let tail = format!(" ({n})");
+        let room = materials::MAX_NAME_CHARS.saturating_sub(tail.chars().count());
+        let head: String = name.chars().take(room).collect();
+        let made = format!("{}{tail}", head.trim_end());
+        if taken.iter().all(|lib| lib.find(&made).is_none()) {
+            return made;
+        }
+        n += 1;
+    }
 }
 
 /// What bringing a library into another did.
@@ -206,20 +223,30 @@ pub fn merge(mine: &str, theirs: &str, on_clash: OnClash) -> Result<Merged, Stri
     }
     for m in &other.materials {
         let old = have.find(&m.name);
-        let replaced = match old {
+        let clash = match old {
             None => None,
-            Some(old) if same_values(old, m) || on_clash != OnClash::TakeTheirs => continue,
+            Some(old) if same_values(old, m) => continue,
+            Some(_) if matches!(on_clash, OnClash::Stop | OnClash::KeepMine) => continue,
             Some(old) => Some(old),
         };
         let mut made = m.clone();
         made.verified = Some(false);
-        if let Some(old) = replaced {
-            made.name = old.name.clone();
+        let mut replaced = None;
+        if let Some(old) = clash {
+            // the ceilings of the person go with the material in both cases
             made.max_power = lower(old.max_power, m.max_power);
             made.max_speed = lower(old.max_speed, m.max_speed);
             made.check_limits(made.power, made.speed)?;
+            if on_clash == OnClash::KeepBoth {
+                let now = materials::parse(without_bom(&out.text))?;
+                made.name = free_name(&old.name, &[&now, &other]);
+                out.added.push(made.name.clone());
+            } else {
+                made.name = old.name.clone();
+                replaced = Some(old.name.as_str());
+            }
         }
-        out.text = materials::upsert_text(&out.text, replaced.map(|o| o.name.as_str()), &made)?;
+        out.text = materials::upsert_text(&out.text, replaced, &made)?;
     }
     Ok(out)
 }

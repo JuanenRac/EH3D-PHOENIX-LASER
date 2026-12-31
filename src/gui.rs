@@ -2162,9 +2162,9 @@ impl App {
                 if let Some((_, names)) = &self.win.shop.merge_pending {
                     let asked = Msg::MergeAsk.tr(lang).replace("{0}", &names.join(", "));
                     ui.label(egui::RichText::new(asked).color(CAUTION));
-                    if ui.button(Msg::MergeKeep.tr(lang)).clicked() {
-                        self.win.merge_resolve(false);
-                    } else if ui.button(Msg::MergeTake.tr(lang)).clicked() {
+                    if ui.button(Msg::MergeBoth.tr(lang)).clicked() {
+                        self.win.merge_keep_both();
+                    } else if ui.button(Msg::MergeReplace.tr(lang)).clicked() {
                         self.win.merge_resolve(true);
                     } else if ui.button(Msg::Cancel.tr(lang)).clicked() {
                         self.win.merge_cancel();
@@ -3291,7 +3291,7 @@ mod tests {
                     Msg::SMaxWarns.tr(lang),
                     Msg::SMaxWarnsHelp.tr(lang),
                     Msg::ResultWrite.tr(lang),
-                    Msg::MergeKeep.tr(lang),
+                    Msg::MergeBoth.tr(lang),
                     Msg::PassAdd.tr(lang),
                     Msg::PassRemove.tr(lang),
                 ] {

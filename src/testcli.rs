@@ -766,11 +766,13 @@ pub fn record_job(mut args: Vec<String>) -> Result<(), String> {
 pub fn merge_job(mut args: Vec<String>) -> Result<(), String> {
     let keep = switch(&mut args, "--keep-mine");
     let take = switch(&mut args, "--take-theirs");
-    let on_clash = match (keep, take) {
-        (true, true) => return Err("--keep-mine and --take-theirs cannot be given together".into()),
-        (true, false) => OnClash::KeepMine,
-        (false, true) => OnClash::TakeTheirs,
-        (false, false) => OnClash::Stop,
+    let both = switch(&mut args, "--keep-both");
+    let on_clash = match (keep, take, both) {
+        (true, false, false) => OnClash::KeepMine,
+        (false, true, false) => OnClash::TakeTheirs,
+        (false, false, true) => OnClash::KeepBoth,
+        (false, false, false) => OnClash::Stop,
+        _ => return Err("give only one of --keep-mine, --take-theirs and --keep-both".into()),
     };
     finish(&args, 2)?;
     let (Some(path), Some(other)) = (args.first(), args.get(1)) else {
@@ -781,7 +783,7 @@ pub fn merge_job(mut args: Vec<String>) -> Result<(), String> {
     let made = libedit::merge(&mine, &theirs, on_clash).map_err(|e| format!("{path}: {e}"))?;
     if made.stopped {
         return Err(format!(
-            "{path}: nothing was written: both libraries have these materials with other values: {}; give --keep-mine or --take-theirs",
+            "{path}: nothing was written: both libraries have these materials with other values: {}; give --keep-mine, --take-theirs or --keep-both",
             made.clashed.join(", ")
         ));
     }
