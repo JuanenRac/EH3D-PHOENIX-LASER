@@ -466,12 +466,17 @@ mod tests {
         let d = drawing(vec![shape("a b", None, &[(0.0, 0.0), (1.0, 0.0)], false)]);
         let dxf = to_dxf(&d);
         assert!(dxf.contains("2\na_b\n") && dxf.contains("8\na_b\n"));
-        // two names that become the same name are one layer in the table
+        // two names that become the same name stay two layers, the second one numbered
         let two = drawing(vec![
             shape("a b", None, &[(0.0, 0.0), (1.0, 0.0)], false),
             shape("a/b", None, &[(0.0, 1.0), (1.0, 1.0)], false),
         ]);
-        assert!(to_dxf(&two).contains("2\nLAYER\n70\n1\n"));
+        let dxf = to_dxf(&two);
+        assert!(dxf.contains("2\nLAYER\n70\n2\n"), "{dxf}");
+        assert!(
+            dxf.contains("8\na_b\n") && dxf.contains("8\na_b_2\n"),
+            "{dxf}"
+        );
     }
 
     #[test]

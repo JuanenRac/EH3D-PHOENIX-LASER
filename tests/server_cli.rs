@@ -814,7 +814,7 @@ fn a_vector_job_settles_the_token_of_the_settings_file_as_the_other_commands_do(
 #[test]
 fn a_vector_job_is_noted_in_the_journal() {
     let server = Server::start();
-    let w = Work::new(server.port, OPERATOR, "");
+    let w = Work::new(server.port, OPERATOR, "[defaults]\npower = 10\n");
     let log = w.path("jobs.journal");
     let mut config = fs::read_to_string(w.path("laser.cfg")).unwrap();
     config.push_str(&format!("[journal]\nauto = on\nfile = {}\n", log.display()));
