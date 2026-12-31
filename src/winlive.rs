@@ -147,7 +147,16 @@ impl Window {
 
     /// The power and the speed that the limits are worked from when the percents go to a job that runs: they reach every layer of the job, so the highest power and the highest speed of the
     /// layers count, and not those of the layer that is chosen (a layer of 20 % is no reason to let a layer of 45 % go over the limit of the machine).
+    /// While a job is followed they are read from the program that was sent: the table may have been changed since, or hold a drawing when what runs is a picture or a text.
     pub fn live_programmed_for_job(&self) -> Result<(f64, f64), String> {
+        if let Some((_, text)) = self.server_asked.as_ref().filter(|_| self.server_active()) {
+            let limits = crate::verify::Limits {
+                s_max: self.settings.machine.s_max,
+                ..crate::verify::Limits::default()
+            };
+            let sent = crate::verify::verify(text.as_bytes(), &limits)?;
+            return Ok((sent.max_power_percent, sent.max_feed));
+        }
         let (mut power, mut speed) = self.live_programmed()?;
         for row in &self.rows {
             let p = self.layer_params(row).map_err(|e| e.text(self.lang))?;

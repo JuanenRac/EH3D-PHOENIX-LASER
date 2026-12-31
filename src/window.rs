@@ -1650,7 +1650,7 @@ pub struct Window {
     /// The job on the server that is followed, when a program was sent.
     pub server_job: Option<ServerJob>,
     /// The name and the text of the program that was last sent.
-    server_asked: Option<(String, String)>,
+    pub(crate) server_asked: Option<(String, String)>,
     /// The emergency stop of the machine that was asked for with no job of its own followed.
     machine_stop: Option<MachineStop>,
     /// The login of the panel of the server, kept in memory: the job that is sent uses it when the settings give no token.
@@ -3150,6 +3150,7 @@ impl Window {
             return false;
         }
         self.macros_armed = false;
+        self.server_asked = Some((name.clone(), text.clone()));
         self.server_job = Some(ServerJob(start(&name, &text)));
         self.status = Status::ServerSent(name.clone());
         self.note_in_journal(&name, &text, "auto: macro send asked");
