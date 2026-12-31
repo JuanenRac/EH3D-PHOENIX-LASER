@@ -1155,7 +1155,7 @@ fn a_pilot_power_needs_the_confirmation_and_stays_small() {
     assert!(out.contains("laser is ON"), "{out}");
     let text = written(&nc);
     assert!(
-        text.contains("M3 S10\n") && text.contains("M5\nM2\n"),
+        text.contains("M3 S0\n") && text.contains(" S10\n") && text.contains("M5\nM2\n"),
         "{text}"
     );
     for (pilot, limit) in [("6", "100"), ("3", "2")] {

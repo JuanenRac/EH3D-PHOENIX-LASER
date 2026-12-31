@@ -7761,7 +7761,7 @@ hatch_cross = on
         assert!(w.compute());
         let done = w.done.as_ref().unwrap();
         assert_eq!(done.gcode, frame_of(&w, 0.0, 1, 20));
-        assert!(done.gcode.contains("M3 S20\n") && done.gcode.contains("M5\nM2\n"));
+        assert!(done.gcode.contains("M3 S0\n") && done.gcode.contains(" S20\n") && done.gcode.contains("M5\nM2\n"));
         assert!(done.tools.contains("pilot power of S20"));
         assert!(w.status.text(Lang::En).ends_with("laser ON at 2 %"));
         assert!(w.status.text(Lang::Pt).ends_with("laser LIGADO a 2 %"));
@@ -7778,7 +7778,7 @@ hatch_cross = on
         w.pilot_confirmed = true;
         assert!(w.export(&out));
         assert!(!w.pilot_confirmed);
-        assert!(fs::read_to_string(&out).unwrap().contains("M3 S20\n"));
+        assert!(fs::read_to_string(&out).unwrap().contains(" S20\n"));
         let again = s.0.join("again.nc");
         assert!(!w.export(&again));
         assert_eq!(w.status, Status::NeedConfirm);

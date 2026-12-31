@@ -89,12 +89,16 @@ pub fn gcode(f: &Frame, bed: Option<Pt>) -> Result<String, String> {
     }
     let (x0, y0, x1, y1) = (n(f.lo.0)?, n(f.lo.1)?, n(f.hi.0)?, n(f.hi.1)?);
     let mut g = format!("G21\nG90\nM5\nF{}\nG0 X{x0} Y{y0}\n", n(f.feed_mm_min)?);
+    // the pilot is armed at zero and takes its power with the first move: it never burns while the head stands still
+    let mut first = String::new();
     if f.pilot_s > 0 {
-        g.push_str(&format!("M3 S{}\n", f.pilot_s));
+        g.push_str("M3 S0\n");
+        first = format!(" S{}", f.pilot_s);
     }
-    for _ in 0..f.laps {
+    for lap in 0..f.laps {
+        let s = if lap == 0 { first.as_str() } else { "" };
         g.push_str(&format!(
-            "G1 X{x1} Y{y0}\nG1 X{x1} Y{y1}\nG1 X{x0} Y{y1}\nG1 X{x0} Y{y0}\n"
+            "G1 X{x1} Y{y0}{s}\nG1 X{x1} Y{y1}\nG1 X{x0} Y{y1}\nG1 X{x0} Y{y0}\n"
         ));
     }
     if f.pilot_s > 0 {
@@ -418,9 +422,9 @@ mod tests {
             ..frame()
         };
         let g = gcode(&f, None).unwrap();
-        assert!(g.contains("M3 S20\n") && g.contains("M5\nM2\n"), "{g}");
+        assert!(g.contains("M3 S0\nG1") && g.contains("S20\n") && g.contains("M5\nM2\n"), "{g}");
         // the head is at the corner before the spindle turns on
-        assert!(g.find("G0 X5 Y10").unwrap() < g.find("M3 S20").unwrap());
+        assert!(g.find("G0 X5 Y10").unwrap() < g.find("M3 S0").unwrap());
         let p = read(&g);
         let r = analyse(&p, &Options::default()).unwrap();
         assert!((r.burn_mm - 240.0).abs() < 1e-9, "{}", r.burn_mm);

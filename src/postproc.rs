@@ -195,6 +195,19 @@ impl Post {
                 _ => return Err(fail(format!("'{key}' is not a key of a post-processor"))),
             }
         }
+        let has = |lines: &[String], word: &str| {
+            lines
+                .iter()
+                .flat_map(|l| l.split_whitespace())
+                .any(|w| w.eq_ignore_ascii_case(word))
+        };
+        if (has(&post.start, "M3") || has(&post.start, "M4"))
+            && !(has(&post.end, "M5") || has(&post.end, "S0"))
+        {
+            return Err(
+                "the start turns the laser on: the end has to turn it off with M5 or S0".to_string(),
+            );
+        }
         Ok(post)
     }
 

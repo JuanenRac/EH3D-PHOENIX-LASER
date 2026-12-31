@@ -204,12 +204,19 @@ fn aci_of(hex: &str) -> Option<u8> {
 
 /// The drawing as a DXF of release 12 (ASCII): millimetres, the y axis up.
 pub fn to_dxf(d: &Drawing) -> String {
-    let mut names: Vec<String> = Vec::new();
+    // the old form of DXF holds few characters and 31 of them: two layers that come out the same are numbered apart
+    let mut given: Vec<(&str, String)> = Vec::new();
     for l in layers(d) {
-        let n = dxf_layer(l);
-        if !names.contains(&n) {
-            names.push(n);
+        let base = dxf_layer(l);
+        let mut name = base.clone();
+        let mut n = 2;
+        while given.iter().any(|(_, g)| g.eq_ignore_ascii_case(&name)) {
+            let tail = format!("_{n}");
+            let head: String = base.chars().take(31 - tail.len()).collect();
+            name = format!("{head}{tail}");
+            n += 1;
         }
+        given.push((l, name));
     }
     let mut out = String::new();
     let mut group = |code: i32, value: &str| {
@@ -237,8 +244,8 @@ pub fn to_dxf(d: &Drawing) -> String {
     group(0, "ENDTAB");
     group(0, "TABLE");
     group(2, "LAYER");
-    group(70, &names.len().to_string());
-    for n in &names {
+    group(70, &given.len().to_string());
+    for (_, n) in &given {
         group(0, "LAYER");
         group(2, n);
         group(70, "0");
@@ -250,7 +257,11 @@ pub fn to_dxf(d: &Drawing) -> String {
     group(0, "SECTION");
     group(2, "ENTITIES");
     for s in d.shapes.iter().filter(|s| s.pts.len() >= 2) {
-        let layer = dxf_layer(layer_of(s));
+        let of = layer_of(s);
+        let layer = given
+            .iter()
+            .find(|(l, _)| *l == of)
+            .map_or_else(|| dxf_layer(of), |(_, n)| n.clone());
         let hex = hex_of(s);
         group(0, "POLYLINE");
         group(8, &layer);
