@@ -4453,6 +4453,7 @@ fn main() -> ExitCode {
     if let Some(picture) = window_request(&args) {
         return open_window(picture);
     }
+    let typed = args.clone();
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -4462,7 +4463,7 @@ fn main() -> ExitCode {
             // failure of the work; a wrong use of the command line is 2
             let wrong_use = !e.starts_with(eh3d_phoenix_laser::grblport::CODE_VERIFY)
                 && !e.starts_with(eh3d_phoenix_laser::rotary::CODE_ROTARY)
-                && is_usage(&e);
+                && is_usage(&without_typed_words(&e, &typed));
             ExitCode::from(if wrong_use { 2 } else { 1 })
         }
     }
@@ -4471,6 +4472,7 @@ fn main() -> ExitCode {
 /// Whether an error is a wrong use of the command line (an unknown command or option, a value that does not make sense, options that cannot go together or
 /// something a command needs that is missing), which ends with 2; every other error is a failure of the work or a check that did not pass, which ends with 1.
 fn is_usage(message: &str) -> bool {
+    // (see `without_typed_words` for what is taken out of the message before)
     const USAGE: [&str; 14] = [
         "unknown ",
         "(see help)",
@@ -4488,4 +4490,12 @@ fn is_usage(message: &str) -> bool {
         "is an option of",
     ];
     USAGE.iter().any(|m| message.contains(m))
+}
+
+/// The message without what the person typed that would pass for words of a wrong use: a file whose name says `is needed` does not make a failure to read it one.
+fn without_typed_words(message: &str, typed: &[String]) -> String {
+    typed
+        .iter()
+        .filter(|a| !a.starts_with("--") && is_usage(a))
+        .fold(message.to_string(), |said, a| said.replace(a.as_str(), ""))
 }
