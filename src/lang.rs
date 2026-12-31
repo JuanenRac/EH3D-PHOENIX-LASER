@@ -482,7 +482,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 350] = [
+    pub const ALL: [Msg; 354] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
