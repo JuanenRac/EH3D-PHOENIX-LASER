@@ -269,7 +269,7 @@ fn the_build_script_ends_with_the_error_of_a_build_that_failed() {
         s.0.join("build.bat"),
     )
     .unwrap();
-    fs::copy(system.join("where.exe"), s.0.join("cargo.exe")).unwrap();
+    fs::copy(system.join("findstr.exe"), s.0.join("cargo.exe")).unwrap();
     let out = Command::new(system.join("cmd.exe"))
         .args(["/d", "/c", "build.bat"])
         .current_dir(&s.0)

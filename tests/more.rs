@@ -563,7 +563,7 @@ fn the_command_line_names_what_is_wrong_with_each_value() {
 }
 
 #[test]
-fn a_threshold_above_the_range_means_the_top_and_the_overscan_auto_follows_the_acceleration() {
+fn the_top_threshold_takes_all_and_the_overscan_auto_follows_the_acceleration() {
     // a picture with a mid grey: under 128 it burns nothing, under the largest threshold everything
     let img = pgm("more-mid.pgm", 4, 4, 200);
     let (code, none, e) = run(&[
@@ -590,7 +590,7 @@ fn a_threshold_above_the_range_means_the_top_and_the_overscan_auto_follows_the_a
         "--dither",
         "threshold",
         "--threshold",
-        "300",
+        "255",
     ]);
     assert_eq!(code, Some(0), "{e}");
     assert!(all.contains("4 lines, 4 runs"), "{all}");
