@@ -1466,6 +1466,11 @@ impl Follow {
         self.stop.store(true, Ordering::SeqCst);
     }
 
+    /// A stop was asked for, the server has not taken it yet and the job is not known to have ended.
+    pub fn stop_pending(&self) -> bool {
+        self.stop.load(Ordering::SeqCst) && !is_over(&self.shared)
+    }
+
     /// Asks the server to change the power and the speed of the job that is followed (percents of what it was planned with). The answer arrives in the snapshot (`adjusted`); the
     /// request is checked against the settings, the machine and the bounds of the server before it is sent, and the job is not stopped by a refusal.
     pub fn adjust(&self, power: Option<f64>, speed: Option<f64>, settings: &Settings) {

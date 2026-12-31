@@ -3131,6 +3131,11 @@ impl Window {
             .is_some_and(|j| j.0.snapshot().stop_unanswered)
     }
 
+    /// A stop was asked for the followed job and the server has not taken it, so it is still being sent: it would be lost with the program.
+    pub fn server_stop_pending(&self) -> bool {
+        self.server_job.as_ref().is_some_and(|j| j.0.stop_pending())
+    }
+
     /// The followed job is held.
     pub fn server_held(&self) -> bool {
         self.server_job

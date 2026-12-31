@@ -174,7 +174,8 @@ impl App {
             return;
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
-        if !self.win.server_stop_unanswered() {
+        // the question about closing says the same and must not be covered
+        if self.leave_asking || !self.win.server_stop_unanswered() {
             return;
         }
         let words = crate::lang::Msg::ServerStopUnanswered.tr(self.win.lang);
