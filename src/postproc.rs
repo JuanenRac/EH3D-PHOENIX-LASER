@@ -205,7 +205,8 @@ impl Post {
             && !(has(&post.end, "M5") || has(&post.end, "S0"))
         {
             return Err(
-                "the start turns the laser on: the end has to turn it off with M5 or S0".to_string(),
+                "the start turns the laser on: the end has to turn it off with M5 or S0"
+                    .to_string(),
             );
         }
         Ok(post)

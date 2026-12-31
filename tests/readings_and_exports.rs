@@ -23,9 +23,8 @@ fn svg(body: &str) -> String {
 
 #[test]
 fn layers_with_names_that_are_not_latin_stay_apart_in_a_dxf() {
-    let text = svg(
-        "<path d=\"M0 0 L10 0\" stroke=\"#f00\"/><path d=\"M0 5 L10 5\" stroke=\"#00f\"/>",
-    );
+    let text =
+        svg("<path d=\"M0 0 L10 0\" stroke=\"#f00\"/><path d=\"M0 5 L10 5\" stroke=\"#00f\"/>");
     let mut d = read_svg(text.as_bytes(), &ReadOptions::default()).unwrap();
     d.shapes[0].layer = "切割".to_string();
     d.shapes[1].layer = "雕刻".to_string();
@@ -80,10 +79,9 @@ fn a_length_in_percent_is_not_read_as_zero() {
 
 #[test]
 fn a_layer_with_a_slash_in_its_name_keeps_its_binding() {
-    let mut book = Book::from_text(
-        "[preset p]\nmaterial = m\nwhat = cut\npower = 5\nspeed = 5\npasses = 1\n",
-    )
-    .unwrap();
+    let mut book =
+        Book::from_text("[preset p]\nmaterial = m\nwhat = cut\npower = 5\nspeed = 5\npasses = 1\n")
+            .unwrap();
     book.bindings.push(Binding {
         target: Target::layer("a/b"),
         preset: "p".to_string(),

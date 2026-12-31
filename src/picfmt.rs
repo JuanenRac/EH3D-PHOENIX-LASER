@@ -218,7 +218,8 @@ pub fn from_bmp(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
         return Gray::new(w, hh, rle_pixels(pixels, w, hh, bpp, &palette)?);
     }
     let alpha_of = |x: usize, y: usize| bytes[data_at + y * stride + x * 4 + 3];
-    let see_through = bpp == 32 && (0..hh).any(|y| (0..w).any(|x| alpha_of(x, y) != alpha_of(0, 0)));
+    let see_through =
+        bpp == 32 && (0..hh).any(|y| (0..w).any(|x| alpha_of(x, y) != alpha_of(0, 0)));
     let mut data = Vec::with_capacity(w * hh);
     for row in 0..hh {
         let y = if top_down { row } else { hh - 1 - row };

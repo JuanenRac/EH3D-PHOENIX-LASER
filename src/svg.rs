@@ -1282,16 +1282,18 @@ impl<'a> Reader<'a> {
                             return Err(CLIPPED.to_string());
                         }
                         // a percent would need the size of the page: the shape is left out and said, not read as zero
-                        let percent = matches!(name.as_str(), "rect" | "circle" | "ellipse" | "line")
-                            && [
-                                "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2",
-                                "y2",
-                            ]
-                            .iter()
-                            .any(|a| get(&attrs, a).is_some_and(|v| v.trim().ends_with('%')));
+                        let percent =
+                            matches!(name.as_str(), "rect" | "circle" | "ellipse" | "line")
+                                && [
+                                    "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1",
+                                    "y1", "x2", "y2",
+                                ]
+                                .iter()
+                                .any(|a| get(&attrs, a).is_some_and(|v| v.trim().ends_with('%')));
                         if percent {
-                            self.col
-                                .warn(format!("a {name} was skipped: a length in percent is not read"));
+                            self.col.warn(format!(
+                                "a {name} was skipped: a length in percent is not read"
+                            ));
                             continue;
                         }
                         match shape(&name, &attrs, &ctx, self.opts, &mut self.room) {

@@ -1310,6 +1310,10 @@ mod tests {
     #[test]
     fn the_list_of_what_is_not_there_does_not_name_what_is() {
         // the serial port is written; what is left is a first run on a controller
-        assert!(NOT_YET[0].0[0].contains("real controller"), "{}", NOT_YET[0].0[0]);
+        assert!(
+            NOT_YET[0].0[0].contains("real controller"),
+            "{}",
+            NOT_YET[0].0[0]
+        );
     }
 }

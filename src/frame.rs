@@ -422,7 +422,10 @@ mod tests {
             ..frame()
         };
         let g = gcode(&f, None).unwrap();
-        assert!(g.contains("M3 S0\nG1") && g.contains("S20\n") && g.contains("M5\nM2\n"), "{g}");
+        assert!(
+            g.contains("M3 S0\nG1") && g.contains("S20\n") && g.contains("M5\nM2\n"),
+            "{g}"
+        );
         // the head is at the corner before the spindle turns on
         assert!(g.find("G0 X5 Y10").unwrap() < g.find("M3 S0").unwrap());
         let p = read(&g);

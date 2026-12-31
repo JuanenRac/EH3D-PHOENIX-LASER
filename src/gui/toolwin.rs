@@ -624,8 +624,7 @@ impl App {
                         } else {
                             can_send = false;
                             can_write = can_write && !v.raises();
-                            if panel_button(ui, Glyph::Frame, Tint::Amber, confirm.get(vl))
-                            {
+                            if panel_button(ui, Glyph::Frame, Tint::Amber, confirm.get(vl)) {
                                 self.win.live_confirm();
                             }
                         }

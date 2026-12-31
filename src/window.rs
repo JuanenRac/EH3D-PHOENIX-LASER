@@ -3476,21 +3476,21 @@ impl Window {
                     opened_segments(&done.gcode, done.s_max)
                 } else {
                     passes_of(
-                    &done.gcode,
-                    done.s_max,
-                    matches!(
-                        self.mode,
-                        Mode::Cut
-                            | Mode::Focus
-                            | Mode::Frame
-                            | Mode::Preview
-                            | Mode::Trace
-                            | Mode::Text
-                            | Mode::Qr
-                            | Mode::Marks
-                            | Mode::Barcode
-                    ),
-                )
+                        &done.gcode,
+                        done.s_max,
+                        matches!(
+                            self.mode,
+                            Mode::Cut
+                                | Mode::Focus
+                                | Mode::Frame
+                                | Mode::Preview
+                                | Mode::Trace
+                                | Mode::Text
+                                | Mode::Qr
+                                | Mode::Marks
+                                | Mode::Barcode
+                        ),
+                    )
                 };
                 self.segs = segs;
                 self.truncated = cut;
@@ -7788,7 +7788,11 @@ hatch_cross = on
         assert!(w.compute());
         let done = w.done.as_ref().unwrap();
         assert_eq!(done.gcode, frame_of(&w, 0.0, 1, 20));
-        assert!(done.gcode.contains("M3 S0\n") && done.gcode.contains(" S20\n") && done.gcode.contains("M5\nM2\n"));
+        assert!(
+            done.gcode.contains("M3 S0\n")
+                && done.gcode.contains(" S20\n")
+                && done.gcode.contains("M5\nM2\n")
+        );
         assert!(done.tools.contains("pilot power of S20"));
         assert!(w.status.text(Lang::En).ends_with("laser ON at 2 %"));
         assert!(w.status.text(Lang::Pt).ends_with("laser LIGADO a 2 %"));
