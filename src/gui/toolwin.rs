@@ -17,6 +17,7 @@ use super::ribbon::{Tint, Tool, Word};
 use super::ribbonui::panel_button;
 use super::{view_lang, App, DANGER, DIM, OK};
 use crate::journal;
+use crate::window::Window;
 use crate::winpresets::LinkState;
 use crate::winshop::{TestBox, TEST_KINDS};
 
