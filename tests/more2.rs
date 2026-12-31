@@ -452,6 +452,28 @@ mod hunt_round4 {
     }
 
     #[test]
+    fn the_kerf_and_the_run_up_that_the_server_adds_stay_out_of_the_forbidden_zones() {
+        use eh3d_phoenix_laser::server::Shape;
+        let mut s = settings();
+        s.zones.push(zone(26.0, 10.0, 5.0, 5.0));
+        let square = vec![(5.0, 10.0), (25.0, 10.0), (25.0, 30.0), (5.0, 30.0)];
+        let mut job = one_job(10.0, 600.0, square);
+        job.paths[0].closed = true;
+        assert!(check_vector_before_send(&job, &s).is_ok());
+        job.ops[0].shape = Some(Shape::Hatch {
+            spacing_mm: 0.1,
+            angle_deg: 0.0,
+            cross: false,
+            overscan_mm: 2.0,
+        });
+        let e = check_vector_before_send(&job, &s).unwrap_err();
+        assert!(
+            e.contains("forbidden zone") && e.contains("the server adds"),
+            "{e}"
+        );
+    }
+
+    #[test]
     fn a_vector_job_at_the_exact_limits_is_sent_and_one_step_past_them_is_not() {
         let mut s = settings();
         s.machine.max_power_percent = 60.0;

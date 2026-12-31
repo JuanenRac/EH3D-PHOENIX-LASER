@@ -855,6 +855,22 @@ pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), Str
             .map(|p| (p.layer.as_str(), p.points.as_slice(), p.closed)),
         &s.zones,
     ));
+    // the kerf and the run-up that the server adds have to stay out of the forbidden zones too
+    for z in &s.zones {
+        let reached = job.paths.iter().find(|p| {
+            let (mx, my) = added_by_the_server(job, &p.layer, p.closed);
+            let mut wider = z.clone();
+            wider.margin_mm += mx.max(my);
+            wider.hits_path(&p.points, p.closed) && !z.hits_path(&p.points, p.closed)
+        });
+        if let Some(p) = reached {
+            problems.push(format!(
+                "the layer {} reaches the forbidden zone {} once the kerf and the run-up that the server adds are counted",
+                cut::comment_text(&p.layer),
+                z.describe()
+            ));
+        }
+    }
     problems.extend(s.interlocks.problems());
     if problems.is_empty() {
         Ok(())

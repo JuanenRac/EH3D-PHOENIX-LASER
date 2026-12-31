@@ -29,6 +29,7 @@ All notable changes to this project are documented here.
 - **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
 - **The refusals of the live adjustment** and of a second send came out in English only; they are in the eight languages.
 - **The check before `server vector`** did not count the kerf and the run-up that the server adds, and was not made again after the job was rebuilt.
+- **The forbidden zones of a `server vector` job** did not count the kerf and the run-up that the server adds either.
 - **The exit code** no longer changes because a file name holds words such as `is needed`.
 - **A DXF entity on a leaning plane** was drawn flat with no word of it; the reading now says so.
 
