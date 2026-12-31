@@ -744,6 +744,32 @@ fn cap_name(s: &Settings) -> String {
     }
 }
 
+/// How far (mm, in x and in y) the work of a path of a layer goes past its points, from what the operations ask the server to add: half the kerf outwards and the run-up of a hatch.
+fn added_by_the_server(job: &VectorJob, layer: &str, closed: bool) -> (f64, f64) {
+    job.ops
+        .iter()
+        .filter(|o| closed && o.layer == layer)
+        .filter_map(|o| o.shape)
+        .fold((0.0_f64, 0.0_f64), |(x, y), shape| match shape {
+            Shape::Kerf { mm, side } if side != "inside" => (x.max(mm / 2.0), y.max(mm / 2.0)),
+            Shape::Kerf { .. } => (x, y),
+            Shape::Hatch {
+                angle_deg,
+                cross,
+                overscan_mm,
+                ..
+            } => {
+                let (sin, cos) = angle_deg.to_radians().sin_cos();
+                let (mut along_x, mut along_y) = (cos.abs(), sin.abs());
+                if cross {
+                    let widest = along_x.max(along_y);
+                    (along_x, along_y) = (widest, widest);
+                }
+                (x.max(overscan_mm * along_x), y.max(overscan_mm * along_y))
+            }
+        })
+}
+
 /// What a vector job is checked against before it leaves, as a program is: the limit of power and of speed of the machine of the settings and the bed. A job that does not pass is not sent.
 pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), String> {
     let m = &s.machine;
@@ -800,6 +826,24 @@ pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), Str
             problems.push(format!(
                 "{outside} points are outside of the bed ({bx} x {by} mm)"
             ));
+        } else {
+            // what the server adds to the shapes (the kerf, the run-up of a hatch) has to fit on the bed too
+            let past = job
+                .paths
+                .iter()
+                .flat_map(|p| {
+                    let (mx, my) = added_by_the_server(job, &p.layer, p.closed);
+                    p.points.iter().map(move |q| (*q, mx, my))
+                })
+                .filter(|(q, mx, my)| {
+                    q.0 - mx < 0.0 || q.1 - my < 0.0 || q.0 + mx > bx || q.1 + my > by
+                })
+                .count();
+            if past > 0 {
+                problems.push(format!(
+                    "{past} points go outside of the bed ({bx} x {by} mm) once the kerf and the run-up that the server adds are counted"
+                ));
+            }
         }
     }
     if job.points() > MAX_VECTOR_POINTS {

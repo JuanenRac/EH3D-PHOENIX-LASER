@@ -420,6 +420,38 @@ mod hunt_round4 {
     }
 
     #[test]
+    fn the_kerf_and_the_run_up_that_the_server_adds_have_to_fit_on_the_bed() {
+        use eh3d_phoenix_laser::server::Shape;
+        let mut s = settings();
+        s.machine.bed_mm = Some((100.0, 50.0));
+        let square = vec![(0.0, 10.0), (20.0, 10.0), (20.0, 30.0), (0.0, 30.0)];
+        let mut job = one_job(10.0, 600.0, square);
+        job.paths[0].closed = true;
+        assert!(check_vector_before_send(&job, &s).is_ok());
+        for shape in [
+            Shape::Kerf {
+                mm: 0.2,
+                side: "outside",
+            },
+            Shape::Hatch {
+                spacing_mm: 0.1,
+                angle_deg: 0.0,
+                cross: false,
+                overscan_mm: 2.0,
+            },
+        ] {
+            job.ops[0].shape = Some(shape);
+            let e = check_vector_before_send(&job, &s).unwrap_err();
+            assert!(e.contains("the server adds"), "{e}");
+        }
+        job.ops[0].shape = Some(Shape::Kerf {
+            mm: 0.2,
+            side: "inside",
+        });
+        assert!(check_vector_before_send(&job, &s).is_ok());
+    }
+
+    #[test]
     fn a_vector_job_at_the_exact_limits_is_sent_and_one_step_past_them_is_not() {
         let mut s = settings();
         s.machine.max_power_percent = 60.0;

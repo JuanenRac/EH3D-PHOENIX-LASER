@@ -2664,6 +2664,8 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             let shape = machine.vector_shape && server::asks_shape(&job, &settings);
             if bridges || shape {
                 (job, notes) = server::vector_job_with(&drawing, &settings, bridges, shape)?;
+                // the job was made again with what this server takes: it is judged again
+                server::check_vector_before_send(&job, &settings)?;
             }
             notes.extend(server::laser_mode_note(&job, &machine));
             for note in &notes {
