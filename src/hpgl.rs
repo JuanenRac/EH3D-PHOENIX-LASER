@@ -82,7 +82,7 @@ mod tests {
             .iter()
             .map(|s| {
                 let mut l: f64 = s
-                    .points
+                    .pts
                     .windows(2)
                     .map(|w| crate::vector::dist(w[0], w[1]))
                     .sum();
