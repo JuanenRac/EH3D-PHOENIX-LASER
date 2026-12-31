@@ -338,24 +338,24 @@ impl Key {
                 "Bloqueios (segundo o ficheiro de definições): paragem de emergência {0}, cobertura {1}, assistência de ar {2}",
             ],
             Key::InterlocksOff => [
-                "Interlocks: nothing is required and the emergency stop is released",
-                "Enclavamientos: no se exige nada y la parada de emergencia está suelta",
-                "Verriegelungen: nichts verlangt, der Not-Aus ist gelöst",
-                "Verrouillages : rien n'est exigé et l'arrêt d'urgence est relâché",
-                "Interblocchi: non si richiede nulla e l'arresto di emergenza è rilasciato",
-                "インターロック：要求はなく、非常停止は解除されています",
-                "联锁：没有任何要求，急停已松开",
-                "Bloqueios: não se exige nada e a paragem de emergência está solta",
+                "Interlocks: nothing is required; whether the emergency stop is released is not known (the settings do not mark it as pressed)",
+                "Enclavamientos: no se exige nada; no se sabe si la parada de emergencia está suelta (los ajustes no la marcan como pulsada)",
+                "Verriegelungen: nichts verlangt; ob der Not-Aus gelöst ist, ist nicht bekannt (die Einstellungen führen ihn nicht als gedrückt)",
+                "Verrouillages : rien n'est exigé ; on ne sait pas si l'arrêt d'urgence est relâché (les réglages ne le marquent pas comme enfoncé)",
+                "Interblocchi: non si richiede nulla; non si sa se l'arresto di emergenza è rilasciato (le impostazioni non lo indicano come premuto)",
+                "インターロック：要求はありません。非常停止が解除されているかは不明です（設定では押下中になっていません）",
+                "联锁：没有任何要求；急停是否已松开未知（设置中未标记为已按下）",
+                "Bloqueios: não se exige nada; não se sabe se a paragem de emergência está solta (as definições não a marcam como premida)",
             ],
             Key::EstopReleased => [
-                "released",
-                "suelta",
-                "gelöst",
-                "relâché",
-                "rilasciato",
-                "解除",
-                "已松开",
-                "solta",
+                "not marked as pressed (real state not known)",
+                "sin marcar como pulsada (estado real desconocido)",
+                "nicht als gedrückt geführt (wahrer Zustand unbekannt)",
+                "non marqué comme enfoncé (état réel inconnu)",
+                "non indicato come premuto (stato reale sconosciuto)",
+                "押下中の指定なし（実際の状態は不明）",
+                "未标记为已按下（实际状态未知）",
+                "não marcada como premida (estado real desconhecido)",
             ],
             Key::EstopPressed => [
                 "PRESSED",
@@ -909,6 +909,17 @@ mod tests {
         assert!(es.contains("SIN VERIFICAR") && es.contains("birch"), "{es}");
         assert!(es.contains("Zonas prohibidas comprobadas: 2"), "{es}");
         assert!(es.contains(Key::InterlocksOff.text(Lang::Es)), "{es}");
+        // nothing was written about the stop: the report does not say that it is released
+        assert!(
+            !es.contains("emergencia está suelta ") && es.contains("no se sabe si"),
+            "{es}"
+        );
+        let en = render(&input, Lang::En);
+        assert!(!en.contains("and the emergency stop is released"), "{en}");
+        assert!(
+            en.contains("whether the emergency stop is released is not known"),
+            "{en}"
+        );
         assert!(es.contains("J de un láser de 10 W"), "{es}");
         input.material = Some(("birch", Some(true)));
         assert!(render(&input, Lang::De).contains("geprüft"));
