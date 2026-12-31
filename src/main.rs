@@ -2678,6 +2678,16 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             }
             let sent = conn.send_vector(&job_name, &job);
             let started = sent.map_err(|why| ask_authorization(&conn, told(why)))?;
+            // the journal notes what went to the machine, here the drawing the job was made from
+            let noted = pathlist::read_file(path)
+                .map_err(|e| format!("{path}: {e}"))
+                .and_then(|bytes| {
+                    let what = format!("auto: sent as vector job {}", started.id);
+                    eh3d_phoenix_laser::journal::auto_note(&settings.journal, path, &bytes, &what)
+                });
+            if let Err(e) = noted {
+                eprintln!("note: the journal was not noted: {e}");
+            }
             println!(
                 "job {} on {}: {}, {} of {} lines ({} layers, {} paths, {} points)",
                 started.id,
@@ -2789,7 +2799,14 @@ fn follow_to_end(
     let mut last = u64::MAX;
     while !job.finished() {
         std::thread::sleep(std::time::Duration::from_millis(server::POLL_MS));
-        job = conn.job(&job.id).map_err(told)?;
+        job = conn.job(&job.id).map_err(|e| {
+            format!(
+                "{}; job {} may still be running: stop it with 'phoenix-laser server stop {}'",
+                told(e),
+                job.id,
+                job.id
+            )
+        })?;
         if job.percent() != last {
             last = job.percent();
             println!("job {}: {}, {} %", job.id, job.state, last);
