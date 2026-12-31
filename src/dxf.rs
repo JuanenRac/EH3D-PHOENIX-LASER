@@ -1724,9 +1724,9 @@ mod tests {
         ));
         for d in [&light, &old, &solid] {
             assert!(
-                d.shapes[0].points.iter().all(|p| p.0 <= -10.0 + 1e-9),
+                d.shapes[0].pts.iter().all(|p| p.0 <= -10.0 + 1e-9),
                 "{:?}",
-                d.shapes[0].points
+                d.shapes[0].pts
             );
         }
     }

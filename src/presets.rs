@@ -766,7 +766,7 @@ mod skip_tests {
             alternative: false,
         })
         .unwrap();
-        book.apply(&mut s, "p", &Target::sublayer("a", ""), true, Lang::En)
+        book.link(&mut s, "p", &Target::sublayer("a", ""), true, Lang::En)
             .unwrap();
         s.layers[0].1.mode = LayerMode::Skip;
         book.apply_links(&mut s, Lang::En).unwrap();

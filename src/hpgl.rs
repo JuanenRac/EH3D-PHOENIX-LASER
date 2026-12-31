@@ -87,7 +87,7 @@ mod tests {
                     .map(|w| crate::vector::dist(w[0], w[1]))
                     .sum();
                 if s.closed {
-                    l += crate::vector::dist(s.points[s.points.len() - 1], s.points[0]);
+                    l += crate::vector::dist(s.pts[s.pts.len() - 1], s.pts[0]);
                 }
                 l
             })
