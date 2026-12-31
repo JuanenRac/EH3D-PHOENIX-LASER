@@ -306,11 +306,11 @@ fn the_command_line_engraves_in_grayscale_and_refuses_what_does_not_go_together(
     }
     // the file asks for grayscale, and a dither asked for on the command line wins
     std::fs::write(&cfg, "[raster]\ngrayscale = on\n").unwrap();
-    assert!(with(&["--config", &cfg]).0);
+    assert!(with(&["--config", &cfg, "--replace"]).0);
     assert!(std::fs::read_to_string(&nc)
         .unwrap()
         .contains("grayscale 0 to 50 %"));
-    assert!(with(&["--config", &cfg, "--dither", "threshold"]).0);
+    assert!(with(&["--config", &cfg, "--dither", "threshold", "--replace"]).0);
     assert!(!std::fs::read_to_string(&nc).unwrap().contains("grayscale"));
 }
 

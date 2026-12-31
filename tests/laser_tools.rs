@@ -18,8 +18,14 @@ fn run(args: &[&str]) -> (bool, String, String) {
         "qr",
         "barcode",
         "marks",
+        "vector",
+        "frame",
+        "trace",
+        "align",
     ];
-    let replace = args.first().is_some_and(|c| writes.contains(c));
+    // `preview` writes only when it is given a picture to write
+    let replace = args.first().is_some_and(|c| writes.contains(c))
+        || (args.first() == Some(&"preview") && args.get(2).is_some_and(|a| !a.starts_with("--")));
     let out = Command::new(env!("CARGO_BIN_EXE_phoenix-laser"))
         .args(args)
         .args(replace.then_some("--replace"))

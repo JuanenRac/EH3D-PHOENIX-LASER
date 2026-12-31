@@ -145,7 +145,7 @@ fn a_file_with_the_extension_lbrn_is_read_by_the_command_line() {
     let (code, out, err) = run(&["layers", &file]);
     assert_eq!(code, Some(0), "{err}");
     assert!(out.contains("1 shapes (1 closed)"), "{out}");
-    let out_file = s.write("plate.nc", "");
+    let out_file = s.0.join("plate.nc").to_string_lossy().into_owned();
     let (code, _, err) = run(&["cut", &file, &out_file, "--bed", "300,200"]);
     assert_eq!(code, Some(0), "{err}");
     let nc = fs::read_to_string(&out_file).unwrap();

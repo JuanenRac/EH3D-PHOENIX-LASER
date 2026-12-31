@@ -4879,7 +4879,8 @@ mod tests {
         let mut w = Window::new(Lang::En);
         w.set_laser_mode(LaserMode::Constant);
         set(&mut w, Key::Overscan, "0");
-        let none = w.in_power_mode(program.to_string()).unwrap();
+        // constant power without a run-up is refused: nothing may come from the box unless it is read
+        assert!(w.in_power_mode(program.to_string()).is_err());
         set(
             &mut w,
             Key::Overscan,
@@ -4889,7 +4890,6 @@ mod tests {
         set(&mut w, Key::Overscan, "0");
         w.set_overscan_auto(true);
         let worked_out = w.in_power_mode(program.to_string()).unwrap();
-        assert_ne!(worked_out, none);
         assert_eq!(worked_out, typed);
     }
 

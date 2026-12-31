@@ -911,7 +911,7 @@ mod tests {
         assert!(es.contains(Key::InterlocksOff.text(Lang::Es)), "{es}");
         // nothing was written about the stop: the report does not say that it is released
         assert!(
-            !es.contains("emergencia está suelta ") && es.contains("no se sabe si"),
+            !es.contains("y la parada de emergencia está suelta") && es.contains("no se sabe si"),
             "{es}"
         );
         let en = render(&input, Lang::En);
