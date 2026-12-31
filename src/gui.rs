@@ -1485,7 +1485,7 @@ impl App {
     /// send the program of the window as a job, follow it, hold it and stop it with the emergency stop. It is open when the settings give a server or a job is followed.
     fn server_group(&mut self, ui: &mut egui::Ui) {
         let lang = self.win.lang;
-        let lines = self.win.server_lines();
+        let mut lines = self.win.server_lines();
         let mut pane = self.server_pane.take().unwrap_or_else(|| {
             crate::linkpane::ServerPane::new(&self.win.settings.server, self.win.login.clone())
         });
@@ -1502,6 +1502,12 @@ impl App {
                 pane.handle(action, &mut self.win.settings.server);
             }
             ui.separator();
+            // the machine is looked at before anything is sent: where its jobs go and whether it runs one
+            self.win.server_look_once();
+            if ui.button(Msg::ServerLook.tr(lang)).clicked() {
+                self.win.server_look();
+            }
+            lines = self.win.server_lines();
             let busy = self.win.server_active();
             // a program that was opened to be seen is sent as it is only when the person says so (and only after it passes the check)
             if self.win.mode == Mode::Preview {
@@ -1521,6 +1527,11 @@ impl App {
             }
             for line in &lines {
                 ui.label(egui::RichText::new(line.as_str()));
+            }
+            if self.win.server_job_elsewhere().is_some()
+                && ui.button(Msg::ServerFollowIt.tr(lang)).clicked()
+            {
+                self.win.server_attach();
             }
             if let Some((name, count, hash)) = self.win.server_authorization() {
                 let short: String = hash.chars().take(12).collect();
@@ -1559,7 +1570,7 @@ impl App {
         });
         self.server_pane = Some(pane);
         // the job is asked after again a moment later, so that the window shows how it goes without a click
-        if self.win.server_active() {
+        if self.win.server_active() || self.win.server_look_pending() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(300));
         }

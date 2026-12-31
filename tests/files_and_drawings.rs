@@ -463,3 +463,108 @@ mod readings_and_exports {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn the_other_files_a_command_reads_are_kept_to_the_allowed_folders() {
+    let s = Scratch::new("allowed-others");
+    let inside = s.0.join("inside");
+    fs::create_dir_all(&inside).unwrap();
+    let config = inside.join("laser.cfg");
+    fs::write(
+        &config,
+        format!("[paths]\nallowed = {}\n", inside.to_string_lossy()),
+    )
+    .unwrap();
+    let drawing = inside.join("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let program = inside.join("part.nc");
+    fs::write(&program, "G21\nG90\nM5\n").unwrap();
+    let out = inside.join("out.nc");
+    let objects = s.write("objects.cfg", "# outside\n");
+    let post = s.write("post.cfg", "# outside\n");
+    let dump = s.write("dump.txt", "$30=1000\n");
+    let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let (cfg, drawing, program, out_name) =
+        (text(&config), text(&drawing), text(&program), text(&out));
+    let (objects, post, dump) = (text(&objects), text(&post), text(&dump));
+    for mut args in [
+        vec!["cut", &drawing, &out_name, "--objects", &objects],
+        vec!["post", &program, &out_name, "--post", &post],
+        vec!["controller", &dump],
+    ] {
+        args.extend(["--config", cfg.as_str()]);
+        let o = run(&args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(
+            said(&o).contains("[paths] allowed"),
+            "{args:?} {}",
+            said(&o)
+        );
+    }
+    assert!(!out.exists());
+}
+
+/// The reads of a file that do not go through `pathlist`, by file, with the test modules left out. Each one here reads after `check_read`, or reads the settings file itself, a font of the
+/// system or a file the window has already read or written. A new one has to use `pathlist::read_file` or `read_text`, or be added here with its reason.
+#[test]
+fn a_new_read_of_a_file_goes_through_the_allowed_folders() {
+    fn sources(dir: &std::path::Path, into: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, into);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                into.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    sources(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut found = std::collections::BTreeMap::new();
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        let mut in_tests = false;
+        let mut marked = false;
+        let mut reads = 0;
+        for line in text.lines() {
+            if in_tests {
+                in_tests = line != "}";
+                continue;
+            }
+            if marked && (line.starts_with("mod ") || line.starts_with("pub mod ")) {
+                in_tests = line.ends_with('{');
+            }
+            marked = line == "#[cfg(test)]";
+            let code = line.trim_start();
+            if !code.starts_with("//")
+                && ["fs::read(", "fs::read_to_string(", "File::open("]
+                    .iter()
+                    .any(|w| code.contains(w))
+            {
+                reads += 1;
+            }
+        }
+        if reads > 0 {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            found.insert(name, reads);
+        }
+    }
+    let known = [
+        ("gui.rs", 1),
+        ("main.rs", 1),
+        ("materials.rs", 1),
+        ("outside.rs", 3),
+        ("pathlist.rs", 2),
+        ("vconfig.rs", 1),
+        ("window.rs", 4),
+    ];
+    let known = known.map(|(f, n)| (f.to_string(), n));
+    assert_eq!(found, std::collections::BTreeMap::from(known));
+}

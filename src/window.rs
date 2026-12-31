@@ -1553,6 +1553,14 @@ impl std::fmt::Debug for ServerJob {
 /// A stop of the machine that is being sent.
 struct MachineStop(server::MachineStop);
 
+struct MachineLook(server::MachineLook);
+
+impl std::fmt::Debug for MachineLook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MachineLook")
+    }
+}
+
 impl std::fmt::Debug for MachineStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("MachineStop")
@@ -1653,6 +1661,8 @@ pub struct Window {
     pub(crate) server_asked: Option<(String, String)>,
     /// The emergency stop of the machine that was asked for with no job of its own followed.
     machine_stop: Option<MachineStop>,
+    /// The last look at the machine of the server: the address and machine it was made for, and the look.
+    machine_look: Option<(String, MachineLook)>,
     /// The login of the panel of the server, kept in memory: the job that is sent uses it when the settings give no token.
     pub login: LoginStore,
     /// The person ticked the box that says that the program that is open is sent as it is (it is asked again for every program that is opened).
@@ -1744,6 +1754,7 @@ impl Window {
             server_job: None,
             server_asked: None,
             machine_stop: None,
+            machine_look: None,
             login: LoginStore::new(),
             send_opened_confirmed: false,
             common_id: None,
@@ -3314,6 +3325,86 @@ impl Window {
         self.machine_stop = Some(MachineStop(start()));
     }
 
+    /// The server and the machine of the settings, as one text.
+    fn look_key(&self) -> String {
+        let s = &self.settings.server;
+        format!("{} {}", s.server_address, s.server_machine)
+    }
+
+    /// Asks the server what the machine does and where its jobs go. The answer is read later; nothing changes on the server.
+    pub fn server_look(&mut self) {
+        let s = self.settings.server.clone();
+        let Some(client) = server::Client::from_settings(&s, self.lang)
+            .map(|c| c.with_login(self.login.clone()))
+            .filter(server::Client::has_token)
+        else {
+            return;
+        };
+        self.server_look_with(server::MachineLook::start(&client));
+    }
+
+    /// As `server_look`, with the look made by the caller (a server in memory for the tests).
+    pub fn server_look_with(&mut self, look: server::MachineLook) {
+        self.machine_look = Some((self.look_key(), MachineLook(look)));
+    }
+
+    /// Looks at the machine once for each server and machine of the settings.
+    pub fn server_look_once(&mut self) {
+        let key = self.look_key();
+        if self.server_configured() && self.machine_look.as_ref().is_none_or(|l| l.0 != key) {
+            self.server_look();
+        }
+    }
+
+    /// A look was made and the server has not answered it yet.
+    pub fn server_look_pending(&self) -> bool {
+        self.machine_look
+            .as_ref()
+            .is_some_and(|l| l.1 .0.answer().is_none())
+    }
+
+    /// The answer of the look at the machine of the settings in force.
+    fn looked(&self) -> Option<Result<server::MachineInfo, String>> {
+        let (key, look) = self.machine_look.as_ref()?;
+        (*key == self.look_key()).then(|| look.0.answer()).flatten()
+    }
+
+    /// The job the machine was running when it was looked at, when the window does not follow it.
+    pub fn server_job_elsewhere(&self) -> Option<String> {
+        if self.server_active() {
+            return None;
+        }
+        let id = self.looked()?.ok()?.live_adjust?.job?;
+        let known = self
+            .server_job
+            .as_ref()
+            .and_then(|j| j.0.snapshot().info)
+            .is_some_and(|i| i.id == id);
+        (server::safe_segment(&id) && !known).then_some(id)
+    }
+
+    /// Takes up the job the machine was running, so that it is seen, held and stopped from this window.
+    pub fn server_attach(&mut self) -> bool {
+        let Some(id) = self.server_job_elsewhere() else {
+            return false;
+        };
+        let Some(client) = self.server_client() else {
+            return false;
+        };
+        self.server_attach_with(|id| server::Follow::attach(&client, id))
+    }
+
+    /// As `server_attach`, with the follower made by the caller (a server in memory for the tests).
+    pub fn server_attach_with(&mut self, start: impl FnOnce(&str) -> server::Follow) -> bool {
+        let Some(id) = self.server_job_elsewhere() else {
+            return false;
+        };
+        self.server_asked = None;
+        self.machine_stop = None;
+        self.server_job = Some(ServerJob(start(&id)));
+        true
+    }
+
     /// What the server says of the job that is followed, in the language of the window: its state and how far it is, why the following ended when it did not end with the job, and the latch of the
     /// machine after an emergency stop.
     pub fn server_lines(&self) -> Vec<String> {
@@ -3329,6 +3420,21 @@ impl Window {
             if s.latched == Some(true) {
                 lines.push(Msg::ServerLatched.tr(self.lang).to_string());
             }
+        }
+        match self.looked() {
+            Some(Ok(machine)) => {
+                let target = match machine.to_controller {
+                    Some(true) => Msg::ServerTargetReal,
+                    Some(false) => Msg::ServerTargetSimulated,
+                    None => Msg::ServerTargetUnknown,
+                };
+                lines.push(target.tr(self.lang).to_string());
+            }
+            Some(Err(e)) => lines.push(fill(Msg::ServerError.tr(self.lang), &[&e])),
+            None => {}
+        }
+        if let Some(id) = self.server_job_elsewhere() {
+            lines.push(fill(Msg::ServerJobElsewhere.tr(self.lang), &[&id]));
         }
         let Some(job) = &self.server_job else {
             return lines;
@@ -4490,6 +4596,22 @@ impl Window {
     }
 
     /// Writes the G-code with the standard header (the G-code is worked out again first when a setting changed). It is never written over the picture.
+    /// Whether the file is one the program keeps its own data in: the library of materials, a book of presets, the journal or the macros.
+    pub(crate) fn keeps_in(&self, path: &Path) -> bool {
+        let named = [&self.settings.journal.file, &self.settings.macros_file];
+        [
+            self.materials_path.as_ref(),
+            self.presets_pane.book_path.as_ref(),
+            self.presets_pane.kept.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|p| same_file(p, path))
+            || named
+                .into_iter()
+                .any(|p| !p.is_empty() && same_file(Path::new(p), path))
+    }
+
     pub fn export(&mut self, path: &Path) -> bool {
         // a program that was opened to be seen is not written again
         if self.mode == Mode::Preview {
@@ -4510,7 +4632,7 @@ impl Window {
             self.config_path.as_ref(),
             self.suite.file.as_ref(),
         ];
-        if inputs.into_iter().flatten().any(|p| same_file(p, path)) {
+        if inputs.into_iter().flatten().any(|p| same_file(p, path)) || self.keeps_in(path) {
             self.status = Status::SameFile(path.display().to_string());
             return false;
         }
@@ -7407,6 +7529,85 @@ hatch_cross = on
         assert!(w
             .server_lines()
             .contains(&Msg::MachineStopTaken.tr(Lang::En).to_string()));
+    }
+
+    #[test]
+    fn the_window_says_where_the_jobs_of_the_machine_go() {
+        for (real, said) in [
+            (Some(true), Msg::ServerTargetReal),
+            (Some(false), Msg::ServerTargetSimulated),
+            (None, Msg::ServerTargetUnknown),
+        ] {
+            let sim = server::sim::LaserSim::new("op", "adm");
+            if let Some(real) = real {
+                sim.jobs_go_to_controller(real);
+            }
+            let mut w = Window::new(Lang::En);
+            assert!(w.server_lines().is_empty());
+            w.server_look_with(server::MachineLook::start_over(sim_conn(&sim)));
+            wait_for(&w, |w| !w.server_look_pending());
+            assert_eq!(w.server_lines(), [said.tr(Lang::En)], "{real:?}");
+            // a look at another server is not told of this one
+            w.settings.server.server_machine = "laser-2".to_string();
+            assert!(w.server_lines().is_empty(), "{:?}", w.server_lines());
+        }
+    }
+
+    #[test]
+    fn a_job_that_runs_on_the_machine_is_offered_followed_and_stopped() {
+        let sim = server::sim::LaserSim::new("op", "adm");
+        sim.slow_jobs();
+        let program = format!("G21\nG90\n{}", "M5\n".repeat(2000));
+        sim_conn(&sim).send("other.nc", &program).unwrap();
+        let mut w = Window::new(Lang::En);
+        assert_eq!(w.server_job_elsewhere(), None);
+        w.server_look_with(server::MachineLook::start_over(sim_conn(&sim)));
+        wait_for(&w, |w| !w.server_look_pending());
+        assert_eq!(w.server_job_elsewhere(), Some("w-1".to_string()));
+        assert!(
+            w.server_lines()
+                .contains(&fill(Msg::ServerJobElsewhere.tr(Lang::En), &["w-1"])),
+            "{:?}",
+            w.server_lines()
+        );
+        let other = sim.clone();
+        assert!(w.server_attach_with(|id| server::Follow::attach_over(
+            sim_conn(&other),
+            id.to_string()
+        )));
+        assert_eq!(w.server_job_elsewhere(), None);
+        wait_for(&w, |w| {
+            w.server_lines().iter().any(|l| l.starts_with("Job w-1:"))
+        });
+        assert!(w.server_active());
+        w.server_stop();
+        wait_for(&w, |w| !w.server_active());
+        assert!(sim.latched());
+        // the job that was followed is not offered again from the look made before
+        assert_eq!(w.server_job_elsewhere(), None);
+    }
+
+    #[test]
+    fn a_program_is_not_written_over_the_files_of_the_program() {
+        let s = Scratch::new("own-files");
+        let journal = s.write("jobs.log", "kept\n");
+        let macros = s.write("macros.txt", "kept\n");
+        let library = s.write("materials.ini", "kept\n");
+        let mut w = Window::new(Lang::En);
+        w.set_mode(Mode::Calibrate);
+        w.settings.journal.file = journal.to_string_lossy().into_owned();
+        w.settings.macros_file = macros.to_string_lossy().into_owned();
+        w.materials_path = Some(library.clone());
+        for file in [&journal, &macros, &library] {
+            // asking again changes nothing: it is not a file that can be replaced
+            for _ in 0..2 {
+                assert!(!w.export(file), "{:?}", w.status);
+                assert!(matches!(w.status, Status::SameFile(_)), "{:?}", w.status);
+                assert!(!w.save_objects(file), "{:?}", w.status);
+                assert!(matches!(w.status, Status::SameFile(_)), "{:?}", w.status);
+            }
+            assert_eq!(fs::read_to_string(file).unwrap(), "kept\n");
+        }
     }
 
     #[test]

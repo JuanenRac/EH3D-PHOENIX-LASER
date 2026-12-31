@@ -391,6 +391,8 @@ pub struct MachineInfo {
     /// The live adjustment as the machine says it; `None` when the machine says nothing of it, which is a server older than the adjustment (and older than the `laser_mode` the vector job
     /// sends, which the same releases take).
     pub live_adjust: Option<LiveAdjust>,
+    /// Whether the jobs of the machine go to its real controller (`Some(true)`) or are simulated (`Some(false)`); `None` when the server does not say.
+    pub to_controller: Option<bool>,
 }
 
 impl MachineInfo {
@@ -417,6 +419,10 @@ impl MachineInfo {
                     job: l.get("job").and_then(Json::as_str).map(str::to_string),
                     bounds: l.get("bounds").and_then(AdjustBounds::from_json),
                 }),
+            to_controller: detail
+                .and_then(|d| d.get("grbl_jobs"))
+                .and_then(|g| g.get("to_controller"))
+                .and_then(Json::as_bool),
         }
     }
 }
@@ -1585,6 +1591,35 @@ impl Drop for MachineStop {
     }
 }
 
+/// One look at the machine, made on a thread of its own so that a screen does not wait for it.
+pub struct MachineLook {
+    answer: Arc<Mutex<Option<Result<MachineInfo, String>>>>,
+}
+
+impl MachineLook {
+    pub fn start(client: &Client) -> MachineLook {
+        MachineLook::start_over(client.connect())
+    }
+
+    /// As `start`, over a connection made by the caller.
+    pub fn start_over(mut conn: Conn) -> MachineLook {
+        let answer = Arc::new(Mutex::new(None));
+        let out = answer.clone();
+        thread::spawn(move || {
+            let seen = conn.machine().map_err(|why| why.text);
+            if let Ok(mut held) = out.lock() {
+                *held = Some(seen);
+            }
+        });
+        MachineLook { answer }
+    }
+
+    /// `None` while the server has not answered.
+    pub fn answer(&self) -> Option<Result<MachineInfo, String>> {
+        self.answer.lock().ok().and_then(|a| a.clone())
+    }
+}
+
 /// What the operator can tell a job on the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
@@ -1643,6 +1678,12 @@ type Reconnect = Box<dyn Fn() -> Conn + Send + Sync>;
 /// Makes the connection one attempt of a stop goes over, from the number of attempts that already failed.
 type StopConnect = Box<dyn Fn(u32) -> Conn + Send>;
 
+/// What a follower begins with: a program to send as a new job, or a job that is on the server already.
+enum Task {
+    Send { name: String, gcode: String },
+    Attach(String),
+}
+
 /// A job on the server and the thread that follows it. The stop has a thread and a connection of its own, so that it does not wait for a reading or an order that hangs.
 pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
@@ -1660,9 +1701,28 @@ impl Follow {
             client.connect(),
             Some(Box::new(move || again.connect())),
             Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
-            name.to_string(),
-            gcode.to_string(),
+            Task::Send {
+                name: name.to_string(),
+                gcode: gcode.to_string(),
+            },
         )
+    }
+
+    /// Follows a job that is on the server already, whoever started it: nothing is sent, and it can be held and stopped like one sent from here.
+    pub fn attach(client: &Client, id: &str) -> Follow {
+        let again = client.clone();
+        let stopper = client.clone();
+        Follow::spawn_with(
+            client.connect(),
+            Some(Box::new(move || again.connect())),
+            Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
+            Task::Attach(id.to_string()),
+        )
+    }
+
+    /// As `attach`, over a connection already made (see `start_over`).
+    pub fn attach_over(conn: Conn, id: String) -> Follow {
+        Follow::spawn_with(conn, None, None, Task::Attach(id))
     }
 
     /// As `start`, for a job the person authorised: the server is told their authorization of this hash before the start.
@@ -1675,14 +1735,16 @@ impl Follow {
             conn,
             Some(Box::new(move || again.connect())),
             Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
-            name.to_string(),
-            gcode.to_string(),
+            Task::Send {
+                name: name.to_string(),
+                gcode: gcode.to_string(),
+            },
         )
     }
 
     /// As `start`, over a connection already made. It is the only one there is: the stop goes over it, after the request that is on the way.
     pub fn start_over(conn: Conn, name: String, gcode: String) -> Follow {
-        Follow::spawn_with(conn, None, None, name, gcode)
+        Follow::spawn_with(conn, None, None, Task::Send { name, gcode })
     }
 
     /// As `start`, over connections made by the caller, for the tests.
@@ -1693,22 +1755,21 @@ impl Follow {
             .clone()
             .map(|a| -> StopConnect { Box::new(move |_| a()) });
         let again = again.map(|a| -> Reconnect { Box::new(move || a()) });
-        Follow::spawn_with(conn, again, stop_over, name, gcode)
+        Follow::spawn_with(conn, again, stop_over, Task::Send { name, gcode })
     }
 
     fn spawn_with(
         conn: Conn,
         again: Option<Reconnect>,
         stop_over: Option<StopConnect>,
-        name: String,
-        gcode: String,
+        task: Task,
     ) -> Follow {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let detach = Arc::new(AtomicBool::new(false));
         let (s, a, d) = (shared.clone(), stop.clone(), detach.clone());
-        thread::spawn(move || follow(conn, again, stop_over, &name, &gcode, &s, &rx, &a, &d));
+        thread::spawn(move || follow(conn, again, stop_over, &task, &s, &rx, &a, &d));
         Follow {
             shared,
             orders,
@@ -1867,14 +1928,17 @@ fn follow(
     mut conn: Conn,
     again: Option<Reconnect>,
     stop_over: Option<StopConnect>,
-    name: &str,
-    gcode: &str,
+    task: &Task,
     shared: &Arc<Mutex<Snapshot>>,
     orders: &Receiver<Command>,
     stop: &Arc<AtomicBool>,
     detach: &Arc<AtomicBool>,
 ) {
-    let mut info = match conn.send(name, gcode) {
+    let begun = match task {
+        Task::Send { name, gcode } => conn.send(name, gcode),
+        Task::Attach(id) => conn.job(id),
+    };
+    let mut info = match begun {
         Ok(i) => i,
         Err(why) => {
             set(shared, |s| {
@@ -1887,9 +1951,12 @@ fn follow(
         }
     };
     let id = info.id.clone();
+    let ended = info.finished();
     set(shared, |s| {
         s.info = Some(info.clone());
         s.link = Some(conn.link());
+        // a job that was taken up may have ended before the first reading
+        s.over = ended && matches!(task, Task::Attach(_));
     });
     // without a connection of its own the stop is sent by this thread
     let stops_here = stop_over.is_none();
@@ -2032,6 +2099,8 @@ pub mod sim {
         seen: Vec<String>,
         bodies: Vec<String>,
         fires: Vec<(f64, f64)>,
+        /// `Some`: the machine says whether its jobs go to a real controller.
+        to_controller: Option<bool>,
         /// The next test fires are answered as not done.
         misfires: bool,
     }
@@ -2084,6 +2153,7 @@ pub mod sim {
                 bodies: Vec::new(),
                 fires: Vec::new(),
                 misfires: false,
+                to_controller: None,
             })))
         }
 
@@ -2134,6 +2204,11 @@ pub mod sim {
         /// Says in the detail of the machine that it takes a kerf and a hatch.
         pub fn take_shape(&self) {
             self.state().shape = true;
+        }
+
+        /// Makes the machine say whether its jobs go to a real controller.
+        pub fn jobs_go_to_controller(&self, real: bool) {
+            self.state().to_controller = Some(real);
         }
 
         /// Turns the adjustment of a job that runs on, with the most power and the least speed the server allows (its defaults are 100 and 100).
@@ -2202,10 +2277,13 @@ pub mod sim {
                         format!(",\"live_adjust\":{{\"enabled\":{on},\"job\":{job},\"bounds\":{bounds}}}")
                     }
                 };
+                let real = st.to_controller.map_or(String::new(), |real| {
+                    format!(",\"grbl_jobs\":{{\"to_controller\":{real}}}")
+                });
                 return answer(
                     200,
                     format!(
-                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{},\"vector_shape\":{}{live}}}}}",
+                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{},\"vector_shape\":{}{live}{real}}}}}",
                         quote(&machine),
                         if busy { "busy" } else { "idle" },
                         st.latched,

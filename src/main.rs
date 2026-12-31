@@ -2562,6 +2562,15 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                     },
                     if m.beam_on { ", the beam is on" } else { "" }
                 );
+                println!(
+                    "jobs: {}",
+                    match m.to_controller {
+                        Some(true) =>
+                            "go to the real controller of the machine (sending can light the laser)",
+                        Some(false) => "are simulated, nothing goes to a controller",
+                        None => "the server does not say whether they are simulated",
+                    }
+                );
             } else {
                 println!(
                     "no token: the machine is not asked (server_token in [server] or the variable {})",

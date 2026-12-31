@@ -145,6 +145,12 @@ impl Window {
                 format!("{}: it is the file of settings", out.display()),
             );
         }
+        if self.keeps_in(&out) {
+            return self.nest_say(
+                true,
+                format!("{}: the program keeps its own data there", out.display()),
+            );
+        }
         let (drawing, in_holes) = if self.nest_pane.in_holes {
             match nest::fill_holes(&drawing, &settings) {
                 Ok(filled) => filled,

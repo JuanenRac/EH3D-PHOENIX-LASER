@@ -221,6 +221,30 @@ fn the_status_says_whether_the_server_is_there_and_whether_the_machine_is_latche
 }
 
 #[test]
+fn the_status_says_where_the_jobs_of_the_machine_go() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "");
+    for (real, said) in [
+        (
+            None,
+            "jobs: the server does not say whether they are simulated",
+        ),
+        (
+            Some(false),
+            "jobs: are simulated, nothing goes to a controller",
+        ),
+        (Some(true), "jobs: go to the real controller of the machine"),
+    ] {
+        if let Some(real) = real {
+            server.sim.jobs_go_to_controller(real);
+        }
+        let o = w.run(&["status"]);
+        assert!(o.status.success(), "{}", err(&o));
+        assert!(out(&o).contains(said), "{}", out(&o));
+    }
+}
+
+#[test]
 fn a_program_is_sent_followed_to_its_end_and_the_server_sees_it_in_a_job() {
     let server = Server::start();
     let w = Work::new(server.port, OPERATOR, "");

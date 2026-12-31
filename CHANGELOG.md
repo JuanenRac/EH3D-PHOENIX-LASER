@@ -17,10 +17,13 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **Where the jobs of the machine go:** the server section of the window asks the server once, and again with **Check the machine**, and says whether the jobs of the machine go to its real controller, are simulated or the server does not say; `server status` says it too. It is what the server said at that check. Eight languages. Tried on the stand-in of the server only.
+- **A job that was running already** is offered in the window with **Follow that job**, and is then seen, held and stopped like one sent from it. Tried on the stand-in of the server only.
 - **A material that is already there:** bringing another library in can keep both, the one that comes in as `name (2)`, from the window and with `merge --keep-both`. Eight languages.
 
 ### Fixed
 
+- **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.
 - **Opening a file while a job runs:** the dialogs of pictures, programs and projects now read the file apart, so the stop stays on the screen; a followed job keeps the screen being drawn.
 - **A DXF mixed layers** whose names are not Latin or differ only past what the format holds.
 - **Read as something else:** a length in percent was read as zero; a binding of a layer with a `/` in its name came back as another; a transparent BMP of 32 bits came out black; a TIFF with multiplied alpha was darkened twice; a program that was opened was drawn without its units, relative moves and arcs.

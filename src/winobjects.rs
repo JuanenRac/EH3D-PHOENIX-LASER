@@ -235,7 +235,7 @@ impl Window {
             self.materials_path.as_ref(),
             self.suite.file.as_ref(),
         ];
-        if inputs.into_iter().flatten().any(|p| same_file(p, path)) {
+        if inputs.into_iter().flatten().any(|p| same_file(p, path)) || self.keeps_in(path) {
             self.status = Status::SameFile(path.display().to_string());
             return false;
         }
