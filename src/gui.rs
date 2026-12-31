@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
 mod camerapanel;
 mod glyphs;
+mod leave;
 mod notice;
 #[cfg(test)]
 mod paneltests;
@@ -134,6 +135,10 @@ struct App {
     camera_picture: Option<(u64, bool, egui::TextureHandle)>,
     /// The notice of a new version: only in the window a person runs, never in the picture mode.
     notice: notice::Notice,
+    /// The question about closing with a stop that has not arrived is on the screen.
+    leave_asking: bool,
+    /// The window is closing and no question holds it.
+    leaving: bool,
 }
 
 impl App {
@@ -181,6 +186,8 @@ impl App {
             tools: toolwin::Tools::default(),
             camera_picture: None,
             notice: notice::Notice::default(),
+            leave_asking: false,
+            leaving: false,
         }
     }
 
@@ -2742,6 +2749,7 @@ impl Shell {
             app.suite_confirm_window(&ctx);
             app.suite_changed_window(&ctx);
             app.shot_tick(&ctx);
+            app.leave_tick(&ctx);
         }
         // the arrangement is kept in the settings file when it changed (a picture keeps nothing)
         self.ticks = self.ticks.wrapping_add(1);
