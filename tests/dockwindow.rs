@@ -204,13 +204,13 @@ fn the_line_of_the_interlocks_says_each_state_in_the_language_of_the_window() {
     let mut w = Window::new(Lang::En);
     assert_eq!(
         w.safety_line(),
-        "Emergency stop: released · Cover: unknown · Air: unknown"
+        "Emergency stop: not marked as pressed (real state not known) · Cover: unknown · Air: unknown"
     );
     assert!(!w.safety_problem());
     w.lang = Lang::Es;
     assert_eq!(
         w.safety_line(),
-        "Paro de emergencia: liberado · Tapa: desconocido · Aire: desconocido"
+        "Paro de emergencia: sin marcar como pulsado (estado real desconocido) · Tapa: desconocido · Aire: desconocido"
     );
     for l in Lang::ALL {
         w.lang = l;

@@ -24,6 +24,7 @@ All notable changes to this project are documented here.
 - **A job that stops being followed** because the server does not answer now says that it may still be running and how to stop it.
 - **Words and lists:** a cut list of notes says that there are more; the confirmation of a slower head no longer says that it is a raise; the list of what is missing, the documents about what is built and published, and the header check of the files were brought up to date.
 - **The report said the emergency stop was released** when the settings said nothing about it; it now says that the state is not known.
+- **The line of the interlocks in the window** said the same; it now says that the stop is not marked as pressed and that its real state is not known.
 - **A raise sent to a job that runs** was worked from the table of now; it is worked from the program that was sent.
 - **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
 - **The refusals of the live adjustment** and of a second send came out in English only; they are in the eight languages.
