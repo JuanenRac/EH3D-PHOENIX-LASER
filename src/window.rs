@@ -1857,7 +1857,19 @@ impl Window {
         if self.laser_mode == LaserMode::Dynamic {
             return Ok(gcode);
         }
-        let run_up = self.number(Key::Overscan)?;
+        // with the automatic run-up the box is hidden and what it holds is old: the run-up comes from the fastest move of the program
+        let run_up = if self.overscan_auto {
+            let limits = crate::verify::Limits {
+                s_max: self.whole(Key::SMax, 1.0, 100_000.0)?,
+                ..crate::verify::Limits::default()
+            };
+            let feed = crate::verify::verify(gcode.as_bytes(), &limits)
+                .map_err(Status::Failed)?
+                .max_feed;
+            overscan_for(feed, self.number(Key::Accel)?).map_err(Status::Failed)?
+        } else {
+            self.number(Key::Overscan)?
+        };
         self.laser_mode
             .apply(&gcode, run_up)
             .map(|w| w.gcode)
@@ -2359,6 +2371,20 @@ impl Window {
             .map(|r| Ok((r.key.clone(), self.layer_params(r)?)))
             .collect::<Result<_, Status>>()?;
         s.sublayers = self.sublayers_of_window()?;
+        if self.overscan_auto {
+            let fastest = s
+                .layers
+                .iter()
+                .map(|(_, p)| p)
+                .chain(s.sublayers.iter().map(|sub| &sub.params))
+                .filter(|p| p.mode != LayerMode::Skip)
+                .map(|p| p.speed_mm_min)
+                .fold(0.0, f64::max);
+            if fastest > 0.0 {
+                s.machine.overscan_mm =
+                    overscan_for(fastest, self.number(Key::Accel)?).map_err(Status::Failed)?;
+            }
+        }
         s.merge_doubled = self.shop.merge_doubled;
         s.validate().map_err(Status::Failed)?;
         for p in s
@@ -4847,6 +4873,26 @@ mod tests {
         assert!(w.compute());
         w.set_mode(Mode::Calibrate);
         assert!(w.stale);
+    }
+
+    #[test]
+    fn the_automatic_run_up_of_constant_power_comes_from_the_speed_and_not_from_the_hidden_box() {
+        let program = "G21\nG90\nM4 S0\nG0 X10 Y10\nG1 X20 Y10 S300 F3000\nM5\nM2\n";
+        let mut w = Window::new(Lang::En);
+        w.set_laser_mode(LaserMode::Constant);
+        set(&mut w, Key::Overscan, "0");
+        let none = w.in_power_mode(program.to_string()).unwrap();
+        set(
+            &mut w,
+            Key::Overscan,
+            &overscan_for(3000.0, 1000.0).unwrap().to_string(),
+        );
+        let typed = w.in_power_mode(program.to_string()).unwrap();
+        set(&mut w, Key::Overscan, "0");
+        w.set_overscan_auto(true);
+        let worked_out = w.in_power_mode(program.to_string()).unwrap();
+        assert_ne!(worked_out, none);
+        assert_eq!(worked_out, typed);
     }
 
     #[test]

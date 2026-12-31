@@ -21,6 +21,9 @@ All notable changes to this project are documented here.
 - **The journal:** a `server vector` job is noted, and the journal is not read outside the allowed folders.
 - **A job that stops being followed** because the server does not answer now says that it may still be running and how to stop it.
 - **Words and lists:** a cut list of notes says that there are more; the confirmation of a slower head no longer says that it is a raise; the list of what is missing, the documents about what is built and published, and the header check of the files were brought up to date.
+- **The report said the emergency stop was released** when the settings said nothing about it; it now says that the state is not known.
+- **A raise sent to a job that runs** was worked from the table of now; it is worked from the program that was sent.
+- **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
 
 ## [0.3.0] - Stop whatever started the job, safer files and drawings
 
