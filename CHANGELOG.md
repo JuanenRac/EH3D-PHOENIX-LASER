@@ -9,11 +9,27 @@ All notable changes to this project are documented here.
 - **The saved token belongs to one server (changes behaviour):** the token of `[server]` kept in the keychain of the system is kept under the address of the server, so another settings file that names another server does not get it, and the login of the window is only given to the server it came from. **A token kept by an earlier version is not used:** write `server_token` in the settings file, or in the panel of the server, once more. A token saved with no server address, or with one that names no server, is removed when a server is typed in the panel of the server.
 - **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
 
+## [0.3.0] - Stop whatever started the job, safer files and drawings
+
+### Before updating
+
+- The window now stops the machine whatever started its job and asks before closing over a job or replacing work, and a threshold out of 0 to 255 is refused. Not tried on a machine; use $32=1 with a laser.
+
 ### Fixed
 
-- **A job for the real laser could not be started from this program:** a server whose jobs go to its real controller starts them only with an authorization. The window now says so, with the program, its lines and the hash of the job, and offers **Authorise and start** (eight languages); the command line says how to give it with `--authorize HASH`. Only the job with that hash is started. A test fire on such a server still cannot be asked from here. Tried on a stand-in of the server only, never on a laser.
+- **Long work froze the window and its stop:** while a job runs on the server, working out a program, opening a file and nesting are done apart, and the screen keeps the stop (button and F12) until they end.
+- **The button that holds a job read as a stop:** in Spanish and Italian it now says to pause it.
+- **The documents said the server only simulates the laser:** they now say that it simulates by default and can be set to drive a real GRBL controller.
+- **The window could not stop a job it had not started:** the stop (button, menu and F12) is now offered as soon as the settings name a server and a machine; with no job followed it sends the emergency stop of the machine, again until the server takes it. Tried on a stand-in of the server only.
+- **Closing with a job running, and opening a project over work (changes behaviour):** the window now asks first: stop the job, leave it running or do not close; and before a project replaces the drawing and the settings of the window.
+- **Drawings cut differently from what they show:** a spline of a DXF with control points and fit points is cut along its curve, and one with only fit points is drawn as a curve through them (both used to be straight lines, with no word of it); a part drawn with loose lines that meet is laid out by **Nest** as one part; an SVG with a `viewBox` and no width or height says what size it is read as. Tests in `tests/files_and_drawings.rs`.
+- **A file that is there was written over at once (changes behaviour):** the export of a program, a file of objects and the nesting result from the window now say that the file exists and write it only when the order is given again; the temporary file used while writing no longer takes the name of a file of yours.
+- **Saving a project dropped the picture with no word of it:** the window now says that the picture is not kept in the project.
+- **The allowed folders were not applied to every file read:** material libraries, files of objects, post-processor descriptions, controller dumps and material tests now go through the `[paths]` check.
+- **Commands that passed what had failed:** `journal check` ends with exit code 1 when every line of the program says that it failed; `engrave --threshold` outside 0 to 255 is refused instead of being cut down to it; `grbl read --save` never writes over the settings file; `build.bat` ends with an error code when the build failed.
+- **A job for the real laser could not be started from this program:** a server whose jobs go to its real controller starts them only with an authorization. The window now says so, with the program, its lines and the hash of the job, and offers **Authorise and start** (eight languages); the command line says how to give it with `--authorize HASH`. Only the job with that hash is started. A test fire on such a server is asked from the command line, as a job: `server test-fire`, then again with `--authorize HASH` (not from the window). A test fire that the server says it did not do ends with exit code 1. Tried on a stand-in of the server only, never on a laser.
 - **Drawings cut what they do not show (changes behaviour):** the hidden layers of a DXF (off or frozen), its invisible entities and those of paper space, and the elements of an SVG hidden by `visibility` or opacity are left out, and a note says so. A SVG with a shape under a `clip-path` or a `mask` is refused with the reason, since the whole shape would be cut.
-- **Drawings read as something else:** HP-GL commands written over several lines lost strokes (the fix of EH3D-CORE-LIBS, pinned by its commit until it is released); a plot with a scaling or a rotation that is not followed is refused (changes behaviour); old polylines, solids and hatches of a mirrored DXF came out on the wrong side; two layers of one name in a project of another laser program were worked with the values of the first; a damaged list of such a project could close the program; a JPEG cut short was engraved with made-up areas and is now refused.
+- **Drawings read as something else:** HP-GL commands written over several lines lost strokes (the fix of EH3D-CORE-LIBS 0.2.6); a plot with a scaling or a rotation that is not followed is refused (changes behaviour); old polylines, solids and hatches of a mirrored DXF came out on the wrong side; two layers of one name in a project of another laser program were worked with the values of the first; a damaged list of such a project could close the program; a JPEG cut short was engraved with made-up areas and is now refused.
 - **A contour that cannot take the width of the beam (changes behaviour):** the program is no longer written without that piece or hole; the reason is said.
 - **`server vector`:** an object with power, speed, passes or mode of its own was burnt with the values of its layer; the token kept in the keychain was not found; the notes of the reading of the drawing were not shown.
 - **The token of one server was sent to another (changes behaviour):** a login is forgotten when the address or the certificate of the server changes, and the token of the settings is not sent to the server of `--address`.
@@ -28,7 +44,7 @@ All notable changes to this project are documented here.
 
 - **Writing a material test into a layer (changes behaviour):** besides the power, the speed and the passes, its interval is now written as the hatch spacing of the layer and its beam width as the kerf, when the test has them; a value that a layer does not take is refused and then nothing is written. Eight languages. Tried on the stand-in of the server only; not looked at on a screen.
 - **Pictures of the README:** taken again with the current window of the program.
-- The workflows build against EH3D-COMMON 0.5.6 and EH3D-CORE-LIBS 0.2.4, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
+- The workflows build against EH3D-COMMON 0.5.6 and EH3D-CORE-LIBS 0.2.6, each named by its release tag, and the third-party notices are checked with the tool of that same checkout.
 
 ### Added
 

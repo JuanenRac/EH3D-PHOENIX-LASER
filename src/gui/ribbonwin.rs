@@ -138,7 +138,7 @@ impl App {
         let Some(slot) = self.ribbon.stop_slot.filter(|s| s.is_positive()) else {
             return;
         };
-        let enabled = self.win.server_active();
+        let enabled = self.win.server_can_stop();
         let words = self.stop_words();
         let clicked = egui::Area::new(egui::Id::unique("emergency-stop"))
             .order(egui::Order::Tooltip)
@@ -163,6 +163,8 @@ impl App {
             })
             .inner;
         if clicked {
+            // with no job followed, what the machine answers is read in the section of the server
+            self.server_open |= !self.win.server_active();
             self.win.server_stop();
         }
     }
@@ -170,7 +172,7 @@ impl App {
     /// The warning of a stop that has not arrived, large and above everything, whatever panel is open. It also keeps the window drawing while a job is followed, so that the warning
     /// shows without a click.
     fn stop_warning(&mut self, ctx: &egui::Context) {
-        if !self.win.server_active() {
+        if !self.win.server_active() && !self.win.server_stop_pending() {
             return;
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(300));

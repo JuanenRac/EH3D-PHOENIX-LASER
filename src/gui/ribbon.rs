@@ -1035,7 +1035,7 @@ const W_JOURNAL_HINT: Word = Text8([
 ]);
 const W_PAUSE: Word = Text8([
     "Hold",
-    "Detener",
+    "Pausar",
     "Sospendi",
     "Anhalten",
     "Suspendre",

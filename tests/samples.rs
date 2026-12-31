@@ -36,6 +36,11 @@ fn every_file_of_a_folder_of_samples_is_read_when_there_is_one() {
     let mut list = Vec::new();
     files(Path::new(&dir), &mut list, 0);
     list.sort();
+    assert!(
+        !list.is_empty(),
+        "no drawing in {}",
+        Path::new(&dir).display()
+    );
     let opts = ReadOptions::default();
     for path in &list {
         let bytes = std::fs::read(path).unwrap();

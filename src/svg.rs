@@ -2066,6 +2066,18 @@ fn warn_of_scale(
     if get(attrs, "width").is_none() && get(attrs, "height").is_none() && view.0.is_none() {
         col.warn(fill(Msg::SvgNoSize.tr(Lang::En), &[&format!("{px_mm:.4}")]));
     }
+    // a view box alone says the shape, not the size: the size it is read as is told
+    if get(attrs, "width").is_none() && get(attrs, "height").is_none() {
+        if let Some(v) = view.1 {
+            col.warn(fill(
+                Msg::SvgViewBoxOnly.tr(Lang::En),
+                &[
+                    &format!("{:.1}", v[2] * px_mm),
+                    &format!("{:.1}", v[3] * px_mm),
+                ],
+            ));
+        }
+    }
     for (name, read) in [("width", page.0), ("height", page.1)] {
         if let (Some(text), None) = (get(attrs, name), read) {
             col.warn(format!(

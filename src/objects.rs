@@ -523,7 +523,7 @@ pub fn load(path: &Path) -> Result<ObjectSettings, String> {
             )
         ));
     }
-    let bytes = std::fs::read(path).map_err(|e| format!("{shown}: {e}"))?;
+    let bytes = crate::pathlist::read_file(path).map_err(|e| format!("{shown}: {e}"))?;
     let text = crate::vector::decode_text_or_empty(&bytes).map_err(|e| format!("{shown}: {e}"))?;
     parse(text).map_err(|e| format!("{shown}: {e}"))
 }

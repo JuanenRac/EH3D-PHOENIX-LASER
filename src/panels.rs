@@ -365,6 +365,8 @@ pub struct MenuFacts {
     pub can_send: bool,
     /// A job that was sent is being followed.
     pub server_active: bool,
+    /// The stop can be asked for: a job is followed or the machine of the settings is known.
+    pub can_stop: bool,
     /// The window works on a project file of the suite.
     pub has_suite: bool,
 }
@@ -391,7 +393,7 @@ pub fn disabled_entries(f: &MenuFacts) -> Vec<String> {
     when(!f.has_work, &["tools.fit"]);
     when(!f.has_done, &["tools.report"]);
     when(!f.can_send || f.server_active, &["tools.send"]);
-    when(!f.server_active, &["tools.stop"]);
+    when(!f.can_stop, &["tools.stop"]);
     when(
         !f.has_suite,
         &[
@@ -728,6 +730,7 @@ mod tests {
             has_done: true,
             can_send: true,
             server_active: false,
+            can_stop: false,
             has_suite: true,
         });
         assert_eq!(
@@ -748,6 +751,7 @@ mod tests {
         let busy = disabled_entries(&MenuFacts {
             can_send: true,
             server_active: true,
+            can_stop: true,
             ..MenuFacts::default()
         });
         assert!(busy.contains(&"tools.send".to_string()));

@@ -93,6 +93,9 @@ pub fn fill(template: &str, values: &[&str]) -> String {
 /// How the note of an SVG that gives no size at all begins in English, the language the reading writes its notes in.
 pub const SVG_NO_SIZE_HEAD: &str = "the svg has no width, height or view box";
 
+/// How the note of an SVG that gives only a view box begins in English.
+pub const SVG_VIEW_BOX_ONLY_HEAD: &str = "the svg has no width or height, so";
+
 /// A note of the reading of a drawing in a language: the ones the program knows are said in it and any other is left as it was written.
 pub fn localize_note(note: &str, lang: Lang) -> String {
     if let Some(said) = crate::objwords::localize(note, lang) {
@@ -114,6 +117,24 @@ pub fn localize_note(note: &str, lang: Lang) -> String {
             .and_then(|rest| rest.split(' ').next());
         if let Some(mm) = mm {
             return fill(Msg::SvgNoSize.tr(lang), &[mm]);
+        }
+    }
+    for (english, msg) in [
+        (crate::dxf::SPLINE_THROUGH_FIT_POINTS, Msg::SplineFitPoints),
+        (crate::dxf::SPLINE_STRAIGHT, Msg::SplineStraight),
+    ] {
+        if note == english {
+            return msg.tr(lang).to_string();
+        }
+    }
+    if note.starts_with(SVG_VIEW_BOX_ONLY_HEAD) {
+        let size: Vec<&str> = note
+            .split(" read as ")
+            .nth(1)
+            .map(|rest| rest.split_whitespace().take(3).collect())
+            .unwrap_or_default();
+        if let [w, _, h] = size.as_slice() {
+            return fill(Msg::SvgViewBoxOnly.tr(lang), &[w, h]);
         }
     }
     if let Some(count) = note.strip_suffix(crate::dxf::DIMENSIONS_NOTE_TAIL) {
@@ -365,6 +386,8 @@ pub enum Msg {
     ServerJob,
     ServerError,
     ServerLatched,
+    MachineStopTaken,
+    Working,
     ServerStopUnanswered,
     LeaveTitle,
     LeavePending,
@@ -467,6 +490,16 @@ pub enum Msg {
     SMaxWarns,
     SMaxWarnsHelp,
     SvgNoSize,
+    SvgViewBoxOnly,
+    SplineFitPoints,
+    SplineStraight,
+    ProjectNoPicture,
+    SuiteReplaceAsk,
+    SuiteReplace,
+    LeaveRunning,
+    LeaveStop,
+    LeaveKeep,
+    LeaveRunningAsk,
     PresetLinkLeftOut,
     PresetSkipKept,
     ServerAuthorizeAsk,
@@ -485,7 +518,7 @@ pub enum Msg {
 }
 
 impl Msg {
-    pub const ALL: [Msg; 357] = [
+    pub const ALL: [Msg; 369] = [
         Msg::Language,
         Msg::Fit,
         Msg::Cancel,
@@ -726,6 +759,8 @@ impl Msg {
         Msg::ServerJob,
         Msg::ServerError,
         Msg::ServerLatched,
+        Msg::MachineStopTaken,
+        Msg::Working,
         Msg::ServerStopUnanswered,
         Msg::LeaveTitle,
         Msg::LeavePending,
@@ -828,6 +863,16 @@ impl Msg {
         Msg::SMaxWarns,
         Msg::SMaxWarnsHelp,
         Msg::SvgNoSize,
+        Msg::SvgViewBoxOnly,
+        Msg::SplineFitPoints,
+        Msg::SplineStraight,
+        Msg::ProjectNoPicture,
+        Msg::SuiteReplaceAsk,
+        Msg::SuiteReplace,
+        Msg::LeaveRunning,
+        Msg::LeaveStop,
+        Msg::LeaveKeep,
+        Msg::LeaveRunningAsk,
         Msg::PresetLinkLeftOut,
         Msg::PresetSkipKept,
         Msg::ServerAuthorizeAsk,
@@ -3145,10 +3190,10 @@ impl Msg {
             ],
             Msg::ServerPause => [
                 "Hold the job",
-                "Detener el trabajo",
+                "Pausar el trabajo",
                 "Auftrag anhalten",
                 "Suspendre le travail",
-                "Ferma il lavoro",
+                "Sospendi il lavoro",
                 "ジョブを保留",
                 "暂停作业",
                 "Segurar o trabalho",
@@ -3212,6 +3257,26 @@ impl Msg {
                 "マシンは非常停止でラッチされています。管理者が解除する必要があります。",
                 "机器已被紧急停止锁定：需要管理员解除。",
                 "A máquina está bloqueada pela paragem de emergência: um administrador tem de a libertar.",
+            ],
+            Msg::MachineStopTaken => [
+                "The server took the emergency stop of the machine.",
+                "El servidor ha aceptado la parada de emergencia de la máquina.",
+                "Der Server hat den Not-Halt der Maschine angenommen.",
+                "Le serveur a pris en compte l'arrêt d'urgence de la machine.",
+                "Il server ha accettato l'arresto di emergenza della macchina.",
+                "サーバーがマシンの非常停止を受け付けました。",
+                "服务器已接受机器的紧急停止。",
+                "O servidor aceitou a paragem de emergência da máquina.",
+            ],
+            Msg::Working => [
+                "Working it out…",
+                "Calculando…",
+                "Wird berechnet…",
+                "Calcul en cours…",
+                "Calcolo in corso…",
+                "計算しています…",
+                "正在计算…",
+                "A calcular…",
             ],
             Msg::ServerStopUnanswered => [
                 "THE STOP HAS NOT REACHED THE MACHINE: use the physical emergency stop now.",
@@ -4233,6 +4298,106 @@ impl Msg {
                 "此 SVG 没有宽度、高度和 viewBox，因此尺寸只是推测：1 像素按 {0} mm 读取（设置中的 dpi）；切割前请核对零件尺寸",
                 "O SVG não tem largura, altura nem viewBox, por isso o tamanho é uma suposição: um pixel é lido como {0} mm (os dpi das definições); verifique o tamanho da peça antes de a cortar",
             ],
+            Msg::SvgViewBoxOnly => [
+                "the svg has no width or height, so its size is a guess: it is read as {0} x {1} mm (a unit of the view box taken as a pixel at the dpi of the settings); check the size of the part before cutting it",
+                "El SVG no tiene ancho ni alto, así que su tamaño es una conjetura: se lee como {0} x {1} mm (una unidad del viewBox tomada como un píxel a los ppp de los ajustes); compruebe el tamaño de la pieza antes de cortarla",
+                "Das SVG hat weder Breite noch Höhe, seine Größe ist daher eine Vermutung: es wird als {0} x {1} mm gelesen (eine Einheit der viewBox als Pixel bei den dpi der Einstellungen); die Größe des Teils vor dem Schneiden prüfen",
+                "Le SVG n'a ni largeur ni hauteur : sa taille est donc une supposition : il est lu comme {0} x {1} mm (une unité de la viewBox prise comme un pixel aux dpi des réglages) ; vérifier la taille de la pièce avant de la découper",
+                "L'SVG non ha né larghezza né altezza, quindi la sua dimensione è una congettura: è letto come {0} x {1} mm (un'unità della viewBox presa come un pixel ai dpi delle impostazioni); verificare la dimensione del pezzo prima di tagliarlo",
+                "この SVG には幅も高さもないため、大きさは推測です：{0} x {1} mm として読みます（viewBox の 1 単位を設定の dpi の 1 ピクセルとみなします）。切断する前に部品の寸法を確認してください",
+                "此 SVG 没有宽度和高度，因此尺寸只是推测：按 {0} x {1} mm 读取（viewBox 的一个单位按设置 dpi 的一个像素计算）；切割前请核对零件尺寸",
+                "O SVG não tem largura nem altura, por isso o tamanho é uma suposição: é lido como {0} x {1} mm (uma unidade da viewBox tomada como um pixel aos dpi das definições); verifique o tamanho da peça antes de a cortar",
+            ],
+            Msg::SplineFitPoints => [
+                "a SPLINE with only fit points was drawn as a smooth curve through them: check its shape before cutting",
+                "Una SPLINE que solo tiene puntos de paso se ha dibujado como una curva suave por ellos: compruebe su forma antes de cortar",
+                "Eine SPLINE nur mit Durchgangspunkten wurde als glatte Kurve durch sie gezeichnet: die Form vor dem Schneiden prüfen",
+                "Une SPLINE qui n'a que des points de passage a été tracée comme une courbe lisse par ces points : vérifiez sa forme avant de couper",
+                "Una SPLINE con soli punti di passaggio è stata disegnata come una curva morbida che li attraversa: controllate la forma prima di tagliare",
+                "通過点だけの SPLINE は、それらを通る滑らかな曲線として描きました：切断前に形を確認してください",
+                "只有拟合点的 SPLINE 已画成经过这些点的光滑曲线：切割前请检查形状",
+                "Uma SPLINE só com pontos de passagem foi desenhada como uma curva suave por eles: verifique a forma antes de cortar",
+            ],
+            Msg::SplineStraight => [
+                "a SPLINE with no usable knots and no fit points was drawn as straight lines between its control points: check its shape before cutting",
+                "Una SPLINE sin nudos utilizables ni puntos de paso se ha dibujado como rectas entre sus puntos de control: compruebe su forma antes de cortar",
+                "Eine SPLINE ohne brauchbare Knoten und ohne Durchgangspunkte wurde als Geraden zwischen ihren Kontrollpunkten gezeichnet: die Form vor dem Schneiden prüfen",
+                "Une SPLINE sans nœuds utilisables ni points de passage a été tracée en droites entre ses points de contrôle : vérifiez sa forme avant de couper",
+                "Una SPLINE senza nodi utilizzabili né punti di passaggio è stata disegnata come segmenti retti tra i punti di controllo: controllate la forma prima di tagliare",
+                "使えるノットも通過点もない SPLINE は、制御点を結ぶ直線として描きました：切断前に形を確認してください",
+                "没有可用节点也没有拟合点的 SPLINE 已按控制点之间的直线绘制：切割前请检查形状",
+                "Uma SPLINE sem nós utilizáveis nem pontos de passagem foi desenhada como retas entre os pontos de controlo: verifique a forma antes de cortar",
+            ],
+            Msg::ProjectNoPicture => [
+                "The open picture is not in the project: keep its file, the project does not bring it back",
+                "La imagen abierta no está en el proyecto: conserve su fichero, el proyecto no la recupera",
+                "Das geöffnete Bild ist nicht im Projekt: die Datei aufbewahren, das Projekt bringt es nicht zurück",
+                "L'image ouverte n'est pas dans le projet : gardez son fichier, le projet ne la rend pas",
+                "L'immagine aperta non è nel progetto: conservate il file, il progetto non la recupera",
+                "開いている画像はプロジェクトに含まれません：ファイルを保管してください。プロジェクトからは戻りません",
+                "打开的图片不在项目中：请保留图片文件，项目无法找回它",
+                "A imagem aberta não está no projeto: guarde o ficheiro, o projeto não a recupera",
+            ],
+            Msg::SuiteReplaceAsk => [
+                "Opening this project replaces the drawing, the settings and the objects of the window. What was not saved is lost.",
+                "Abrir este proyecto sustituye el dibujo, los ajustes y los objetos de la ventana. Lo que no se haya guardado se pierde.",
+                "Das Öffnen dieses Projekts ersetzt die Zeichnung, die Einstellungen und die Objekte des Fensters. Nicht Gespeichertes geht verloren.",
+                "Ouvrir ce projet remplace le dessin, les réglages et les objets de la fenêtre. Ce qui n'a pas été enregistré est perdu.",
+                "L'apertura di questo progetto sostituisce il disegno, le impostazioni e gli oggetti della finestra. Ciò che non è stato salvato va perso.",
+                "このプロジェクトを開くと、ウィンドウの図面、設定、オブジェクトが置き換わります。保存していないものは失われます。",
+                "打开此项目将替换窗口中的图纸、设置和对象。未保存的内容会丢失。",
+                "Abrir este projeto substitui o desenho, as definições e os objetos da janela. O que não foi guardado perde-se.",
+            ],
+            Msg::SuiteReplace => [
+                "Open and replace",
+                "Abrir y sustituir",
+                "Öffnen und ersetzen",
+                "Ouvrir et remplacer",
+                "Apri e sostituisci",
+                "開いて置き換える",
+                "打开并替换",
+                "Abrir e substituir",
+            ],
+            Msg::LeaveRunning => [
+                "Leave it running",
+                "Dejarlo en marcha",
+                "Weiterlaufen lassen",
+                "Le laisser tourner",
+                "Lascialo in funzione",
+                "実行したままにする",
+                "让它继续运行",
+                "Deixar a trabalhar",
+            ],
+            Msg::LeaveStop => [
+                "Stop the laser",
+                "Parar el láser",
+                "Laser stoppen",
+                "Arrêter le laser",
+                "Ferma il laser",
+                "レーザーを停止",
+                "停止激光",
+                "Parar o laser",
+            ],
+            Msg::LeaveKeep => [
+                "Do not close",
+                "No cerrar",
+                "Nicht schließen",
+                "Ne pas fermer",
+                "Non chiudere",
+                "閉じない",
+                "不关闭",
+                "Não fechar",
+            ],
+            Msg::LeaveRunningAsk => [
+                "A job of this window is running on the server. Closing the window does not stop the laser.",
+                "Un trabajo de esta ventana está en marcha en el servidor. Cerrar la ventana no para el láser.",
+                "Ein Auftrag dieses Fensters läuft auf dem Server. Das Schließen des Fensters stoppt den Laser nicht.",
+                "Un travail de cette fenêtre est en cours sur le serveur. Fermer la fenêtre n'arrête pas le laser.",
+                "Un lavoro di questa finestra è in corso sul server. Chiudere la finestra non ferma il laser.",
+                "このウィンドウのジョブがサーバーで実行中です。ウィンドウを閉じてもレーザーは止まりません。",
+                "此窗口的作业正在服务器上运行。关闭窗口不会停止激光。",
+                "Um trabalho desta janela está a correr no servidor. Fechar a janela não para o laser.",
+            ],
             Msg::DxfDimensionsIgnored => [
                 "{0} DIMENSION entities of the drawing were ignored: a measurement is never cut or engraved",
                 "Se ignoraron {0} cotas (DIMENSION) del dibujo: una cota nunca se corta ni se graba",
@@ -4455,6 +4620,9 @@ mod tests {
             assert_eq!(l as usize, k);
         }
         assert_eq!(Msg::Cancel.tr(Lang::Es), "Cancelar");
+        // holding a job is not stopping it
+        assert_eq!(Msg::ServerPause.tr(Lang::Es), "Pausar el trabajo");
+        assert_eq!(Msg::ServerPause.tr(Lang::It), "Sospendi il lavoro");
         assert_eq!(Msg::Cancel.tr(Lang::De), "Abbrechen");
         assert_eq!(Msg::Cancel.tr(Lang::Pt), "Cancelar");
     }
