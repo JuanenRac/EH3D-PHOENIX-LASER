@@ -154,18 +154,18 @@ fn loops_of(shapes: &[Shape]) -> std::collections::BTreeMap<usize, (Vec<usize>, 
         })
     };
     let mut taken = vec![false; open.len()];
-    for seed in 0..open.len() {
+    for (seed, &first) in open.iter().enumerate() {
         if taken[seed] {
             continue;
         }
         taken[seed] = true;
-        let mut group = vec![open[seed]];
+        let mut group = vec![first];
         let mut next = 0;
         while next < group.len() {
-            for k in 0..open.len() {
-                if !taken[k] && meet(group[next], open[k]) {
-                    taken[k] = true;
-                    group.push(open[k]);
+            for (&other, seen) in open.iter().zip(taken.iter_mut()) {
+                if !*seen && meet(group[next], other) {
+                    *seen = true;
+                    group.push(other);
                 }
             }
             next += 1;
