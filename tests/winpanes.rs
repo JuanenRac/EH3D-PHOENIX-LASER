@@ -748,3 +748,12 @@ fn a_raise_sent_to_the_job_is_worked_from_the_program_that_runs_and_not_from_the
     let (power, _) = sim.adjusted();
     assert!(35.0 * power / 100.0 <= 40.0 + 1e-9, "{power}");
 }
+
+#[test]
+fn the_refusals_of_the_live_adjustment_are_in_the_language_of_the_window() {
+    let (mut w, _) = open("live-send-language");
+    w.lang = eh3d_phoenix_laser::lang::Lang::Es;
+    assert!(!w.live_send());
+    let note = w.live_pane.note.clone().unwrap();
+    assert!(note.contains("no se sigue ningún trabajo"), "{note}");
+}

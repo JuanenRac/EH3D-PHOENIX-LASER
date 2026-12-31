@@ -10,6 +10,7 @@
 //! confirmed once, for the percents that are asked, before it is written, and it never goes over the limits of the machine or of the server. The adjusted values are written into the table of
 //! layers (the program is then worked out and sent again): nothing here reaches a job that already runs, because the server has no route for it. All of it is tested without a screen.
 
+use crate::lang::Msg;
 use crate::live::{self, Adjusted, Target};
 use crate::server;
 use crate::vconfig::Settings;
@@ -196,7 +197,7 @@ impl Window {
         let slows = self.live_view().is_ok_and(|v| v.slows());
         if !self.live_may_raise() && !(slows && self.server_active()) {
             self.live_pane.note =
-                Some("the settings do not let the adjustment raise a value".to_string());
+                Some(Msg::LiveNoRaise.tr(self.lang).to_string());
             return false;
         }
         self.live_pane.confirmed = Some((
@@ -225,7 +226,7 @@ impl Window {
             return false;
         };
         if view.raises() && !self.live_confirmed() {
-            self.live_pane.note = Some("a raise has to be confirmed first".to_string());
+            self.live_pane.note = Some(Msg::LiveRaiseConfirm.tr(self.lang).to_string());
             return false;
         }
         let (power_text, speed_text) = (typed(power.value), typed(speed.value));
@@ -255,7 +256,7 @@ impl Window {
     pub fn live_send(&mut self) -> bool {
         if !self.server_active() {
             self.live_pane.note = Some(
-                "no job is followed on the server: send the program first, the adjustment is for a job that runs".to_string(),
+                Msg::LiveNoJob.tr(self.lang).to_string(),
             );
             return false;
         }
@@ -279,7 +280,7 @@ impl Window {
         };
         if view.needs_confirmation_to_send() && !self.live_confirmed() {
             self.live_pane.note =
-                Some("a raise or a slower head has to be confirmed first".to_string());
+                Some(Msg::LiveSlowConfirm.tr(self.lang).to_string());
             return false;
         }
         let (power_pct, speed_pct) = whole_percents(power, speed);

@@ -24,6 +24,7 @@ All notable changes to this project are documented here.
 - **The report said the emergency stop was released** when the settings said nothing about it; it now says that the state is not known.
 - **A raise sent to a job that runs** was worked from the table of now; it is worked from the program that was sent.
 - **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
+- **The refusals of the live adjustment** and of a second send came out in English only; they are in the eight languages.
 
 ## [0.3.0] - Stop whatever started the job, safer files and drawings
 

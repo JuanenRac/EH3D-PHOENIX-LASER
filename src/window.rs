@@ -3187,7 +3187,7 @@ impl Window {
     pub fn send_with(&mut self, start: impl FnOnce(&str, &str) -> server::Follow) -> bool {
         if self.server_active() {
             self.status = Status::Failed(
-                "a job is being followed already: stop it or wait for it".to_string(),
+                Msg::ServerFollowedAlready.tr(self.lang).to_string(),
             );
             return false;
         }
