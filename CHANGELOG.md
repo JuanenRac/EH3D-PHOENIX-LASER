@@ -27,6 +27,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- Tests of the checks before a send (units and mode, G92, height alone in M4, arcs), of `server stop`, of the notes and the token of `server vector`, of `--address` and of the ceiling of a material in the window.
 - **Material tests of the server in the window** (**Prepare**, **Material tests**): read the list (all, or of one material), see every value of a test, keep a new result, and write the power, speed and passes of a test into a layer. The server is asked only when a button is pressed; a value over a limit is refused, never lowered; nothing is sent to the laser and nothing moves. Eight languages. Tried on the stand-in of the server only; not looked at on a screen and not tried on a machine.
 
 ## [0.2.9] - LASER: camera panel, air assist per layer, server material tests and version notice
