@@ -201,6 +201,24 @@ pub fn placed_paths(drawing: &Drawing, s: &Settings) -> Vec<(String, Vec<Pt>, bo
         .collect()
 }
 
+/// As [`placed_paths`], for a job of the server: the path of an object with settings of its own goes under `layer@identity`, and the settings of those names come back with the paths.
+#[allow(clippy::type_complexity)]
+pub fn placed_paths_with_own(
+    drawing: &Drawing,
+    s: &Settings,
+) -> Result<(Vec<(String, Vec<Pt>, bool)>, Vec<(String, LayerParams)>), String> {
+    let (resolved, _) = crate::objects::resolve(drawing, s)?;
+    let (placed, own) = place(drawing, s, &resolved);
+    let named = |key: &str| key.replace(OBJECT_SEP, "@");
+    Ok((
+        placed
+            .into_iter()
+            .map(|(key, c)| (named(&key), c.pts, c.closed))
+            .collect(),
+        own.into_iter().map(|(key, p)| (named(&key), p)).collect(),
+    ))
+}
+
 /// How long one layer takes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerTime {
@@ -722,8 +740,9 @@ fn cut_layer(out: &mut Out, layer: &Layer, notes: &mut Vec<String>) -> Result<us
             };
             match offset_ring(&c.pts, d, s.read.tolerance_mm, s.offset_max_points) {
                 Ok(rings) if !rings.is_empty() => moved.extend(rings.into_iter().map(|pts| Contour { pts, closed: true })),
-                Ok(_) => note(notes, format!("layer {}: a contour is too small or too narrow for the width of the beam and was not cut", comment_text(&layer.name()))),
-                Err(e) => note(notes, format!("layer {}: a contour was not cut: {e}", comment_text(&layer.name()))),
+                // a program with a piece or a hole missing is not written: the person sets the width of the beam or the drawing right
+                Ok(_) => return Err(format!("layer {}: a contour is too small or too narrow for the width of the beam (kerf) and cannot be cut: the program is not written", comment_text(&layer.name()))),
+                Err(e) => return Err(format!("layer {}: a contour cannot be compensated for the width of the beam: {e}: the program is not written", comment_text(&layer.name()))),
             }
         }
         items = moved;

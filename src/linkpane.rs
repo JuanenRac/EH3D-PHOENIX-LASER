@@ -21,11 +21,34 @@ use crate::vconfig::ServerSettings;
 /// Where the token of a login is kept while the program runs: in memory, shared by every clone, so the panel that logs in and the connection that follows a job hold the same login. It is never
 /// written anywhere and it never shows in a `Debug`.
 #[derive(Clone, Default)]
-pub struct LoginStore(Arc<Mutex<Option<sc::Secret>>>);
+pub struct LoginStore(
+    Arc<Mutex<Option<sc::Secret>>>,
+    /// The server the login belongs to: its address and its certificate pin.
+    Arc<Mutex<Option<(String, String)>>>,
+);
 
 impl LoginStore {
     pub fn new() -> LoginStore {
         LoginStore::default()
+    }
+
+    /// Says which server the next requests go to. A login of another server is forgotten: it is never sent anywhere else.
+    pub fn bind(&self, link: &sc::Settings) {
+        let now = (
+            link.server_address.trim().to_string(),
+            link.server_tls_pin.join(","),
+        );
+        let Ok(mut bound) = self.1.lock() else {
+            sc::TokenStore::clear(self);
+            return;
+        };
+        let other = bound.as_ref().is_some_and(|(address, pin)| {
+            *address != now.0 || (!pin.is_empty() && !now.1.is_empty() && *pin != now.1)
+        });
+        if other {
+            sc::TokenStore::clear(self);
+        }
+        *bound = Some(now);
     }
 
     /// Whether a login is kept.
@@ -115,7 +138,9 @@ pub fn apply_link(into: &mut ServerSettings, from: &sc::Settings) {
 
 /// A client for these settings (HTTPS with the certificate pinned for an `https://` address, else plain HTTP) that keeps its login in `store`.
 pub fn connect(s: &ServerSettings, store: &LoginStore) -> sc::Client {
-    sc::Client::connect(link_settings(s)).with_store(Box::new(store.clone()))
+    let link = link_settings(s);
+    store.bind(&link);
+    sc::Client::connect(link).with_store(Box::new(store.clone()))
 }
 
 /// The panel of the settings of the server and the client it works with.
@@ -134,6 +159,7 @@ impl ServerPane {
 
     /// As `new`, over a client already made (a server in memory for the tests).
     pub fn over(s: &ServerSettings, conn: sc::Client, store: LoginStore) -> ServerPane {
+        store.bind(&link_settings(s));
         ServerPane {
             panel: ServerPanel::new(&link_settings(s), APP),
             conn,
@@ -391,5 +417,30 @@ mod tests {
             p.panel.notice
         );
         assert_ne!(p.panel.state(), LinkState::Disconnected);
+    }
+}
+
+#[cfg(test)]
+mod bind_tests {
+    use super::*;
+    use sc::TokenStore;
+
+    #[test]
+    fn a_login_is_forgotten_when_the_address_changes() {
+        let store = LoginStore::new();
+        let mut s = ServerSettings {
+            server_address: "10.0.0.1:18200".to_string(),
+            server_machine: "laser-1".to_string(),
+            ..ServerSettings::default()
+        };
+        store.bind(&link_settings(&s));
+        store.save(&sc::Secret::new("tok".to_string())).unwrap();
+        store.bind(&link_settings(&s));
+        assert!(store.is_logged());
+        s.server_address = "10.0.0.2:18200".to_string();
+        let client = crate::server::Client::from_settings(&s, crate::lang::Lang::En)
+            .unwrap()
+            .with_login(store.clone());
+        assert!(!store.is_logged() && !client.has_token());
     }
 }

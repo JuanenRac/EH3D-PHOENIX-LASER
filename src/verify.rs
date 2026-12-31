@@ -251,6 +251,13 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
             ));
         }
     }
+    // the controller keeps the units and the mode of the job before: a program that moves without saying them can come out 25.4 times larger or somewhere else
+    if program.unsaid_modes > 0 {
+        problems.push(format!(
+            "line {}: the head moves before the program has set its units (G20 or G21) and G90 or G91, which the controller keeps from the job before",
+            program.unsaid_modes
+        ));
+    }
     // what the reading itself found dangerous or beyond judging, whatever its words
     problems.extend(program.faults.iter().cloned());
     for n in report.notes.iter().filter(|n| !program.faults.contains(n)) {

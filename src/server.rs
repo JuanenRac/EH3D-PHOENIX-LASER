@@ -143,6 +143,7 @@ impl Client {
 
     /// The same client keeping its login in this store: a person who logged in through the panel of the window sends the job with that login.
     pub fn with_login(mut self, store: LoginStore) -> Client {
+        store.bind(&self.link);
         self.login = Some(store);
         self
     }
@@ -602,7 +603,9 @@ pub fn vector_job_with(
     };
     let mut notes = Vec::new();
     let mut layers: Vec<String> = Vec::new();
-    for (layer, points, closed) in cut::placed_paths(drawing, s) {
+    let (placed, own) = cut::placed_paths_with_own(drawing, s)?;
+    let own_of = |layer: &str| own.iter().find(|(n, _)| n == layer).map(|(_, p)| *p);
+    for (layer, points, closed) in placed {
         if points.len() < 2 {
             continue;
         }
@@ -615,7 +618,8 @@ pub fn vector_job_with(
             ));
         }
         if !layers.contains(&layer) {
-            if s.params_for(&layer).mode == LayerMode::Skip {
+            let params = own_of(&layer).unwrap_or_else(|| s.params_for(&layer));
+            if params.mode == LayerMode::Skip {
                 continue;
             }
             layers.push(layer.clone());
@@ -636,9 +640,17 @@ pub fn vector_job_with(
     let mut work: Vec<(usize, crate::sublayers::Operation)> = layers
         .iter()
         .flat_map(|layer| {
-            crate::sublayers::operations_of(s, layer)
-                .into_iter()
-                .enumerate()
+            // an object with settings of its own is one operation, as in the program that `vector` writes
+            match own_of(layer) {
+                Some(params) => vec![crate::sublayers::Operation {
+                    layer: layer.clone(),
+                    label: String::new(),
+                    params,
+                }],
+                None => crate::sublayers::operations_of(s, layer),
+            }
+            .into_iter()
+            .enumerate()
         })
         .collect();
     work.sort_by(|(sa, a), (sb, b)| {
@@ -1150,6 +1162,10 @@ pub struct Conn {
     inner: sc::Client,
     machine: String,
     lang: sc::Lang,
+    /// The hash of the job that the person authorised, if they did.
+    approved: Option<String>,
+    /// The hash of the job the last send did not start because the server asks for an authorization of it.
+    asked: Option<String>,
 }
 
 impl Conn {
@@ -1159,7 +1175,19 @@ impl Conn {
             inner,
             machine: machine.to_string(),
             lang,
+            approved: None,
+            asked: None,
         }
+    }
+
+    /// The person was shown the job with this hash and authorised it: the next send authorises and starts that job and no other.
+    pub fn approve(&mut self, hash: &str) {
+        self.approved = Some(hash.to_string());
+    }
+
+    /// The hash of the job the last send left unstarted for want of an authorization.
+    pub fn asked_authorization(&self) -> Option<&str> {
+        self.asked.as_deref()
     }
 
     /// The state of the link.
@@ -1229,11 +1257,60 @@ impl Conn {
             .and_then(Json::as_str)
             .ok_or_else(|| Failure::plain("the server did not give the job an id"))?;
         let id = checked_id(id)?.to_string();
-        match self.json("POST", &format!("/api/v1/work/jobs/{id}/start"), None) {
+        self.asked = None;
+        let hash = made
+            .get("toolpath_sha256")
+            .and_then(Json::as_str)
+            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(str::to_string);
+        let mut wanted = false;
+        let started = match self.approved.clone() {
+            Some(approved) if hash.as_deref() != Some(approved.as_str()) => Err(Failure::plain(
+                "the job the server made is not the one you authorised: nothing was started, send it again to see what it asks",
+            )),
+            approved => approved
+                .map_or(Ok(()), |h| {
+                    self.json(
+                        "POST",
+                        &format!("/api/v1/work/jobs/{id}/authorize"),
+                        Some(&format!("{{\"toolpath_sha256\":\"{h}\"}}")),
+                    )
+                    .map(|_| ())
+                })
+                .and_then(|()| {
+                    let path = format!("/api/v1/work/jobs/{id}/start");
+                    match self.inner.request("POST", &path, None) {
+                        Ok(reply) => Ok(Json::parse(&reply.body).unwrap_or(Json::Null)),
+                        Err(e) => {
+                            wanted = e.code() == Some("authorization_required");
+                            Err(self.fail(&e))
+                        }
+                    }
+                }),
+        };
+        match started {
             Ok(v) => Ok(JobInfo::from_json(&v)),
             Err(why) => {
-                let _ = self.json("POST", &format!("/api/v1/work/jobs/{id}/cancel"), None);
-                Err(why)
+                if wanted {
+                    self.asked = hash;
+                }
+                // the answer may be all that was lost: the job is known to be over only when the server says so
+                let over = |v: Result<Json, Failure>| {
+                    v.ok().is_some_and(|v| JobInfo::from_json(&v).finished())
+                };
+                let cancel = self.json("POST", &format!("/api/v1/work/jobs/{id}/cancel"), None);
+                if over(cancel) || over(self.json("GET", &format!("/api/v1/work/jobs/{id}"), None))
+                {
+                    Err(why)
+                } else {
+                    Err(Failure {
+                        text: format!(
+                            "{}. THE JOB {id} MAY BE RUNNING: it could not be confirmed that it was cancelled. Stop it with the physical emergency stop or with `phoenix-laser server stop {id}`",
+                            why.text
+                        ),
+                        needs_login: why.needs_login,
+                    })
+                }
             }
         }
     }
@@ -1363,6 +1440,8 @@ pub struct Snapshot {
     pub order_error: Option<String>,
     /// A stop was asked and nothing says yet that it arrived: it is sent again and again, and the person has to be told to stop the machine by hand.
     pub stop_unanswered: bool,
+    /// The job was not started because the server asks a person to authorise it: the hash of what it will do.
+    pub authorize: Option<String>,
     /// The following is over: the job ended or the server did not take the program. A job that is not known to have ended is followed on.
     pub over: bool,
     /// The state of the link after the last call: nothing until the first one.
@@ -1405,6 +1484,21 @@ impl Follow {
         let stopper = client.clone();
         Follow::spawn_with(
             client.connect(),
+            Some(Box::new(move || again.connect())),
+            Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
+            name.to_string(),
+            gcode.to_string(),
+        )
+    }
+
+    /// As `start`, for a job the person authorised: the server is told their authorization of this hash before the start.
+    pub fn start_authorized(client: &Client, name: &str, gcode: &str, hash: &str) -> Follow {
+        let again = client.clone();
+        let stopper = client.clone();
+        let mut conn = client.connect();
+        conn.approve(hash);
+        Follow::spawn_with(
+            conn,
             Some(Box::new(move || again.connect())),
             Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
             name.to_string(),
@@ -1584,6 +1678,7 @@ fn follow(
         Err(why) => {
             set(shared, |s| {
                 s.error = Some(why.text);
+                s.authorize = conn.asked_authorization().map(str::to_string);
                 s.link = Some(conn.link());
                 s.over = true;
             });
@@ -3422,5 +3517,143 @@ mod tests {
         let e = c.test_fire(1.0, 0.1).unwrap_err();
         assert!(!e.text.is_empty());
         assert!(sim.fires().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod authorization_tests {
+    use super::sim::LaserSim;
+    use super::*;
+
+    /// The stand-in of the server as one whose jobs go to the real controller: a job has a hash, and it starts only after that hash is authorised. It can also lose the answer of the
+    /// start and of everything that is asked after it.
+    #[derive(Clone)]
+    struct Real {
+        sim: LaserSim,
+        authorised: Arc<AtomicBool>,
+        lose: bool,
+        lost: Arc<AtomicBool>,
+        asked: Arc<Mutex<Vec<String>>>,
+    }
+
+    const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    impl sc::Transport for Real {
+        fn send(&self, r: &sc::Request) -> Result<sc::Reply, sc::TransportError> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push(format!("{} {}", r.method, r.path));
+            if r.path.ends_with("/authorize") {
+                self.authorised.store(true, Ordering::SeqCst);
+                return Ok(sc::Reply {
+                    status: 200,
+                    body: "{}".to_string(),
+                });
+            }
+            let start = r.path.ends_with("/start");
+            if start && !self.lose && !self.authorised.load(Ordering::SeqCst) {
+                return Ok(sc::Reply {
+                    status: 409,
+                    body: "{\"error\":{\"code\":\"authorization_required\"}}".to_string(),
+                });
+            }
+            let mut reply = sc::Transport::send(&self.sim, r)?;
+            if r.method == "POST" && r.path == "/api/v1/work/jobs" {
+                reply.body =
+                    reply
+                        .body
+                        .replacen('{', &format!("{{\"toolpath_sha256\":\"{HASH}\","), 1);
+            }
+            if self.lose && (start || self.lost.load(Ordering::SeqCst)) {
+                self.lost.store(true, Ordering::SeqCst);
+                return Ok(sc::Reply {
+                    status: 500,
+                    body: String::new(),
+                });
+            }
+            Ok(reply)
+        }
+    }
+
+    fn over(real: &Real) -> Conn {
+        let mut link = sc::Settings::default();
+        link.set("server_address", "10.0.0.2:18200").unwrap();
+        link.set("server_token", "op").unwrap();
+        link.set("server_machine", "laser-1").unwrap();
+        link.set("server_retries", "0").unwrap();
+        Conn::over(
+            sc::Client::new(link, Box::new(real.clone())),
+            "laser-1",
+            sc::Lang::En,
+        )
+    }
+
+    fn real(lose: bool) -> Real {
+        Real {
+            sim: LaserSim::new("op", "adm"),
+            authorised: Arc::default(),
+            lose,
+            lost: Arc::default(),
+            asked: Arc::default(),
+        }
+    }
+
+    const PROGRAM: &str = "G21\nG90\nM4 S0\nG0 X0 Y0\nG1 X10 Y0 S300 F600\nS0\nM5\nM2\n";
+
+    #[test]
+    fn a_job_that_asks_for_an_authorization_starts_only_once_the_person_gives_it() {
+        let real = real(false);
+        let mut c = over(&real);
+        assert!(c.send("a", PROGRAM).is_err());
+        assert_eq!(c.asked_authorization(), Some(HASH));
+        assert!(!real.authorised.load(Ordering::SeqCst));
+        let mut c = over(&real);
+        c.approve(HASH);
+        assert_eq!(c.send("a", PROGRAM).unwrap().state, "running");
+    }
+
+    #[test]
+    fn an_authorization_of_another_job_starts_nothing() {
+        let real = real(false);
+        let mut c = over(&real);
+        c.approve(&"f".repeat(64));
+        assert!(c.send("a", PROGRAM).is_err());
+        let asked = real.asked.lock().unwrap().join("\n");
+        assert!(
+            !asked.contains("/start") && !asked.contains("/authorize"),
+            "{asked}"
+        );
+    }
+
+    #[test]
+    fn a_start_whose_answer_is_lost_says_that_the_job_may_be_running() {
+        let real = real(true);
+        let why = over(&real).send("a", PROGRAM).unwrap_err().text;
+        assert!(
+            why.contains("MAY BE RUNNING") && why.contains("w-"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_vector_job_keeps_the_power_of_an_object_that_has_its_own() {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"50mm\" height=\"50mm\" viewBox=\"0 0 50 50\"><rect id=\"small\" x=\"1\" y=\"1\" width=\"10\" height=\"10\" stroke=\"#000000\" fill=\"none\"/></svg>";
+        let drawing = crate::svg::read_svg(svg.as_bytes(), &Default::default()).unwrap();
+        let mut s = Settings::default();
+        s.defaults.mode = LayerMode::Cut;
+        s.defaults.power_percent = 80.0;
+        s.objects.overrides.push(crate::objects::ObjectOverride {
+            id: drawing.shapes[0].id.clone(),
+            power_percent: Some(10.0),
+            speed_mm_min: None,
+            passes: None,
+            mode: None,
+            layer: None,
+        });
+        let (job, _) = vector_job(&drawing, &s).unwrap();
+        assert_eq!(job.ops.len(), 1);
+        assert_eq!(job.ops[0].power_pct, 10.0);
+        assert_eq!(job.paths[0].layer, job.ops[0].layer);
     }
 }

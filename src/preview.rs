@@ -56,6 +56,8 @@ pub struct Program {
     pub faults: Vec<String>,
     /// What the burns with constant power (M3) look like.
     pub constant: Constant,
+    /// The first line that moves before the program has said both its units (G20 or G21) and G90 or G91 (0 when there is none).
+    pub unsaid_modes: usize,
 }
 
 /// The burns of a program that are made with constant power (M3), for the advice of the check.
@@ -378,6 +380,8 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
     let mut other_offset = false;
     // whether the spindle was turned on with M3: constant power, which stays on while the head stands
     let mut constant = false;
+    // whether the program said its units (G20 or G21) and whether its places are absolute or relative (G90 or G91) before it moved
+    let (mut units_said, mut distance_said, mut told_modes) = (false, false, false);
     // some writers begin a file with a byte order mark, which the controller throws away
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     // a carriage return alone ends a line for the controller too: what follows it is not part of a comment
@@ -498,11 +502,11 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                     170 => plane = 17,
                     180 => plane = 18,
                     190 => plane = 19,
-                    200 => inch = true,
-                    210 => inch = false,
-                    900 => absolute = true,
+                    200 => (inch, units_said) = (true, true),
+                    210 => (inch, units_said) = (false, true),
+                    900 => (absolute, distance_said) = (true, true),
                     901 => centre_absolute = true,
-                    910 => absolute = false,
+                    910 => (absolute, distance_said) = (false, true),
                     911 => centre_absolute = false,
                     920 => set_origin = true,
                     40 => dwell = true,
@@ -620,6 +624,24 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                 format!("line {line}: only the height moves with the laser on at constant power (M3): it burns one spot"),
             );
         }
+        // M4 puts the beam out only while nothing moves: a move of the height alone keeps it on over one spot
+        if spindle
+            && !constant
+            && s > 0.0
+            && nz
+            && nx.is_none()
+            && ny.is_none()
+            && !table_line
+            && !set_origin
+            && motion.is_some_and(|m| m != 0)
+        {
+            fault(
+                &mut p.faults,
+                format!(
+                    "line {line}: only the height moves with the laser on (M4): it burns one spot"
+                ),
+            );
+        }
         // in the laser mode a power that is set on a line with no move reaches the beam while the head stands
         let turned_on = ws.iter().any(|&(l, v)| l == 'S' || (l == 'M' && v == 3.0));
         if held && turned_on && nx.is_none() && ny.is_none() && p.constant.standing_line == 0 {
@@ -659,6 +681,10 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
             } else {
                 (x + nx.unwrap_or(0.0) * unit, y + ny.unwrap_or(0.0) * unit)
             };
+            if !(units_said && distance_said) && !set_origin && !told_modes {
+                told_modes = true;
+                p.unsaid_modes = line;
+            }
             let rapid = matches!(motion, Some(0));
             let path: Vec<Pt> = if motion.is_none() {
                 if spindle && s > 0.0 {
@@ -689,8 +715,8 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                         let radius_to = (tx - c.0).hypot(ty - c.1);
                         let gap = (radius_from - radius_to).abs();
                         if gap > 0.5 || gap > 0.005 * radius_to {
-                            note(
-                                &mut p.notes,
+                            fault(
+                                &mut p.faults,
                                 format!("line {line}: the two ends of an arc are not at the same distance from its centre ({gap:.3} mm apart): GRBL refuses it"),
                             );
                         }
@@ -793,6 +819,18 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
         fault(
             &mut p.faults,
             "the program ends with the laser on at constant power (M3): there is no M5, M2 or M30 after it".to_string(),
+        );
+    } else if !p.ended {
+        fault(
+            &mut p.faults,
+            "the program ends with the laser still enabled: there is no M5, M2 or M30 after it"
+                .to_string(),
+        );
+    }
+    if offset != (0.0, 0.0) {
+        fault(
+            &mut p.faults,
+            "the program ends with the origin moved by G92 and no G92.1: the next job would start in another place".to_string(),
         );
     }
     gather(p)

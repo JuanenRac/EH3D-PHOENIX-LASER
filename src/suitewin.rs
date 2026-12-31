@@ -202,7 +202,9 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
         machine.max_power_percent = machine.max_power_percent.min(own.max_power_percent);
         machine.max_speed_mm_min = machine.max_speed_mm_min.min(own.max_speed_mm_min);
         machine.bed_mm = own.bed_mm.or(machine.bed_mm);
-        machine.s_max = machine.s_max.min(own.s_max);
+        // not a limit but the `$30` of the person's controller and how their laser is turned on: with another figure the work burns with another power
+        machine.s_max = own.s_max;
+        machine.laser_mode = own.laser_mode;
         machine.max_passes = machine.max_passes.min(own.max_passes);
         machine.laser_class = own.laser_class.or(machine.laser_class);
         // the word that turns an output of the machine on is the person's: a project never switches it on
@@ -444,6 +446,21 @@ impl Window {
                 let (theirs, keys) = vconfig::parse_project(&eh3dfile::text_of(&bytes))
                     .map_err(|e| Status::Failed(format!("{BRANCH}/{rel}: {e}")))?;
                 tell(&rel, keys);
+                let (other, own) = (&theirs.machine, &mine.machine);
+                let unset = vconfig::Settings::default().machine;
+                let mut kept = Vec::new();
+                if other.s_max != own.s_max && other.s_max != unset.s_max {
+                    kept.push(format!(
+                        "the project was made with s_max = {}: yours, {}, is kept",
+                        other.s_max, own.s_max
+                    ));
+                }
+                if other.laser_mode != own.laser_mode && other.laser_mode != unset.laser_mode {
+                    kept.push(
+                        "the project was made with another laser_mode: yours is kept".to_string(),
+                    );
+                }
+                tell(&rel, kept);
                 Some((keep_my_limits(&mine, theirs), bytes))
             }
             None => None,
