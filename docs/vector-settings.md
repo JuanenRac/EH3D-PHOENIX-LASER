@@ -73,7 +73,7 @@ For each pass of a `cut` layer the program writes `F` (the speed), moves the foc
 
 * **Width of the beam (kerf):** with `kerf` more than 0 a closed contour is moved half of it sideways, with round corners where the offset line goes round a corner. `kerf_side`: `auto` puts the
   beam outside the outline of a piece and inside a hole (the odd levels of nesting), so that both keep their size; `outside` and `inside` put it always on one side; `none` follows the line. Open
-  paths are never moved. A contour that is too small or too narrow for the beam, or whose offset would have to lose a part of it, is left out with a note: nothing is better than a line that is wrong.
+  paths are never moved. A contour that is too small or too narrow for the beam, or whose offset would have to lose a part of it, stops the program: it is not written with a piece or a hole missing.
 * **Tabs:** `tabs` bridges of `tab_width` mm are left uncut on the outline of a piece, the first at `1 / (tabs + 1)` of its length from its first point, and so on, evenly. Holes have none. A contour
   too short for them (the bridges would be more than half of it) is cut whole, with a note. Bridges are left on every pass.
 * **Several passes:** `passes` times, with the focus (the Z axis) at `focus_z_mm + focus_step * pass`; it goes back to `focus_z_mm` after the layer. A negative step goes down.

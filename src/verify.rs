@@ -659,21 +659,20 @@ mod tests {
     }
 
     #[test]
-    fn work_outside_the_bed_fails_and_the_end_of_the_program_is_only_a_note() {
+    fn work_outside_the_bed_fails_and_so_does_a_program_that_leaves_the_laser_enabled() {
         let l = Limits {
             bed_mm: Some((5.0, 5.0)),
             ..Limits::default()
         };
         let v = verify(GOOD.as_bytes(), &l).unwrap();
         assert!(v.problems.iter().any(|p| p.contains("outside of the bed")));
-        // with M4 the beam goes out when the head stops, so a missing end is only told
+        // the controller keeps the laser mode on for whatever comes next
         let no_end = "G21\nG90\nF1000\nG0 X0 Y0\nM4 S100\nG1 X10 Y0\n";
         let v = verify(no_end.as_bytes(), &Limits::default()).unwrap();
-        assert!(v.passes());
         assert!(
-            v.notes.iter().any(|n| n.contains("does not end")),
+            v.problems.iter().any(|p| p.contains("still enabled")),
             "{:?}",
-            v.notes
+            v.problems
         );
     }
 

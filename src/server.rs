@@ -3555,7 +3555,7 @@ mod authorization_tests {
             if start && !self.lose && !self.authorised.load(Ordering::SeqCst) {
                 return Ok(sc::Reply {
                     status: 409,
-                    body: "{\"error\":{\"code\":\"authorization_required\"}}".to_string(),
+                    body: "{\"error\":\"authorization_required\",\"detail\":\"\"}".to_string(),
                 });
             }
             let mut reply = sc::Transport::send(&self.sim, r)?;

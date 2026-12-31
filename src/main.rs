@@ -2486,7 +2486,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
         ));
     }
     if (follow || name.is_some() || authorize.is_some()) && sub != "send" && sub != "vector" {
-        return Err("--follow, --name and --authorize are for send and vector".into());
+        return Err("--follow and --name are for send and vector, and so is --authorize".into());
     }
     if (fire_seconds.is_some() || confirm_fire) && sub != "test-fire" {
         return Err("--seconds and --confirm-fire are for test-fire".into());

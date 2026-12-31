@@ -1427,18 +1427,13 @@ mod tests {
     }
 
     #[test]
-    fn a_hole_smaller_than_the_beam_is_left_out_with_a_note() {
+    fn a_hole_smaller_than_the_beam_stops_the_program() {
         let d = dxf(vec![
             shape("l", &square(0.0, 0.0, 10.0), true),
             shape("l", &square(4.0, 4.0, 0.1), true),
         ]);
-        let p = plan(&d, &settings("[defaults]\nkerf = 0.4\nkerf_side = auto\n")).unwrap();
-        assert!(p
-            .warnings
-            .iter()
-            .any(|w| w.contains("too small or too narrow")));
-        // only the outline is cut
-        assert_eq!(p.stats.contours, 1);
+        let e = plan(&d, &settings("[defaults]\nkerf = 0.4\nkerf_side = auto\n")).unwrap_err();
+        assert!(e.contains("too small or too narrow"), "{e}");
     }
 
     #[test]

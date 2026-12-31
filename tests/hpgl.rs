@@ -30,7 +30,10 @@ fn a_plot_that_draws_nothing_is_an_error_and_what_is_not_followed_is_said() {
     let opts = ReadOptions::default();
     assert!(read_hpgl(b"IN;PU10,10;", &opts).is_err());
     assert!(read_hpgl(b"", &opts).is_err());
-    let d = read_hpgl(b"IN;SP1;PU0,0;PD400,0;LBHELLO\x03", &opts).unwrap();
+    // a label is not followed and moves the pen, so what comes after it may be cut in another place: the plot is refused
+    assert!(read_hpgl(b"IN;SP1;PU0,0;PD400,0;LBHELLO\x03", &opts).is_err());
+    // a note of less weight is passed on with the drawing
+    let d = read_hpgl(b"IN;SP1;PU0,0;PD400,0,5;", &opts).unwrap();
     assert!(
         d.warnings
             .iter()
