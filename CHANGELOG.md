@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.0] - Stop whatever started the job, safer files and drawings
+
+### Before updating
+
+- The window now stops the machine whatever started its job and asks before closing over a job or replacing work, and a threshold out of 0 to 255 is refused. Not tried on a machine; use $32=1 with a laser.
+
 ### Fixed
 
 - **Long work froze the window and its stop:** while a job runs on the server, working out a program, opening a file and nesting are done apart, and the screen keeps the stop (button and F12) until they end.
