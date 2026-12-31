@@ -22,7 +22,8 @@ use crate::vconfig::ServerSettings;
 /// written anywhere and it never shows in a `Debug`.
 #[derive(Clone, Default)]
 pub struct LoginStore(
-    Arc<Mutex<Option<sc::Secret>>>,
+    /// The origin of the server that gave the login, and the token.
+    Arc<Mutex<Option<(String, sc::Secret)>>>,
     /// The server the login belongs to: its address and its certificate pin.
     Arc<Mutex<Option<(String, String)>>>,
 );
@@ -39,14 +40,14 @@ impl LoginStore {
             link.server_tls_pin.join(","),
         );
         let Ok(mut bound) = self.1.lock() else {
-            sc::TokenStore::clear(self);
+            sc::TokenStore::clear(self, &now.0);
             return;
         };
         let other = bound.as_ref().is_some_and(|(address, pin)| {
             *address != now.0 || (!pin.is_empty() && !now.1.is_empty() && *pin != now.1)
         });
         if other {
-            sc::TokenStore::clear(self);
+            sc::TokenStore::clear(self, &now.0);
         }
         *bound = Some(now);
     }
@@ -73,17 +74,20 @@ impl PartialEq for LoginStore {
 impl Eq for LoginStore {}
 
 impl sc::TokenStore for LoginStore {
-    fn load(&self) -> Option<sc::Secret> {
-        self.0.lock().ok().and_then(|g| g.clone())
+    fn load(&self, server: &str) -> Option<sc::Secret> {
+        let kept = self.0.lock().ok()?;
+        kept.as_ref()
+            .filter(|(of, _)| of == server)
+            .map(|(_, token)| token.clone())
     }
 
-    fn save(&self, token: &sc::Secret) -> Result<(), String> {
+    fn save(&self, server: &str, token: &sc::Secret) -> Result<(), String> {
         let mut g = self.0.lock().map_err(|_| "the login store is broken")?;
-        *g = Some(token.clone());
+        *g = Some((server.to_string(), token.clone()));
         Ok(())
     }
 
-    fn clear(&self) {
+    fn clear(&self, _server: &str) {
         if let Ok(mut g) = self.0.lock() {
             *g = None;
         }
@@ -298,14 +302,17 @@ mod tests {
         let a = LoginStore::new();
         let b = a.clone();
         assert!(!a.is_logged() && a == b && a != LoginStore::new());
-        a.save(&sc::Secret::new("very-secret-token")).unwrap();
+        let server = "http://10.20.30.40:18200";
+        a.save(server, &sc::Secret::new("very-secret-token"))
+            .unwrap();
         assert!(b.is_logged());
-        assert_eq!(b.load().unwrap().expose(), "very-secret-token");
+        assert_eq!(b.load(server).unwrap().expose(), "very-secret-token");
+        assert!(b.load("http://10.20.30.41:18200").is_none());
         let shown = format!("{a:?}");
         assert!(!shown.contains("very-secret"), "{shown}");
         assert!(shown.contains("true"), "{shown}");
-        b.clear();
-        assert!(!a.is_logged() && a.load().is_none());
+        b.clear(server);
+        assert!(!a.is_logged() && a.load(server).is_none());
     }
 
     #[test]
@@ -434,7 +441,10 @@ mod bind_tests {
             ..ServerSettings::default()
         };
         store.bind(&link_settings(&s));
-        store.save(&sc::Secret::new("tok".to_string())).unwrap();
+        let first = sc::server_origin(&s.server_address).unwrap();
+        store
+            .save(&first, &sc::Secret::new("tok".to_string()))
+            .unwrap();
         store.bind(&link_settings(&s));
         assert!(store.is_logged());
         s.server_address = "10.0.0.2:18200".to_string();

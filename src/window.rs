@@ -8820,6 +8820,7 @@ hatch_cross = on
         // with a login in the store the job has a token to send (the address is not reached here: the follower fails on its own)
         eh3d_serverclient::TokenStore::save(
             &w.login,
+            "http://10.0.0.2:18200",
             &eh3d_serverclient::Secret::new("login-token"),
         )
         .unwrap();
