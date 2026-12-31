@@ -34,8 +34,8 @@ This note says what the program protects, who or what it does not trust, where a
 
 ## What is left open
 
-* **Zone margin.** A path is judged as a line without width: a burn very close to the edge of a forbidden zone passes. A margin is a parameter to add.
-* **`matrix`.** The test-matrix project is written with powers and speeds that do not read the limits of the machine configuration; the person who opens it in another program is not protected by this program.
+* **Zone margin.** A path is judged as a line without width: without the margin of a zone (`margin_mm`), a burn very close to its edge passes.
+* **`matrix`.** The test-matrix project is refused when a power or a speed is over the limits of the machine configuration, but the program that opens the project later does not hold it to them.
 * **The job id of the live adjustment.** The request addresses the first active job of the machine; with more than one active job per machine the id would have to be added.
 * **Probing and mode words** (`G38.x`, `G80`) do not change the motion mode the reader remembers. The worst case is a controller alarm, not more power.
 * **One test** of the window (pause and resume of the ribbon) is timing dependent and can fail on a slow runner.
