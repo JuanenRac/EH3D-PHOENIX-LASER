@@ -732,13 +732,47 @@ fn a_file_changed_outside_is_not_written_over_without_a_second_order() {
 fn a_raise_sent_to_the_job_is_worked_from_the_program_that_runs_and_not_from_the_table_of_now() {
     use eh3d_phoenix_laser::server::sim::LaserSim;
     let (mut w, _) = open("live-send-sent-job");
-    w.set_layer_field(0, LayerField::Power, "35".to_string());
-    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    for row in 0..w.rows.len() {
+        w.set_layer_field(row, LayerField::Power, "35".to_string());
+        w.set_layer_field(row, LayerField::Speed, "1000".to_string());
+    }
     let sim = LaserSim::new("op", "adm");
     sim.allow_adjust(200.0, 100.0);
-    held_job(&mut w, &sim);
+    // the program of the window goes through the send of the window, which keeps what was sent
+    let mut link = eh3d_serverclient::Settings::default();
+    link.set("server_address", "10.0.0.2:18200").unwrap();
+    link.set("server_token", "op").unwrap();
+    link.set("server_machine", "laser-1").unwrap();
+    link.set("server_retries", "0").unwrap();
+    let conn = eh3d_phoenix_laser::server::Conn::over(
+        eh3d_serverclient::Client::new(link, Box::new(sim.clone())),
+        "laser-1",
+        eh3d_serverclient::Lang::En,
+    );
+    assert!(
+        w.send_with(|name, gcode| {
+            let follow = eh3d_phoenix_laser::server::Follow::start_over(
+                conn,
+                name.to_string(),
+                gcode.to_string(),
+            );
+            follow.pause();
+            follow
+        }),
+        "{:?}",
+        w.status
+    );
+    for _ in 0..400 {
+        if w.server_held() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(w.server_held(), "{:?}", w.server_lines());
     // the table is made gentler after the send: the job still has 35 % of power
-    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    for row in 0..w.rows.len() {
+        w.set_layer_field(row, LayerField::Power, "20".to_string());
+    }
     w.settings.live.power_max_percent = 200.0;
     set_box(&mut w, Key::MaxPower, "40");
     w.live_pane.power_text = "200".to_string();
