@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Long work froze the window and its stop:** while a job runs on the server, working out a program, opening a file and nesting are done apart, and the screen keeps the stop (button and F12) until they end.
 - **The button that holds a job read as a stop:** in Spanish and Italian it now says to pause it.
 - **The documents said the server only simulates the laser:** they now say that it simulates by default and can be set to drive a real GRBL controller.
 - **The window could not stop a job it had not started:** the stop (button, menu and F12) is now offered as soon as the settings name a server and a machine; with no job followed it sends the emergency stop of the machine, again until the server takes it. Tried on a stand-in of the server only.

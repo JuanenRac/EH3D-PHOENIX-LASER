@@ -3220,6 +3220,11 @@ impl Window {
         self.server_active() || self.server_configured()
     }
 
+    /// The stop of the followed job, for a screen that is shown while the window is busy.
+    pub fn server_stopper(&self) -> Option<server::StopHandle> {
+        self.server_job.as_ref().map(|j| j.0.stopper())
+    }
+
     /// The followed job is held.
     pub fn server_held(&self) -> bool {
         self.server_job

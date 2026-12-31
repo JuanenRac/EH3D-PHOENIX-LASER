@@ -36,6 +36,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
+mod busy;
 mod camerapanel;
 mod glyphs;
 mod leave;
@@ -141,6 +142,8 @@ struct App {
     leaving: bool,
     /// A project that waits for the person to say that it may replace the work of the window.
     replace_ask: Option<PathBuf>,
+    /// Long work that is being done off the screen while a job runs.
+    busy: Option<busy::Busy>,
 }
 
 impl App {
@@ -190,6 +193,7 @@ impl App {
             notice: notice::Notice::default(),
             leave_asking: false,
             replace_ask: None,
+            busy: None,
             leaving: false,
         }
     }
@@ -568,8 +572,8 @@ impl App {
     fn do_compute(&mut self) {
         if self.win.needs_confirmation() {
             self.confirm = Some(false);
-        } else if self.win.compute() {
-            self.fit_pending = true;
+        } else {
+            self.compute_then(|app, ok| app.fit_pending |= ok);
         }
     }
 
@@ -636,27 +640,38 @@ impl App {
         let is_settings = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("cfg"));
-        let ok = if is_settings {
-            let ok = self.win.run_job(Job::OpenConfig, path);
-            if ok {
+        let shown = path.display().to_string();
+        if is_settings {
+            if self.win.run_job(Job::OpenConfig, path) {
                 self.token_from_keychain();
+                if self.win.vector.is_some() {
+                    self.compute_then(|_, _| ());
+                }
+                self.recent_added.push(shown);
             }
-            if ok && self.win.vector.is_some() {
-                self.win.compute();
-            }
-            ok
-        } else if self.win.open_dropped(path) {
-            if self.win.can_compute() {
-                self.win.compute();
-            }
-            self.fit_pending = true;
-            true
-        } else {
-            false
-        };
-        if ok {
-            self.recent_added.push(path.display().to_string());
+            return;
         }
+        let path = path.to_path_buf();
+        self.off_ui(
+            move |win| {
+                let ok = win.open_dropped(&path);
+                if ok && win.can_compute() {
+                    win.compute();
+                }
+                ok
+            },
+            move |app, ok| {
+                if ok {
+                    app.fit_pending = true;
+                    app.recent_added.push(shown);
+                }
+            },
+        );
+    }
+
+    /// Works the program out and then does `then`, off the screen while a job runs.
+    fn compute_then(&mut self, then: impl FnOnce(&mut App, bool) + 'static) {
+        self.off_ui(Window::compute, then);
     }
 
     /// Does what a menu entry says.
@@ -929,10 +944,12 @@ impl App {
         if self.win.done.is_none() && self.win.can_compute() && !self.win.needs_confirmation() {
             // the line that says what was done with the project stays
             let said = self.win.status.clone();
-            if self.win.compute() {
-                self.win.status = said;
-                self.fit_pending = true;
-            }
+            self.compute_then(|app, ok| {
+                if ok {
+                    app.win.status = said;
+                    app.fit_pending = true;
+                }
+            });
         }
     }
 
@@ -1572,12 +1589,14 @@ impl App {
             Some(true) => {
                 self.confirm = None;
                 self.win.pilot_confirmed = true;
-                if self.win.compute() {
-                    self.fit_pending = true;
-                    if then_write {
-                        self.ask(Job::ExportGcode);
+                self.compute_then(move |app, ok| {
+                    if ok {
+                        app.fit_pending = true;
+                        if then_write {
+                            app.ask(Job::ExportGcode);
+                        }
                     }
-                }
+                });
             }
             Some(false) => self.confirm = None,
             None => {}
@@ -2509,13 +2528,12 @@ impl App {
                         Job::SuiteExtract => {}
                         Job::OpenImage => {
                             // the work of the new file is worked out at once
-                            self.win.compute();
-                            self.fit_pending = true;
+                            self.compute_then(|app, _| app.fit_pending = true);
                         }
                         Job::OpenConfig => {
                             self.token_from_keychain();
                             if self.win.vector.is_some() {
-                                self.win.compute();
+                                self.compute_then(|_, _| ());
                             }
                         }
                         Job::OpenGcode => self.fit_pending = true,
@@ -2527,7 +2545,7 @@ impl App {
                         | Job::SaveObjects => {}
                         Job::OpenObjects => {
                             if self.win.vector.is_some() {
-                                self.win.compute();
+                                self.compute_then(|_, _| ());
                             }
                         }
                     }
@@ -2771,6 +2789,10 @@ impl Shell {
     /// One frame of the window.
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        if self.app.borrow().busy.is_some() {
+            self.app.borrow_mut().busy_frame(ui);
+            return;
+        }
         self.flush_dock();
         let (lang, facts) = {
             let mut app = self.app.borrow_mut();

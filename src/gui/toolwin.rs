@@ -295,7 +295,7 @@ impl App {
                 })
                 .inner;
             if lay {
-                self.win.nest_run();
+                self.off_ui(Window::nest_run, |_, _| ());
             }
             if self.win.nest_pane.written.is_some() {
                 let open = panel_button(ui, Glyph::OpenFile, Tint::Amber, W_NEST_OPEN.get(vl));

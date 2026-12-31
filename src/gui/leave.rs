@@ -269,4 +269,42 @@ mod tests {
         // the work is still there
         assert!(app.win.done.is_some());
     }
+
+    #[test]
+    fn a_long_work_while_a_job_runs_leaves_the_stop_on_the_screen() {
+        let (mut s, ctx, refusing) = following();
+        refusing.store(false, Ordering::SeqCst);
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        s.app.borrow_mut().off_ui(
+            move |win| {
+                let _ = wait.recv();
+                win.compute()
+            },
+            |_, _| (),
+        );
+        assert!(s.app.borrow().busy.is_some());
+        let asked = frame(&mut s, &ctx, true);
+        assert!(asked.contains(&ViewportCommand::CancelClose), "{asked:?}");
+        // the stop goes out while the work is still going on
+        s.app
+            .borrow()
+            .busy
+            .as_ref()
+            .unwrap()
+            .stop
+            .as_ref()
+            .unwrap()
+            .stop();
+        frame(&mut s, &ctx, false);
+        go.send(()).unwrap();
+        for _ in 0..400 {
+            frame(&mut s, &ctx, false);
+            if s.app.borrow().busy.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        assert!(s.app.borrow().busy.is_none());
+        wait_for(&s.app.borrow(), |a| !a.win.server_active());
+    }
 }

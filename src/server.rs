@@ -1667,6 +1667,14 @@ impl Follow {
         self.stop.store(true, Ordering::SeqCst);
     }
 
+    /// The stop of this job, apart from the follower.
+    pub fn stopper(&self) -> StopHandle {
+        StopHandle {
+            stop: self.stop.clone(),
+            shared: self.shared.clone(),
+        }
+    }
+
     /// A stop was asked for, the server has not taken it yet and the job is not known to have ended.
     pub fn stop_pending(&self) -> bool {
         self.stop.load(Ordering::SeqCst) && !is_over(&self.shared)
@@ -1681,6 +1689,25 @@ impl Follow {
             speed,
             settings: Box::new(settings.clone()),
         });
+    }
+}
+
+/// The stop of a followed job, to be asked for from a screen that does not hold the follower.
+pub struct StopHandle {
+    stop: Arc<AtomicBool>,
+    shared: Arc<Mutex<Snapshot>>,
+}
+
+impl StopHandle {
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+
+    /// A stop was asked for and nothing says yet that it reached the machine.
+    pub fn unanswered(&self) -> bool {
+        self.shared
+            .lock()
+            .is_ok_and(|s| s.stop_unanswered && !s.over)
     }
 }
 
