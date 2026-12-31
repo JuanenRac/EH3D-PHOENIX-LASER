@@ -539,11 +539,11 @@ pub fn read_with(text: &str, arc_tolerance_mm: f64) -> Program {
                             format!("line {line}: G28, G30 and G53 move in the coordinates of the machine: the places in this report are the ones the program writes"),
                         );
                     }
-                    540..=593 => {
+                    541..=593 => {
                         other_offset = (v * 10.0).round() as i64 != 540;
                         note(
                             &mut p.notes,
-                            format!("line {line}: G54 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
+                            format!("line {line}: G55 to G59 choose a work offset that the controller keeps: the places in this report are the ones the program writes"),
                         );
                     }
                     _ => {}
@@ -1432,8 +1432,8 @@ mod tests {
             ("G28", "G28"),
             ("G30", "G28"),
             ("G53 G0 X0", "G28"),
-            ("G54", "G54 to G59"),
-            ("G59.3", "G54 to G59"),
+            ("G55", "G55 to G59"),
+            ("G59.3", "G55 to G59"),
         ] {
             let p = read_ok(&format!("G90\n{word}\nM2\n"));
             assert!(
@@ -1443,7 +1443,7 @@ mod tests {
             );
         }
         // the usual words say nothing
-        let q = read_ok("G21\nG90\nG17\nG94\nG0 X1\nM2\n");
+        let q = read_ok("G21\nG90\nG17\nG54\nG94\nG0 X1\nM2\n");
         assert!(q.notes.is_empty(), "{:?}", q.notes);
     }
 

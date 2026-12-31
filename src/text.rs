@@ -1087,7 +1087,7 @@ mod tests {
             ..settings()
         };
         let (g, l) = program("Phoenix 2", (5.0, 5.0), &t, &machine()).unwrap();
-        assert!(g.starts_with("G21\nG90\nM4 S0\n"));
+        assert!(g.starts_with("G21\nG90\nG54\nG94\nM4 S0\n"));
         assert!(g.ends_with("S0\nM5\nM2\n"));
         assert!(g.contains("S250 F1200"), "{g}");
         assert_eq!(g.matches("\nG0 ").count(), l.strokes.len());

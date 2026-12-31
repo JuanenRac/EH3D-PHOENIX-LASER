@@ -222,7 +222,7 @@ fn a_row_of_dots_becomes_runs_with_the_power_on_only_where_it_burns() {
     let e = engrave(&dots(&["##..##"]), &params()).unwrap();
     assert_eq!(
         e.gcode,
-        "G21\nG90\nM4 S0\nF6000\nG0 X0 Y0\nG1 X2 S500\nG1 X4 S0\nG1 X6 S500\nM5\nM2\n"
+        "G21\nG90\nG54\nG94\nM4 S0\nF6000\nG0 X0 Y0\nG1 X2 S500\nG1 X4 S0\nG1 X6 S500\nM5\nM2\n"
     );
     assert_eq!((e.rows, e.runs), (1, 2));
     assert!((e.burn_mm - 4.0).abs() < 1e-9);
@@ -384,7 +384,7 @@ fn the_calibration_grid_has_a_square_for_every_pair() {
         g.contains("G0 X3 Y6"),
         "the third feed, the second power: {g}"
     );
-    assert!(g.starts_with("G21\nG90\nM4 S0\n") && g.ends_with("M5\nM2\n"));
+    assert!(g.starts_with("G21\nG90\nG54\nG94\nM4 S0\n") && g.ends_with("M5\nM2\n"));
 }
 
 #[test]

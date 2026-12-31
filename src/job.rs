@@ -18,6 +18,7 @@
 use crate::cut;
 use crate::frame::{self, Frame};
 use crate::gcode_out::number as n;
+use crate::gcode_out::MODES;
 use crate::preview;
 use crate::vconfig::Settings;
 use crate::vector::{dist, Drawing, Pt};
@@ -330,7 +331,7 @@ fn split_steps(gcode: &str, start: Pt) -> Result<Vec<SplitStep>, String> {
             match (letter, code) {
                 ('G', 0) => mode = Some(false),
                 ('G', 1) => mode = Some(true),
-                ('G', 21) | ('G', 90) | ('M', 2) | ('M', 4) | ('M', 5) => {}
+                ('G', 21) | ('G', 90) | ('G', 54) | ('G', 94) | ('M', 2) | ('M', 4) | ('M', 5) => {}
                 ('M', 7) => steps.push(SplitStep::Air(7)),
                 ('M', 8) => steps.push(SplitStep::Air(8)),
                 ('M', 9) => steps.push(SplitStep::Air(0)),
@@ -536,7 +537,7 @@ pub fn split_program(
     for row in 0..rows {
         for col in 0..cols {
             zones.push(ZoneOut {
-                g: String::from("G21\nG90\nM4 S0\n"),
+                g: format!("{MODES}M4 S0\n"),
                 head: None,
                 s: 0.0,
                 f: 0.0,
@@ -703,12 +704,12 @@ mod tests {
         assert_eq!((zones[1].row, zones[1].col), (1, 2));
         assert_eq!(
             zones[0].gcode,
-            "G21\nG90\nM4 S0\nG0 X0 Y0 S0\nF600\nG1 X10 Y0 S500\nG0 X10 Y20 S0\nG1 X0 Y20 S500\nG1 X0 Y0\nM5\nM2\n"
+            "G21\nG90\nG54\nG94\nM4 S0\nG0 X0 Y0 S0\nF600\nG1 X10 Y0 S500\nG0 X10 Y20 S0\nG1 X0 Y20 S500\nG1 X0 Y0\nM5\nM2\n"
         );
         // the second zone is moved so that it is burnt where the first one is
         assert_eq!(
             zones[1].gcode,
-            "G21\nG90\nM4 S0\nG0 X0 Y0 S0\nF600\nG1 X10 Y0 S500\nG1 X10 Y20\nG1 X0 Y20\nM5\nM2\n"
+            "G21\nG90\nG54\nG94\nM4 S0\nG0 X0 Y0 S0\nF600\nG1 X10 Y0 S500\nG1 X10 Y20\nG1 X0 Y20\nM5\nM2\n"
         );
         assert_eq!((zones[0].burn_mm, zones[1].burn_mm), (40.0, 40.0));
         assert_eq!((zones[0].lo, zones[0].hi), ((0.0, 0.0), (10.0, 20.0)));

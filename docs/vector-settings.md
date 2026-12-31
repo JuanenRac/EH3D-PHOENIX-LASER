@@ -92,10 +92,10 @@ head runs `overscan_mm` past each end of a line so that it is at speed when the 
 
 ## The G-code and its check
 
-The program starts with `G21`, `G90` and `M4 S0` (dynamic power, as the engraving of a picture; see `laser_mode` below for constant power), moves with `G0 ... S0` while it travels, writes `S` on the first move of every cut, puts the laser off
+The program starts with `G21`, `G90`, `G54`, `G94` and `M4 S0`. `G54` **changes the origin in force on the machine**: the program is placed from the zero of the first work coordinate system, whatever other one was active, so set that zero before running it. `G94` makes `F` a speed by the minute. (`M4 S0` is dynamic power, as the engraving of a picture; see `laser_mode` below for constant power), moves with `G0 ... S0` while it travels, writes `S` on the first move of every cut, puts the laser off
 with `S0` after it and ends with `M5` and `M2`. Before it leaves the program, every line is checked, and a program that fails is never given:
 
-* only the words the program writes are allowed (`G0 G1 G21 G90 M4 M5 M7 M8 M9 M2 X Y Z F S`, and `M3` in constant power); a number that is not finite is refused;
+* only the words the program writes are allowed (`G0 G1 G21 G90 G54 G94 M4 M5 M7 M8 M9 M2 X Y Z F S`, and `M3` in constant power); a number that is not finite is refused;
 * `S` is never more than `s_max` and never less than 0, and a power that rounds to `S0` is refused (it would not cut);
 * the laser is never on during a `G0` move or a move of the focus, and a `G1` move with the laser on needs a speed (`F` more than 0);
 * no move goes outside of the bed when `bed_x_mm` and `bed_y_mm` are given (the overscan counts);
@@ -112,9 +112,9 @@ Nothing switches the air on unless both say so: `air_command = m7` or `m8` in `[
 
 `phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE` writes a program of this application again for another firmware. It only writes a file: nothing is sent, and no result was tried on a controller, so read it and check the words with your firmware before running it.
 
-The program is checked first, as any other. The power is written on every `G1`, as the firmware counts it, and never rounded up (a burn that would become 0 is an error); every `G0` carries `S0`; the result is read back with the parser of the suite. `smoothie` counts the power from 0 to 1, `marlin` from 0 to 255 with its inline mode (`M3 I S0`); both write `M8` and `M9` for the air.
+The program is checked first, as any other. The power is written on every `G1`, as the firmware counts it, and never rounded up (a burn that would become 0 is an error); every `G0` carries `S0`; the result is read back with the parser of the suite. `smoothie` counts the power from 0 to 1, `marlin` from 0 to 255 with its inline mode (`M3 I S0`); both write `M8` and `M9` for the air, and both start with `G21`, `G90`, `G54` and `G94`. A description of your own keeps the `start` you give it: add `G54` and `G94` there if your firmware takes them.
 
-A file of your own (at most 64 KiB) has one `key = value` for each line: `base` (`smoothie` or `marlin`, what the rest starts from), `name`, `power_max`, `decimals`, `start`, `end`, `air_on` and `air_off`; `|` separates the lines of a value. It is data and never a script, and it cannot turn the laser on: `start` and `end` may only hold `G21`, `G90`, `M2`, `M3 S0`, `M4 S0` (with `I`), `M5`, `M7`, `M8`, `M9` and `M400`, and the air keys `M7`, `M8` and `M9`.
+A file of your own (at most 64 KiB) has one `key = value` for each line: `base` (`smoothie` or `marlin`, what the rest starts from), `name`, `power_max`, `decimals`, `start`, `end`, `air_on` and `air_off`; `|` separates the lines of a value. It is data and never a script, and it cannot turn the laser on: `start` and `end` may only hold `G21`, `G90`, `G54`, `G94`, `M2`, `M3 S0`, `M4 S0` (with `I`), `M5`, `M7`, `M8`, `M9` and `M400`, and the air keys `M7`, `M8` and `M9`.
 
 ## Small parts in holes
 

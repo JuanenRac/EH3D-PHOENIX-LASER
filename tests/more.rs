@@ -489,7 +489,10 @@ fn engraving_a_black_picture_counts_every_dot_and_writes_a_file_with_a_name_in_a
         .skip_while(|l| l.starts_with(';'))
         .map(|l| format!("{l}\n"))
         .collect();
-    assert!(body.starts_with("G21\nG90\nM4 S0\nF3000\n"), "{g}");
+    assert!(
+        body.starts_with("G21\nG90\nG54\nG94\nM4 S0\nF3000\n"),
+        "{g}"
+    );
     assert!(g.ends_with("M5\nM2\n"), "{g}");
     assert!(g.starts_with("; generator: phoenix-laser "), "{g}");
     assert!(g.contains("\n; units: mm (G21)\n; source: "), "{g}");

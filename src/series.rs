@@ -8,6 +8,7 @@
 //! The parts of a series that are the same for `text`, `qr` and `barcode`: the places `{date}` and `{time}` of the text, the choice of some rows, the names of the files and the
 //! programs of all the rows put together on one sheet. Nothing is ever executed, and nothing here reads the clock of the computer unless no date or time was given.
 
+use crate::gcode_out::MODES;
 use crate::preview;
 use crate::vartext::{Csv, CODE_FIELD, CODE_SERIES};
 
@@ -379,13 +380,16 @@ impl Sheet {
 
 /// The moves of a program of `text`, `qr` or `barcode` without the lines that open and end it.
 fn body(program: &str) -> &str {
-    let start = program.strip_prefix("G21\nG90\nM4 S0\n").unwrap_or(program);
+    let start = program
+        .strip_prefix(MODES)
+        .and_then(|rest| rest.strip_prefix("M4 S0\n"))
+        .unwrap_or(program);
     start.strip_suffix("S0\nM5\nM2\n").unwrap_or(start)
 }
 
 /// One program of the programs of the rows, in their order: the laser is off between one and the next.
 pub fn join(programs: &[String]) -> String {
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     for p in programs {
         out.push_str(body(p));
         out.push_str("S0\n");
@@ -436,7 +440,8 @@ mod tests {
 
     #[test]
     fn a_body_is_what_stands_between_the_opening_and_the_end() {
-        let one = "G21\nG90\nM4 S0\nG0 X1 Y1\nG1 X2 Y1 S10 F600\nS0\nM5\nM2\n".to_string();
+        let one =
+            "G21\nG90\nG54\nG94\nM4 S0\nG0 X1 Y1\nG1 X2 Y1 S10 F600\nS0\nM5\nM2\n".to_string();
         let two = join(&[one.clone(), one]);
         assert_eq!(two.matches("G21").count(), 1);
         assert_eq!(two.matches("M2").count(), 1);

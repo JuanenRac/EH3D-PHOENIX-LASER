@@ -10,6 +10,7 @@
 //! as soon as the lap is done. The rectangle comes from a size and a corner, or from the moves that burn in a G-code program, so that the real place of the work is framed.
 
 use crate::gcode_out::number as n;
+use crate::gcode_out::MODES;
 use crate::qr::Machine;
 use crate::vconfig::MarksSettings;
 use crate::vector::Pt;
@@ -88,7 +89,7 @@ pub fn gcode(f: &Frame, bed: Option<Pt>) -> Result<String, String> {
         }
     }
     let (x0, y0, x1, y1) = (n(f.lo.0)?, n(f.lo.1)?, n(f.hi.0)?, n(f.hi.1)?);
-    let mut g = format!("G21\nG90\nM5\nF{}\nG0 X{x0} Y{y0}\n", n(f.feed_mm_min)?);
+    let mut g = format!("{MODES}M5\nF{}\nG0 X{x0} Y{y0}\n", n(f.feed_mm_min)?);
     // the pilot is armed at zero and takes its power with the first move: it never burns while the head stands still
     let mut first = String::new();
     if f.pilot_s > 0 {
@@ -194,7 +195,7 @@ pub fn marks_program(
         ));
     }
     let feed = n(k.speed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     out.push_str(&format!(
         "(positioning marks, {} strokes, {} passes)\n",
         strokes.len(),

@@ -199,6 +199,8 @@ fn cut_writes_the_program_of_a_square_and_says_what_it_did() {
         vec![
             "G21",
             "G90",
+            "G54",
+            "G94",
             "M4 S0",
             "F600",
             "G0 X0 Y0 S0",
@@ -256,7 +258,7 @@ fn vector_fills_the_square_with_lines_that_go_one_way_and_the_other() {
     );
     let text = fs::read_to_string(&out).unwrap();
     assert_eq!(
-        &code(&text)[3..],
+        &code(&text)[5..],
         [
             "F600",
             "G0 X0 Y1.25 S0",

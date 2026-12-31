@@ -12,6 +12,7 @@
 //! burning move) and the real-time characters are all refused. What is sent is not the text of the file but the words that were read from it, with `M5` first and last. The program then passes
 //! the same check as any other one before it is sent (bed, limits, interlocks). Nothing of this was tried on a real controller.
 
+use crate::gcode_out::MODES;
 /// The most macros a file holds.
 pub const MAX_MACROS: usize = 16;
 /// The most lines a macro has.
@@ -33,10 +34,7 @@ impl Macro {
     /// The program that is sent: the laser off before and after the lines of the person.
     pub fn program(&self) -> String {
         // the units are put back too: the controller keeps them for the next program
-        format!(
-            "G21\nG90\nM5\n{}\nM5\nG21\nG90\nM2\n",
-            self.lines.join("\n")
-        )
+        format!("{MODES}M5\n{}\nM5\nG21\nG90\nM2\n", self.lines.join("\n"))
     }
 }
 

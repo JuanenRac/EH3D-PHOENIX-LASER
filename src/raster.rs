@@ -7,6 +7,7 @@
 //! left to right, the next right to left. Before and after every line the head runs past the work (the overscan) so that it is at full speed when the laser turns on.
 
 use crate::dither::Dots;
+use crate::gcode_out::MODES;
 use crate::image::Gray;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -192,7 +193,7 @@ pub fn engrave_cells(cells: &Cells, p: &Params, sweep: &Sweep) -> Result<Engravi
     if cells.s.iter().flatten().any(|&s| s > p.s_max) {
         return Err("a dot has more power than full power".into());
     }
-    let mut g = format!("G21\nG90\nM4 S0\nF{}\n", n(p.feed_mm_min)?);
+    let mut g = format!("{MODES}M4 S0\nF{}\n", n(p.feed_mm_min)?);
     let (mut rows, mut runs, mut burn_mm, mut travel_mm) = (0usize, 0usize, 0.0f64, 0.0f64);
     let mut head_x = p.origin.0;
     let mut burning = false;

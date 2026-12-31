@@ -973,7 +973,7 @@ mod tests {
             ..settings()
         };
         let (g, sym) = program("EH3D 42", (5.0, 5.0), &q, &machine()).unwrap();
-        assert!(g.starts_with("G21\nG90\nM4 S0\n"));
+        assert!(g.starts_with("G21\nG90\nG54\nG94\nM4 S0\n"));
         assert!(g.ends_with("S0\nM5\nM2\n"));
         assert!(g.contains("S250 F1200"), "{g}");
         // the burnt length is the area of the dark modules over the distance between the lines

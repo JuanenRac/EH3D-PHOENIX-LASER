@@ -8,3 +8,7 @@
 //! `eh3d-parser-gcode` (EH3D-CORE-LIBS), the same for every program of the suite, and are re-exported here under the names the program has always used.
 
 pub use eh3d_parser_gcode::emit::{header, number, sha256_hex, Header};
+
+/// The words every program opens with: millimetres (`G21`), absolute places (`G90`), the first work offset (`G54`, which **changes the origin in force** when another one was chosen in the
+/// controller) and a feed in millimetres for each minute (`G94`). A program does not count on what the job before left behind.
+pub const MODES: &str = "G21\nG90\nG54\nG94\n";

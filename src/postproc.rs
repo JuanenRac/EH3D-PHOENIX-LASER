@@ -68,14 +68,14 @@ fn check_frame_line(line: &str) -> Result<(), String> {
     let mut zero = false;
     for (letter, value) in ws {
         match (letter, value) {
-            ('G', Some(v)) if v == 21.0 || v == 90.0 => {}
+            ('G', Some(v)) if [21.0, 90.0, 54.0, 94.0].contains(&v) => {}
             ('M', Some(v)) if v == 3.0 || v == 4.0 => beam_on_word = true,
             ('M', Some(v)) if [2.0, 5.0, 7.0, 8.0, 9.0, 400.0].contains(&v) => {}
             ('S', Some(0.0)) => zero = true,
             ('I', None) => {}
             _ => {
                 return Err(format!(
-                    "'{line}': only G21, G90, M2, M3, M4, M5, M7, M8, M9, M400, I and S0 are taken"
+                    "'{line}': only G21, G90, G54, G94, M2, M3, M4, M5, M7, M8, M9, M400, I and S0 are taken"
                 ))
             }
         }
@@ -102,7 +102,7 @@ impl Post {
                 name: "smoothie".to_string(),
                 power_max: 1.0,
                 decimals: 3,
-                start: lines(&["G21", "G90"]),
+                start: lines(&["G21", "G90", "G54", "G94"]),
                 end: lines(&["M400"]),
                 air_on: lines(&["M8"]),
                 air_off: lines(&["M9"]),
@@ -111,7 +111,7 @@ impl Post {
                 name: "marlin".to_string(),
                 power_max: 255.0,
                 decimals: 0,
-                start: lines(&["G21", "G90", "M3 I S0"]),
+                start: lines(&["G21", "G90", "G54", "G94", "M3 I S0"]),
                 end: lines(&["M5", "M400"]),
                 air_on: lines(&["M8"]),
                 air_off: lines(&["M9"]),

@@ -55,7 +55,7 @@ fn the_defaults_write_the_same_program_as_before() {
     assert_eq!(plain, swept);
     assert_eq!(
         plain.gcode,
-        "G21\nG90\nM4 S0\nF3000\nG0 X0 Y1\nG1 X4 S500\nS0\nG0 X4 Y0\nG1 X0 S500\nM5\nM2\n"
+        "G21\nG90\nG54\nG94\nM4 S0\nF3000\nG0 X0 Y1\nG1 X4 S500\nS0\nG0 X4 Y0\nG1 X0 S500\nM5\nM2\n"
     );
 }
 

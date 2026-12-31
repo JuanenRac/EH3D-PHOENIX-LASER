@@ -124,7 +124,7 @@ fn nothing_to_burn_is_a_program_that_only_sets_up_and_ends_and_counts_nothing() 
     let e = engrave(&dots(&["...", "..."]), &p()).unwrap();
     assert_eq!((e.rows, e.runs), (0, 0));
     assert_eq!((e.burn_mm, e.seconds), (0.0, 0.0));
-    assert_eq!(e.gcode, "G21\nG90\nM4 S0\nF600\nM5\nM2\n");
+    assert_eq!(e.gcode, "G21\nG90\nG54\nG94\nM4 S0\nF600\nM5\nM2\n");
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn the_run_up_grows_with_the_square_of_the_feed_and_falls_with_the_acceleration(
 fn the_program_always_starts_with_the_units_the_absolute_mode_and_dynamic_power_and_ends_with_the_laser_off(
 ) {
     let e = engrave(&dots(&["#.#", ".#."]), &p()).unwrap();
-    assert!(e.gcode.starts_with("G21\nG90\nM4 S0\nF600\n"));
+    assert!(e.gcode.starts_with("G21\nG90\nG54\nG94\nM4 S0\nF600\n"));
     assert!(e.gcode.ends_with("M5\nM2\n"));
     assert_eq!(e.gcode.matches("M4").count(), 1);
     assert_eq!(e.gcode.matches("M5").count(), 1);
