@@ -493,6 +493,15 @@ fn a_bmp_and_a_jpeg_inside_a_project_are_kept_for_engraving_and_a_gamma_is_read(
 }
 
 #[test]
+fn a_jpeg_cut_short_is_an_error_and_not_a_made_up_picture() {
+    let file = jpeg(24, 16, &pattern, true, 0);
+    assert!(from_jpeg(&file, LIMIT).is_ok());
+    for cut in [file.len() / 2, file.len() * 3 / 4] {
+        assert!(from_jpeg(&file[..cut], LIMIT).is_err(), "cut at {cut}");
+    }
+}
+
+#[test]
 fn a_damaged_jpeg_is_an_error_or_a_picture_and_never_a_panic() {
     let file = jpeg(24, 16, &pattern, true, 2);
     for cut in 0..file.len() {

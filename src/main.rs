@@ -105,8 +105,8 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5]
                 [--config FILE] [--profile NAME] | --simulate OUT.pgm --size W,H --px-per-mm S [--shift DX,DY] [--turn DEG] [--picture-px W,H]
   phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
-  phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
-  phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
+  phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
+  phoenix-laser server vector DRAWING.svg|dxf [--name TEXT] [--follow] [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME] [--material NAME] [--power P] [--speed MM/MIN] [--passes N]
   phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
@@ -2375,11 +2375,35 @@ fn told(f: server::Failure) -> String {
     f.text
 }
 
+/// What is told when a job was not started: with a server that asks for an authorization, how to give it.
+fn ask_authorization(conn: &server::Conn, why: String) -> String {
+    match conn.asked_authorization() {
+        Some(hash) => format!(
+            "{why}. The server would run this job on the laser only with your authorization: check the program or the drawing, the material and the enclosure, then run the same command again with --authorize {hash}"
+        ),
+        None => why,
+    }
+}
+
 /// `server`: the way to the EH3D server. The token comes from the settings file or from `PHOENIX_LASER_SERVER_TOKEN` and is never printed; a program is checked against the limits of the machine of
 /// the settings before it is sent, and the stop is the emergency stop of the laser machine, which latches it.
 fn server_job(mut args: Vec<String>) -> Result<(), String> {
     // a drawing is read with the options of a drawing command (the material, the power and the speed of its layers...); the other commands read the settings file only
-    let mut settings = if args.iter().any(|a| a == "vector") {
+    // `vector` as the value of an option (`--name vector`) is not the command
+    let is_vector = args.iter().enumerate().any(|(i, a)| {
+        a == "vector"
+            && !(i > 0
+                && matches!(
+                    args[i - 1].as_str(),
+                    "--name" | "--material" | "--machine" | "--address" | "--config"
+                ))
+    });
+    let config_file = args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
+    let mut settings = if is_vector {
         drawing_settings(&mut args, LayerMode::Cut)?.0
     } else {
         let config = flag(&mut args, "--config")?;
@@ -2388,20 +2412,30 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             None => Settings::default(),
         };
         take_profile(&mut args, &mut settings, config.is_some())?;
-        // the token of the server comes from the keychain of the system (one still in the file is moved there), by server_token_keychain
-        if let Some(path) = &config {
-            let vault = eh3d_serverclient::program_vault();
-            if let Some(w) = eh3d_phoenix_laser::server::resolve_token(
-                &mut settings.server,
-                Path::new(path),
-                vault.as_deref(),
-            ) {
-                eprintln!("warning: {w}");
-            }
-        }
         settings
     };
+    // the token of the server comes from the keychain of the system (one still in the file is moved there), by server_token_keychain
+    if let Some(path) = &config_file {
+        let vault = eh3d_serverclient::program_vault();
+        if let Some(w) = eh3d_phoenix_laser::server::resolve_token(
+            &mut settings.server,
+            Path::new(path),
+            vault.as_deref(),
+        ) {
+            eprintln!("warning: {w}");
+        }
+    }
     if let Some(v) = flag(&mut args, "--address")? {
+        let before = settings.server.server_address.trim().to_string();
+        // the token of the settings belongs to the server of the settings: it is never sent to another
+        if !before.is_empty() && before != v.trim() && !settings.server.server_token.is_empty() {
+            settings.server.server_token.clear();
+            eprintln!(
+                "warning: the token of the settings belongs to {before} and is not sent to {}: give the token of that server in the variable {}",
+                v.trim(),
+                server::TOKEN_ENV
+            );
+        }
         settings.server.server_address = v.trim().to_string();
     }
     if let Some(v) = flag(&mut args, "--machine")? {
@@ -2410,6 +2444,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
     settings.server.validate()?;
     let name = flag(&mut args, "--name")?;
     let follow = switch(&mut args, "--follow");
+    let authorize = flag(&mut args, "--authorize")?;
     let fire_power = flag(&mut args, "--power-percent")?;
     let fire_seconds = flag(&mut args, "--seconds")?;
     let confirm_fire = switch(&mut args, "--confirm-fire");
@@ -2450,8 +2485,8 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             }
         ));
     }
-    if (follow || name.is_some()) && sub != "send" && sub != "vector" {
-        return Err("--follow and --name are for send and vector".into());
+    if (follow || name.is_some() || authorize.is_some()) && sub != "send" && sub != "vector" {
+        return Err("--follow and --name are for send and vector, and so is --authorize".into());
     }
     if (fire_seconds.is_some() || confirm_fire) && sub != "test-fire" {
         return Err("--seconds and --confirm-fire are for test-fire".into());
@@ -2590,6 +2625,10 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
         "vector" => {
             let path = &args[0];
             let (_, drawing) = read_drawing(path, &settings)?;
+            // what the reading left out or guessed is said before anything is sent
+            for warning in &drawing.warnings {
+                say_note(warning);
+            }
             // the drawing is judged before the server is asked anything
             let (mut job, mut notes) = server::vector_job(&drawing, &settings)?;
             server::check_vector_before_send(&job, &settings)?;
@@ -2607,7 +2646,11 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 .file_name()
                 .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             let job_name: String = name.unwrap_or(file_name).chars().take(80).collect();
-            let started = conn.send_vector(&job_name, &job).map_err(told)?;
+            if let Some(hash) = &authorize {
+                conn.approve(hash);
+            }
+            let sent = conn.send_vector(&job_name, &job);
+            let started = sent.map_err(|why| ask_authorization(&conn, told(why)))?;
             println!(
                 "job {} on {}: {}, {} of {} lines ({} layers, {} paths, {} points)",
                 started.id,
@@ -2640,7 +2683,11 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 .file_name()
                 .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
             let job_name: String = name.unwrap_or(file_name).chars().take(80).collect();
-            let job = conn.send(&job_name, &gcode).map_err(told)?;
+            if let Some(hash) = &authorize {
+                conn.approve(hash);
+            }
+            let sent = conn.send(&job_name, &gcode);
+            let job = sent.map_err(|why| ask_authorization(&conn, told(why)))?;
             note_in_journal(&settings.journal, path, &gcode, "auto: sent");
             println!(
                 "job {} on {}: {}, {} of {} lines",
@@ -2678,6 +2725,13 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
         "stop" => {
             let j = conn.order(&args[0], Order::Stop).map_err(told)?;
             println!("job {}: {}", j.id, j.state);
+            // an answer that cannot be read is not a stopped job
+            if j.id != args[0] || !j.finished() {
+                return Err(format!(
+                    "it is NOT confirmed that job {} stopped: use the physical emergency stop",
+                    args[0]
+                ));
+            }
             match conn.machine() {
                 Ok(m) if m.latched => println!("{latch_words}"),
                 Ok(_) => println!("the machine is not latched"),

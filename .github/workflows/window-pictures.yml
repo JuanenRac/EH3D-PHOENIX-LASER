@@ -17,7 +17,7 @@ concurrency:
 env:
   # The tags of the sibling repositories the window is built against.
   COMMON_REF: "v0.5.6"
-  CORE_LIBS_REF: "v0.2.4"
+  CORE_LIBS_REF: "v0.2.5"
 
 jobs:
   pictures:

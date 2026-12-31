@@ -1593,6 +1593,8 @@ pub struct Window {
     material_delete_armed: Option<String>,
     /// The job on the server that is followed, when a program was sent.
     pub server_job: Option<ServerJob>,
+    /// The name and the text of the program that was last sent.
+    server_asked: Option<(String, String)>,
     /// The login of the panel of the server, kept in memory: the job that is sent uses it when the settings give no token.
     pub login: LoginStore,
     /// The person ticked the box that says that the program that is open is sent as it is (it is asked again for every program that is opened).
@@ -1682,6 +1684,7 @@ impl Window {
             material_draft: None,
             material_delete_armed: None,
             server_job: None,
+            server_asked: None,
             login: LoginStore::new(),
             send_opened_confirmed: false,
             common_id: None,
@@ -3104,6 +3107,7 @@ impl Window {
         }
         match self.server_program() {
             Ok((name, text)) => {
+                self.server_asked = Some((name.clone(), text.clone()));
                 self.server_job = Some(ServerJob(start(&name, &text)));
                 self.status = Status::ServerSent(name.clone());
                 self.note_in_journal(&name, &text, "auto: send asked");
@@ -3114,6 +3118,35 @@ impl Window {
                 false
             }
         }
+    }
+
+    /// What the server waits for a person to authorise: the name of the program, its lines and the hash of the job.
+    pub fn server_authorization(&self) -> Option<(String, usize, String)> {
+        let snapshot = self.server_job.as_ref()?.0.snapshot();
+        let hash = snapshot.authorize?;
+        let (name, text) = self.server_asked.as_ref()?;
+        Some((name.clone(), text.lines().count(), hash))
+    }
+
+    /// The person authorises the job they were shown: the same program is sent again and started with their authorization.
+    pub fn server_authorize(&mut self) -> bool {
+        let Some((_, _, hash)) = self.server_authorization() else {
+            return false;
+        };
+        let Some((_, shown)) = self.server_asked.clone() else {
+            return false;
+        };
+        if self.server_program().map(|(_, text)| text).ok() != Some(shown) {
+            self.server_job = None;
+            self.status = Status::Failed(
+                "the program changed after the server asked: send it again".to_string(),
+            );
+            return false;
+        }
+        let Some(client) = self.server_client() else {
+            return false;
+        };
+        self.send_with(|name, gcode| server::Follow::start_authorized(&client, name, gcode, &hash))
     }
 
     /// A job on the server is followed and has not ended.
@@ -4244,6 +4277,9 @@ impl Window {
                 .as_ref()
                 .and_then(|l| l.find(name))
                 .ok_or_else(|| Status::Failed(format!("there is no material '{name}'")))?;
+            // the ladder of a material is held below the ceiling of the material as well, as `calibrate` does
+            let max_power = max_power.min(m.max_power.unwrap_or(max_power));
+            let max_speed = max_speed.min(m.max_speed.unwrap_or(max_speed));
             let c = self.calibrate_settings()?;
             let centre_power = m
                 .power

@@ -1490,6 +1490,19 @@ impl App {
             for line in &lines {
                 ui.label(egui::RichText::new(line.as_str()));
             }
+            if let Some((name, count, hash)) = self.win.server_authorization() {
+                let short: String = hash.chars().take(12).collect();
+                ui.label(
+                    egui::RichText::new(crate::lang::fill(
+                        Msg::ServerAuthorizeAsk.tr(lang),
+                        &[&name, &count.to_string(), &short],
+                    ))
+                    .color(DANGER),
+                );
+                if ui.button(Msg::ServerAuthorize.tr(lang)).clicked() {
+                    self.win.server_authorize();
+                }
+            }
             if busy {
                 ui.horizontal(|ui| {
                     let held = self.win.server_held();

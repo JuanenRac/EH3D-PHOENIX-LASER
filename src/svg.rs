@@ -897,6 +897,13 @@ struct Ctx {
     anchor: Option<String>,
     layer: String,
     hidden: bool,
+    /// `visibility` hides what is drawn; unlike `display` an element inside may show itself again.
+    unseen: bool,
+    /// The stroke or the fill is painted with no opacity.
+    stroke_clear: bool,
+    fill_clear: bool,
+    /// A `clip-path` or a `mask` is in force: what is seen is only a part of each shape.
+    clipped: bool,
     /// The millimetres of a unit of the drawing.
     user_mm: f64,
     /// The groups the element is inside of, the nearest first, for the selectors of a style that look around.
@@ -917,6 +924,35 @@ impl Ctx {
         }
         if prop(attrs, "display").as_deref() == Some("none") {
             c.hidden = true;
+        }
+        match prop(attrs, "visibility").as_deref() {
+            Some("hidden" | "collapse") => c.unseen = true,
+            Some("visible") => c.unseen = false,
+            _ => {}
+        }
+        let clear = |v: &str| {
+            v.strip_suffix('%')
+                .unwrap_or(v)
+                .trim()
+                .parse::<f64>()
+                .is_ok_and(|o| o <= 0.0)
+        };
+        // the opacity of a group holds over all that is inside it
+        if prop(attrs, "opacity").is_some_and(|v| clear(&v)) {
+            c.hidden = true;
+            col.warn(NOT_SHOWN);
+        }
+        if let Some(v) = prop(attrs, "stroke-opacity").filter(|v| v != "inherit") {
+            c.stroke_clear = clear(&v);
+        }
+        if let Some(v) = prop(attrs, "fill-opacity").filter(|v| v != "inherit") {
+            c.fill_clear = clear(&v);
+        }
+        if ["clip-path", "mask"]
+            .iter()
+            .any(|p| prop(attrs, p).is_some_and(|v| !matches!(v.as_str(), "none" | "")))
+        {
+            c.clipped = true;
         }
         let mut warn = false;
         if let Some(Paint::Color(p)) = prop(attrs, "color").and_then(|v| paint_of(&v, &mut warn)) {
@@ -951,6 +987,15 @@ impl Ctx {
             }
         }
         c
+    }
+
+    /// Whether the drawing shows what this element draws.
+    fn seen(&self) -> bool {
+        let stroke = !self.stroke_clear && !matches!(self.stroke, Paint::None);
+        let fill = !self.fill_clear && !matches!(self.fill, Paint::None);
+        // with neither paint there is nothing to judge here: such a shape has no colour and is left out on its own
+        let no_paint = matches!(self.stroke, Paint::None) && matches!(self.fill, Paint::None);
+        !self.unseen && (stroke || fill || no_paint)
     }
 
     /// The colour a shape is drawn with: the stroke, or the fill when there is no stroke.
@@ -1229,6 +1274,13 @@ impl<'a> Reader<'a> {
                         let Some(color) = ctx.color() else {
                             continue;
                         };
+                        if !ctx.seen() {
+                            self.col.warn(NOT_SHOWN);
+                            continue;
+                        }
+                        if ctx.clipped {
+                            return Err(CLIPPED.to_string());
+                        }
                         match shape(&name, &attrs, &ctx, self.opts, &mut self.room) {
                             Ok(strokes) => {
                                 for (pts, closed) in strokes {
@@ -1370,9 +1422,16 @@ impl<'a> Reader<'a> {
         let Some(color) = ctx.color() else {
             return Ok(());
         };
+        if !ctx.seen() {
+            self.col.warn(NOT_SHOWN);
+            return Ok(());
+        }
         let runs = text_runs(raw);
         if runs.iter().all(|r| plain_content(&r.raw).is_empty()) {
             return Ok(());
+        }
+        if ctx.clipped {
+            return Err(CLIPPED.to_string());
         }
         let um = ctx.user_mm;
         // the size and the anchor of the text itself or of a group around it (`ctx` holds the nearest)
@@ -1513,18 +1572,30 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The note for what the drawing does not show.
+const NOT_SHOWN: &str =
+    "an element that the drawing does not show (visibility or opacity) was left out";
+/// Why a drawing with a clip or a mask is not read.
+const CLIPPED: &str = "a shape of the drawing is clipped or masked (clip-path or mask), which this program does not follow: it would cut the whole shape and not the part that is seen. Apply or remove the clip or the mask in your drawing program and save the file again";
+
 /// The most rules of the `style` elements of a file that are kept.
 const MAX_RULES: usize = 2000;
 /// The longest style that is read (characters).
 const MAX_CSS_CHARS: usize = 200_000;
 /// The properties of a rule that are taken: the ones that change what is drawn and in which colour.
-const CSS_PROPERTIES: [&str; 6] = [
+const CSS_PROPERTIES: [&str; 12] = [
     "fill",
     "stroke",
     "display",
     "text-anchor",
     "font-size",
     "color",
+    "visibility",
+    "opacity",
+    "stroke-opacity",
+    "fill-opacity",
+    "clip-path",
+    "mask",
 ];
 
 /// What a rule picks: an element name (or any when none), an id and some classes.
@@ -1949,6 +2020,10 @@ pub fn read_svg(bytes: &[u8], opts: &ReadOptions) -> Result<Drawing, String> {
         fill: Paint::Color("#000000".to_string()),
         layer: "default".to_string(),
         hidden: false,
+        unseen: false,
+        stroke_clear: false,
+        fill_clear: false,
+        clipped: false,
         user_mm: px_mm,
         current: "#000000".to_string(),
         font_size: None,
@@ -2776,6 +2851,51 @@ mod tests {
         );
         for want in ["outside the file", "#nothing", "no href"] {
             assert!(d.warnings.iter().any(|w| w.contains(want)), "{want}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod unseen_tests {
+    use super::*;
+
+    fn read(body: &str) -> Result<Drawing, String> {
+        let svg = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">{body}</svg>"
+        );
+        read_svg(svg.as_bytes(), &ReadOptions::default())
+    }
+
+    #[test]
+    fn what_the_drawing_does_not_show_is_not_cut() {
+        let rect = |a: &str| format!("<rect {a} x=\"1\" y=\"1\" width=\"10\" height=\"10\"/>");
+        let body = [
+            rect("visibility=\"hidden\""),
+            rect("opacity=\"0\""),
+            rect("style=\"fill:none;stroke:#000;stroke-opacity:0\""),
+            "<g visibility=\"hidden\">".to_string()
+                + &rect("")
+                + &rect("visibility=\"visible\"")
+                + "</g>",
+        ]
+        .concat();
+        let d = read(&body).unwrap();
+        assert_eq!(d.shapes.len(), 1, "{:?}", d.warnings);
+        assert!(
+            d.warnings.iter().any(|w| w == NOT_SHOWN),
+            "{:?}",
+            d.warnings
+        );
+    }
+
+    #[test]
+    fn a_clipped_or_masked_shape_refuses_the_drawing_and_says_why() {
+        for attr in ["clip-path=\"url(#c)\"", "mask=\"url(#m)\""] {
+            let e = read(&format!(
+                "<g {attr}><rect x=\"1\" y=\"1\" width=\"10\" height=\"10\"/></g>"
+            ))
+            .unwrap_err();
+            assert!(e.contains("clipped or masked"), "{e}");
         }
     }
 }

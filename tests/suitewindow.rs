@@ -625,7 +625,8 @@ fn a_project_only_tightens_the_scale_the_passes_the_live_range_and_the_limits_of
     );
     let mut w = Window::new(Lang::En);
     assert!(w.suite_open(&tight), "{:?}", w.status);
-    assert_eq!(w.settings.machine.s_max, 255);
+    // `s_max` is the `$30` of the controller of the person, not a limit: theirs is kept
+    assert_eq!(w.settings.machine.s_max, before.machine.s_max);
     assert_eq!(w.settings.machine.max_passes, 2);
     assert_eq!(w.settings.live.power_max_percent, 60.0);
     assert_eq!(w.settings.live.speed_min_percent, 80.0);

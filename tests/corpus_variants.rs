@@ -32,7 +32,7 @@ const DXF: &str = "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSEC
 
 /// A program for a laser in the dynamic mode (`M4`) of the kind that GRBL runs: it starts with a move, so a byte order mark would hide it.
 const GCODE: &str =
-    "G0 X1 Y1\nG21\nG90\nM4 S0\nG1 X10 Y1 F1000 S500\nG1 X10 Y10\nG1 X1 Y10\nM5\nM2\n";
+    "G0 X1 Y1 G21 G90\nM4 S0\nG1 X10 Y1 F1000 S500\nG1 X10 Y10\nG1 X1 Y10\nM5\nM2\n";
 
 /// A settings file: the bed and the full power of the machine.
 const CONFIG: &str = "# the machine\n[machine]\nbed_x_mm = 300\nbed_y_mm = 200\ns_max = 1000\nmax_power_percent = 60\n";

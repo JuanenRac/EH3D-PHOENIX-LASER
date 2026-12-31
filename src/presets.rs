@@ -552,7 +552,15 @@ impl Book {
                 trial.layers.push((b.target.layer.clone(), base));
             }
             match params_mut(&mut trial, &b.target) {
-                Some(slot) => *slot = p.apply_to(slot),
+                Some(slot) => {
+                    // a layer that was set aside stays aside: the link gives it the values and does not turn it on
+                    let aside = slot.mode == LayerMode::Skip;
+                    *slot = p.apply_to(slot);
+                    if aside {
+                        slot.mode = LayerMode::Skip;
+                        notes.push(fill(Msg::PresetSkipKept.tr(lang), &[&b.target.name()]));
+                    }
+                }
                 None => {
                     notes.push(fill(Msg::PresetLinkLeftOut.tr(lang), &[&b.target.name()]));
                     continue;
@@ -624,7 +632,11 @@ impl Book {
                 continue;
             };
             let from = (slot.power_percent, slot.speed_mm_min, slot.passes);
+            let aside = slot.mode == LayerMode::Skip;
             *slot = next.apply_to(slot);
+            if aside {
+                slot.mode = LayerMode::Skip;
+            }
             updates.push(Update {
                 target: b.target.clone(),
                 from,
@@ -728,5 +740,39 @@ mod tests {
         }
         p.verified = true;
         assert!(p.warning(Lang::En).is_none());
+    }
+}
+
+#[cfg(test)]
+mod skip_tests {
+    use super::*;
+
+    #[test]
+    fn a_skipped_layer_stays_skipped_when_its_link_is_applied_or_changed() {
+        let mut s = Settings::default();
+        let layer = s.defaults;
+        s.layers.push(("a".to_string(), layer));
+        let mut book = Book::new();
+        book.add(Preset {
+            name: "p".to_string(),
+            material: "wood".to_string(),
+            thickness_mm: None,
+            what: What::Cut,
+            power_percent: 50.0,
+            speed_mm_min: 500.0,
+            passes: 1,
+            air_assist: None,
+            verified: false,
+            alternative: false,
+        })
+        .unwrap();
+        book.link(&mut s, &Target::sublayer("a", ""), "p", true, Lang::En)
+            .unwrap();
+        s.layers[0].1.mode = LayerMode::Skip;
+        book.apply_links(&mut s, Lang::En).unwrap();
+        assert_eq!(s.layers[0].1.mode, LayerMode::Skip);
+        book.change(&mut s, "p", Some(40.0), None, None).unwrap();
+        assert_eq!(s.layers[0].1.mode, LayerMode::Skip);
+        assert_eq!(s.layers[0].1.power_percent, 40.0);
     }
 }

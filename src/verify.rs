@@ -251,6 +251,13 @@ pub fn verify_with(bytes: &[u8], l: &Limits, guard: &Guard) -> Result<Verdict, S
             ));
         }
     }
+    // the controller keeps the units and the mode of the job before: a program that moves without saying them can come out 25.4 times larger or somewhere else
+    if program.unsaid_modes > 0 {
+        problems.push(format!(
+            "line {}: the head moves before the program has set its units (G20 or G21) and G90 or G91, which the controller keeps from the job before",
+            program.unsaid_modes
+        ));
+    }
     // what the reading itself found dangerous or beyond judging, whatever its words
     problems.extend(program.faults.iter().cloned());
     for n in report.notes.iter().filter(|n| !program.faults.contains(n)) {
@@ -652,21 +659,20 @@ mod tests {
     }
 
     #[test]
-    fn work_outside_the_bed_fails_and_the_end_of_the_program_is_only_a_note() {
+    fn work_outside_the_bed_fails_and_so_does_a_program_that_leaves_the_laser_enabled() {
         let l = Limits {
             bed_mm: Some((5.0, 5.0)),
             ..Limits::default()
         };
         let v = verify(GOOD.as_bytes(), &l).unwrap();
         assert!(v.problems.iter().any(|p| p.contains("outside of the bed")));
-        // with M4 the beam goes out when the head stops, so a missing end is only told
+        // the controller keeps the laser mode on for whatever comes next
         let no_end = "G21\nG90\nF1000\nG0 X0 Y0\nM4 S100\nG1 X10 Y0\n";
         let v = verify(no_end.as_bytes(), &Limits::default()).unwrap();
-        assert!(v.passes());
         assert!(
-            v.notes.iter().any(|n| n.contains("does not end")),
+            v.problems.iter().any(|p| p.contains("still enabled")),
             "{:?}",
-            v.notes
+            v.problems
         );
     }
 

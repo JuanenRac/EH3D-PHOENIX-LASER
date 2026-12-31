@@ -598,7 +598,7 @@ fn parse_verts(text: &str) -> Result<Vec<Vert>, String> {
         if text.as_bytes()[at] != b'V' {
             return Err(format!(
                 "a list of vertices has '{}' where V was expected",
-                &text[at..text.len().min(at + 8)]
+                text[at..].chars().take(8).collect::<String>()
             ));
         }
         at += 1;
@@ -662,7 +662,7 @@ fn parse_prims(text: &str) -> Result<Prims, String> {
         if !matches!(kind, b'L' | b'B') {
             return Err(format!(
                 "a list of pieces has '{}' where L or B was expected",
-                &t[at..t.len().min(at + 8)]
+                t[at..].chars().take(8).collect::<String>()
             ));
         }
         at += 1;
@@ -1368,6 +1368,20 @@ fn read_cut_settings(root: &Elem, col: &mut Collector) -> Vec<CutSetting> {
             values,
         });
     }
+    // the table of layers knows a layer by its label in lower case: two layers of one name would be worked with the values of the first
+    let mut labels: Vec<String> = Vec::new();
+    for c in &mut out {
+        if labels.contains(&c.label().to_lowercase()) {
+            let renamed = format!("{} (C{:02})", c.label(), c.index);
+            col.warn(format!(
+                "two layers of the project are called {}: the layer number {} is shown as {renamed}",
+                c.label(),
+                c.index
+            ));
+            c.name = renamed;
+        }
+        labels.push(c.label().to_lowercase());
+    }
     out
 }
 
@@ -1617,4 +1631,34 @@ pub fn inventory(bytes: &[u8], opts: &ReadOptions) -> Result<Inventory, String> 
         stack.extend(e.kids.iter().rev());
     }
     Ok(inv)
+}
+
+#[cfg(test)]
+mod damaged_tests {
+    use super::*;
+
+    #[test]
+    fn a_damaged_list_with_long_letters_is_an_error_and_not_a_crash() {
+        assert!(parse_verts("X\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}").is_err());
+        assert!(parse_prims("X\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}").is_err());
+    }
+
+    #[test]
+    fn two_layers_of_one_name_keep_their_own_values() {
+        let layer = |index: u32, name: &str, power: u32| {
+            format!(
+                "<CutSetting type=\"Cut\"><index Value=\"{index}\"/><name Value=\"{name}\"/><maxPower Value=\"{power}\"/></CutSetting>"
+            )
+        };
+        let text = format!(
+            "<?xml version=\"1.0\"?><LightBurnProject>{}{}</LightBurnProject>",
+            layer(0, "Corte", 10),
+            layer(1, "corte", 80)
+        );
+        let project = read_project(text.as_bytes(), &ReadOptions::default()).unwrap();
+        let hints = project.hints();
+        assert_eq!(hints.len(), 2);
+        assert_ne!(hints[0].0, hints[1].0);
+        assert_eq!(hints[1].1.power_percent, 80.0);
+    }
 }
