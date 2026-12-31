@@ -800,4 +800,18 @@ mod tests {
         assert_eq!(GroupBy::from_word(" Colour "), Some(GroupBy::Color));
         assert_eq!(GroupBy::from_word("x"), None);
     }
+
+    #[test]
+    fn notes_past_the_limit_are_said_to_be_there() {
+        let mut c = Collector::new(Source::Svg, Limits::default());
+        for n in 0..MAX_WARNINGS + 5 {
+            c.warn(format!("note {n}"));
+        }
+        let d = c.finish();
+        assert!(
+            d.warnings.last().is_some_and(|w| w.contains("more notes")),
+            "{:?}",
+            d.warnings.last()
+        );
+    }
 }

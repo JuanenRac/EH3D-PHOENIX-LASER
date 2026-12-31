@@ -281,3 +281,35 @@ fn the_build_script_ends_with_the_error_of_a_build_that_failed() {
     assert!(said(&out).contains("Build FAILED"), "{}", said(&out));
     assert!(!out.status.success(), "{}", said(&out));
 }
+
+#[test]
+fn a_journal_outside_the_allowed_folders_is_not_read_when_a_program_is_noted() {
+    let s = Scratch::new("auto-journal");
+    let inside = s.0.join("inside");
+    fs::create_dir_all(&inside).unwrap();
+    let log = s.write("jobs.log", "not a journal\n");
+    let drawing = inside.join("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let config = inside.join("laser.cfg");
+    fs::write(
+        &config,
+        format!(
+            "[paths]\nallowed = {}\n[journal]\nauto = on\nfile = {}\n",
+            inside.to_string_lossy(),
+            log.to_string_lossy()
+        ),
+    )
+    .unwrap();
+    let out = run(&[
+        "cut",
+        &drawing.to_string_lossy(),
+        &inside.join("part.nc").to_string_lossy(),
+        "--config",
+        &config.to_string_lossy(),
+    ]);
+    assert!(said(&out).contains("[paths] allowed"), "{}", said(&out));
+}

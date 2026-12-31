@@ -810,3 +810,23 @@ fn a_vector_job_settles_the_token_of_the_settings_file_as_the_other_commands_do(
     let mode = fs::metadata(&cfg).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 }
+
+#[test]
+fn a_vector_job_is_noted_in_the_journal() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "");
+    let log = w.path("jobs.journal");
+    let mut config = fs::read_to_string(w.path("laser.cfg")).unwrap();
+    config.push_str(&format!("[journal]\nauto = on\nfile = {}\n", log.display()));
+    fs::write(w.path("laser.cfg"), config).unwrap();
+    let drawing = w.path("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let o = w.run(&["vector", drawing.to_str().unwrap()]);
+    assert!(o.status.success(), "{} {}", out(&o), err(&o));
+    let noted = fs::read_to_string(&log).unwrap_or_default();
+    assert!(noted.contains("vector job w-1"), "{noted}");
+}
