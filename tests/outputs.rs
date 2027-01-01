@@ -402,7 +402,9 @@ fn a_firmware_that_is_given_constant_power_is_said_to_burn_more_in_the_corners()
     let marlin = Post::built_in("marlin").unwrap();
     assert!(marlin.burns_at_constant_power());
     let written = marlin.convert(PROGRAM, 1000, None).unwrap();
-    assert!(written.starts_with("; constant power (M3)"), "{written}");
+    // the first line says which firmware it was written for, the warning comes right after it
+    let second = written.lines().nth(1).unwrap_or("");
+    assert!(second.starts_with("; constant power (M3)"), "{written}");
     let smoothie = Post::built_in("smoothie").unwrap();
     assert!(!smoothie.burns_at_constant_power());
     assert!(!smoothie
