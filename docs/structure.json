@@ -1081,6 +1081,136 @@
             "zh": "窗口：排料，把已打开图纸的零件排到板材上",
             "pt": "janela: aninhamento, as peças do desenho aberto numa chapa"
           }
+        },
+        {
+          "name": "hpgl.rs",
+          "desc": {
+            "en": "HP-GL plot files as drawings to cut",
+            "es": "ficheros HP-GL como dibujos para cortar",
+            "de": "HP-GL-Plotdateien als Schneidezeichnungen",
+            "fr": "fichiers HP-GL comme dessins à découper",
+            "it": "file HP-GL come disegni da tagliare",
+            "ja": "HP-GL プロットを切断図面として読む",
+            "zh": "把 HP-GL 绘图文件作为切割图纸",
+            "pt": "ficheiros HP-GL como desenhos a cortar"
+          }
+        },
+        {
+          "name": "objects.rs",
+          "desc": {
+            "en": "settings of a single object, only ever safer",
+            "es": "ajustes de un solo objeto, siempre más seguros",
+            "de": "Einstellungen eines Objekts, immer nur sicherer",
+            "fr": "réglages d'un seul objet, toujours plus sûrs",
+            "it": "impostazioni di un solo oggetto, solo più sicure",
+            "ja": "オブジェクト単位の設定（より安全な側のみ）",
+            "zh": "单个对象的设置，只会更安全",
+            "pt": "definições de um só objeto, sempre mais seguras"
+          }
+        },
+        {
+          "name": "objwords.rs",
+          "desc": {
+            "en": "the codes of the objects in eight languages",
+            "es": "los códigos de los objetos en ocho idiomas",
+            "de": "die Codes der Objekte in acht Sprachen",
+            "fr": "les codes des objets en huit langues",
+            "it": "i codici degli oggetti in otto lingue",
+            "ja": "オブジェクトのコードを8言語で説明",
+            "zh": "对象代码的八语言说明",
+            "pt": "os códigos dos objetos em oito línguas"
+          }
+        },
+        {
+          "name": "outfile.rs",
+          "desc": {
+            "en": "written files: never over one without --replace",
+            "es": "ficheros escritos: nunca encima sin --replace",
+            "de": "Ausgabedateien: nie ohne --replace überschreiben",
+            "fr": "fichiers écrits : jamais écrasés sans --replace",
+            "it": "file scritti: mai sovrascritti senza --replace",
+            "ja": "出力ファイル：--replace なしでは上書きしない",
+            "zh": "写出的文件：无 --replace 不覆盖",
+            "pt": "ficheiros escritos: nunca por cima sem --replace"
+          }
+        },
+        {
+          "name": "outside.rs",
+          "desc": {
+            "en": "files that somebody else changed since",
+            "es": "ficheros que otro ha cambiado desde entonces",
+            "de": "Dateien, die inzwischen jemand geändert hat",
+            "fr": "fichiers modifiés par d'autres depuis",
+            "it": "file modificati da altri nel frattempo",
+            "ja": "他で変更されたファイルの検出",
+            "zh": "识别被他人改动过的文件",
+            "pt": "ficheiros que outrem alterou entretanto"
+          }
+        },
+        {
+          "name": "pathlist.rs",
+          "desc": {
+            "en": "the folders the files are kept to",
+            "es": "las carpetas a las que se limitan los ficheros",
+            "de": "die Ordner, auf die Dateien begrenzt sind",
+            "fr": "les dossiers auxquels les fichiers sont limités",
+            "it": "le cartelle a cui sono limitati i file",
+            "ja": "ファイルを限定するフォルダ",
+            "zh": "文件限定的文件夹",
+            "pt": "as pastas a que os ficheiros ficam limitados"
+          }
+        },
+        {
+          "name": "reshape.rs",
+          "desc": {
+            "en": "layers taken, size and orientation of a drawing",
+            "es": "capas, tamaño y orientación de un dibujo",
+            "de": "Ebenen, Größe und Lage einer Zeichnung",
+            "fr": "calques, taille et sens d'un dessin",
+            "it": "livelli, dimensioni e orientamento di un disegno",
+            "ja": "図面のレイヤー選択・寸法・向き",
+            "zh": "图纸的图层选择、尺寸和方向",
+            "pt": "camadas, tamanho e orientação de um desenho"
+          }
+        },
+        {
+          "name": "userkeys.rs",
+          "desc": {
+            "en": "the keys of the menus, set by the person",
+            "es": "las teclas de los menús, puestas por la persona",
+            "de": "die Tasten der Menüs, selbst festgelegt",
+            "fr": "les touches des menus, choisies par la personne",
+            "it": "i tasti dei menu, scelti dalla persona",
+            "ja": "ユーザーが設定するメニューのキー",
+            "zh": "由用户设置的菜单快捷键",
+            "pt": "as teclas dos menus, definidas pela pessoa"
+          }
+        },
+        {
+          "name": "winobjects.rs",
+          "desc": {
+            "en": "window: the objects of a drawing",
+            "es": "ventana: los objetos de un dibujo",
+            "de": "Fenster: die Objekte einer Zeichnung",
+            "fr": "fenêtre : les objets d'un dessin",
+            "it": "finestra: gli oggetti di un disegno",
+            "ja": "ウィンドウ：図面のオブジェクト",
+            "zh": "窗口：图纸中的对象",
+            "pt": "janela: os objetos de um desenho"
+          }
+        },
+        {
+          "name": "winwords.rs",
+          "desc": {
+            "en": "window: its answers in eight languages",
+            "es": "ventana: sus respuestas en ocho idiomas",
+            "de": "Fenster: seine Antworten in acht Sprachen",
+            "fr": "fenêtre : ses réponses en huit langues",
+            "it": "finestra: le sue risposte in otto lingue",
+            "ja": "ウィンドウ：8言語の応答",
+            "zh": "窗口：八种语言的回应",
+            "pt": "janela: as suas respostas em oito línguas"
+          }
         }
       ]
     },
@@ -1183,7 +1313,7 @@
         {
           "name": "vector.rs",
           "desc": {
-            "en": "tests of cutting from drawings: commands, examples, hostile files and the check of the G-code",
+            "en": "tests of cutting from drawings: commands, examples, bad files, G-code check",
             "es": "pruebas de corte desde dibujos: órdenes, ejemplos, ficheros hostiles y la comprobación del G-code",
             "de": "Tests des Schneidens aus Zeichnungen: Befehle, Beispiele, feindliche Dateien und die Prüfung des G-Codes",
             "fr": "tests de la découpe depuis des dessins : commandes, exemples, fichiers hostiles et vérification du G-code",
@@ -1339,7 +1469,7 @@
         {
           "name": "lbrn_v1.rs",
           "desc": {
-            "en": "tests of the older project format, its texts and the layers of a project on the command line",
+            "en": "tests of the older project format, its texts and the layers of a project",
             "es": "pruebas del formato antiguo de proyectos, sus textos y las capas de un proyecto en la línea de comandos",
             "de": "Tests des älteren Projektformats, seiner Texte und der Ebenen eines Projekts auf der Kommandozeile",
             "fr": "essais de l'ancien format de projet, de ses textes et des calques d'un projet en ligne de commande",
@@ -1560,7 +1690,7 @@
         {
           "name": "dockwindow.rs",
           "desc": {
-            "en": "tests of the window model: layers of a project, report, interlocks, layout and materials",
+            "en": "tests of the window model: layers, report, interlocks, layout, materials",
             "es": "pruebas del modelo de la ventana: capas de un proyecto, informe, enclavamientos, disposición y materiales",
             "de": "Tests des Fenstermodells: Projektebenen, Bericht, Verriegelungen, Anordnung und Materialien",
             "fr": "tests du modèle de la fenêtre : calques d'un projet, rapport, verrouillages, disposition et matériaux",
@@ -1711,6 +1841,396 @@
             "ja": "エアアシスト、ポストプロセッサ、穴への部品配置のテスト",
             "zh": "吹气辅助、后处理器和放入孔内零件的测试",
             "pt": "testes do ar assistido, dos pós-processadores e das peças colocadas em furos"
+          }
+        },
+        {
+          "name": "corpus_variants.rs",
+          "desc": {
+            "en": "damaged copies of a small file",
+            "es": "copias dañadas de un fichero pequeño",
+            "de": "beschädigte Kopien einer kleinen Datei",
+            "fr": "copies abîmées d'un petit fichier",
+            "it": "copie danneggiate di un piccolo file",
+            "ja": "小さなファイルの破損コピー",
+            "zh": "小文件的损坏副本",
+            "pt": "cópias danificadas de um ficheiro pequeno"
+          }
+        },
+        {
+          "name": "drawn_text.rs",
+          "desc": {
+            "en": "the text of SVG and DXF drawings",
+            "es": "el texto de dibujos SVG y DXF",
+            "de": "der Text in SVG und DXF",
+            "fr": "le texte des dessins SVG et DXF",
+            "it": "il testo dei disegni SVG e DXF",
+            "ja": "SVG と DXF の文字",
+            "zh": "SVG 和 DXF 中的文字",
+            "pt": "o texto de desenhos SVG e DXF"
+          }
+        },
+        {
+          "name": "files_and_drawings.rs",
+          "desc": {
+            "en": "what must not be lost or read wrong",
+            "es": "lo que no se puede perder ni leer mal",
+            "de": "was nicht verloren oder falsch gelesen werden darf",
+            "fr": "ce qui ne doit être ni perdu ni mal lu",
+            "it": "ciò che non va perso né letto male",
+            "ja": "失ったり読み違えたりしてはならないもの",
+            "zh": "不能丢失或读错的内容",
+            "pt": "o que não se pode perder nem ler mal"
+          }
+        },
+        {
+          "name": "gcode_edge_cases.rs",
+          "desc": {
+            "en": "programs the check must not pass",
+            "es": "programas que la comprobación no debe aprobar",
+            "de": "Programme, die die Prüfung ablehnen muss",
+            "fr": "programmes que la vérification doit refuser",
+            "it": "programmi che la verifica non deve approvare",
+            "ja": "検査で通してはならないプログラム",
+            "zh": "检查不得放行的程序",
+            "pt": "programas que a verificação não pode aprovar"
+          }
+        },
+        {
+          "name": "gcode_modes.rs",
+          "desc": {
+            "en": "every program sets its modes first",
+            "es": "cada programa fija antes sus modos",
+            "de": "jedes Programm setzt zuerst seine Modi",
+            "fr": "chaque programme fixe d'abord ses modes",
+            "it": "ogni programma imposta prima i modi",
+            "ja": "各プログラムは最初にモードを設定",
+            "zh": "每个程序先设置模式",
+            "pt": "cada programa fixa primeiro os modos"
+          }
+        },
+        {
+          "name": "generated_gcode.rs",
+          "desc": {
+            "en": "the G-code written, read back strictly",
+            "es": "el G-code escrito, releído en estricto",
+            "de": "der erzeugte G-Code, streng zurückgelesen",
+            "fr": "le G-code écrit, relu strictement",
+            "it": "il G-code scritto, riletto in modo rigoroso",
+            "ja": "生成した G コードの厳密な読み戻し",
+            "zh": "对生成的 G 代码进行严格回读",
+            "pt": "o G-code escrito, relido com rigor"
+          }
+        },
+        {
+          "name": "grblport.rs",
+          "desc": {
+            "en": "controller settings through a port",
+            "es": "ajustes del controlador por un puerto",
+            "de": "Steuerungseinstellungen über einen Anschluss",
+            "fr": "réglages du contrôleur par un port",
+            "it": "impostazioni del controllore tramite porta",
+            "ja": "ポート経由のコントローラ設定",
+            "zh": "通过端口读写控制器设置",
+            "pt": "definições do controlador por uma porta"
+          }
+        },
+        {
+          "name": "hpgl.rs",
+          "desc": {
+            "en": "HP-GL plot files",
+            "es": "ficheros de trazado HP-GL",
+            "de": "HP-GL-Plotdateien",
+            "fr": "fichiers de tracé HP-GL",
+            "it": "file di plottaggio HP-GL",
+            "ja": "HP-GL プロットファイル",
+            "zh": "HP-GL 绘图文件",
+            "pt": "ficheiros de traçado HP-GL"
+          }
+        },
+        {
+          "name": "journal.rs",
+          "desc": {
+            "en": "the journal of the jobs",
+            "es": "el diario de los trabajos",
+            "de": "das Auftragsprotokoll",
+            "fr": "le journal des travaux",
+            "it": "il registro dei lavori",
+            "ja": "ジョブの記録",
+            "zh": "任务日志",
+            "pt": "o diário dos trabalhos"
+          }
+        },
+        {
+          "name": "json_cli.rs",
+          "desc": {
+            "en": "the --json lists of a drawing",
+            "es": "las listas --json de un dibujo",
+            "de": "die --json-Listen einer Zeichnung",
+            "fr": "les listes --json d'un dessin",
+            "it": "gli elenchi --json di un disegno",
+            "ja": "図面の --json 一覧",
+            "zh": "图纸的 --json 列表",
+            "pt": "as listas --json de um desenho"
+          }
+        },
+        {
+          "name": "nest.rs",
+          "desc": {
+            "en": "nesting parts on a sheet",
+            "es": "anidado de piezas en una plancha",
+            "de": "Verschachteln von Teilen auf einer Platte",
+            "fr": "imbrication de pièces sur une plaque",
+            "it": "disposizione dei pezzi su una lastra",
+            "ja": "板材への部品のネスト",
+            "zh": "板材上的零件排料",
+            "pt": "aninhamento de peças numa chapa"
+          }
+        },
+        {
+          "name": "object_identity.rs",
+          "desc": {
+            "en": "each object of a drawing keeps its identity",
+            "es": "cada objeto de un dibujo mantiene su identidad",
+            "de": "jedes Objekt behält seine Identität",
+            "fr": "chaque objet garde son identité",
+            "it": "ogni oggetto mantiene la sua identità",
+            "ja": "オブジェクトの識別子は不変",
+            "zh": "每个对象保持其标识",
+            "pt": "cada objeto mantém a sua identidade"
+          }
+        },
+        {
+          "name": "object_overrides.rs",
+          "desc": {
+            "en": "settings of an object never less safe",
+            "es": "ajustes de un objeto nunca menos seguros",
+            "de": "Objekteinstellungen nie weniger sicher",
+            "fr": "réglages d'objet jamais moins sûrs",
+            "it": "impostazioni di oggetto mai meno sicure",
+            "ja": "オブジェクト設定は安全側のみ",
+            "zh": "对象设置绝不降低安全性",
+            "pt": "definições de objeto nunca menos seguras"
+          }
+        },
+        {
+          "name": "objwords.rs",
+          "desc": {
+            "en": "the codes explained in eight languages",
+            "es": "los códigos explicados en ocho idiomas",
+            "de": "die Codes in acht Sprachen erklärt",
+            "fr": "les codes expliqués en huit langues",
+            "it": "i codici spiegati in otto lingue",
+            "ja": "8言語でのコード説明",
+            "zh": "代码的八语言说明",
+            "pt": "os códigos explicados em oito línguas"
+          }
+        },
+        {
+          "name": "outline.rs",
+          "desc": {
+            "en": "the outline round the shapes",
+            "es": "el contorno alrededor de las formas",
+            "de": "die Umrisslinie um die Formen",
+            "fr": "le contour autour des formes",
+            "it": "il contorno attorno alle forme",
+            "ja": "図形を囲む輪郭線",
+            "zh": "图形外围轮廓线",
+            "pt": "o contorno à volta das formas"
+          }
+        },
+        {
+          "name": "picformats.rs",
+          "desc": {
+            "en": "BMP and JPEG pictures",
+            "es": "imágenes BMP y JPEG",
+            "de": "BMP- und JPEG-Bilder",
+            "fr": "images BMP et JPEG",
+            "it": "immagini BMP e JPEG",
+            "ja": "BMP と JPEG の画像",
+            "zh": "BMP 和 JPEG 图片",
+            "pt": "imagens BMP e JPEG"
+          }
+        },
+        {
+          "name": "picture_options.rs",
+          "desc": {
+            "en": "crop, tone and dither of a picture",
+            "es": "recorte, tono y tramado de una imagen",
+            "de": "Zuschnitt, Tonwert und Rasterung eines Bildes",
+            "fr": "recadrage, tons et tramage d'une image",
+            "it": "ritaglio, toni e retinatura di un'immagine",
+            "ja": "画像の切り抜き・階調・ディザ",
+            "zh": "图片的裁剪、色调和抖动",
+            "pt": "recorte, tom e pontilhado de uma imagem"
+          }
+        },
+        {
+          "name": "private_corpus.rs",
+          "desc": {
+            "en": "private samples, ignored without them",
+            "es": "muestras privadas, omitidas sin ellas",
+            "de": "private Muster, ohne sie übersprungen",
+            "fr": "échantillons privés, ignorés sans eux",
+            "it": "campioni privati, ignorati se mancano",
+            "ja": "非公開サンプル（無ければ省略）",
+            "zh": "私有样本，缺失时忽略",
+            "pt": "amostras privadas, ignoradas sem elas"
+          }
+        },
+        {
+          "name": "progressive_jpeg.rs",
+          "desc": {
+            "en": "progressive JPEG pictures",
+            "es": "imágenes JPEG progresivas",
+            "de": "progressive JPEG-Bilder",
+            "fr": "images JPEG progressives",
+            "it": "immagini JPEG progressive",
+            "ja": "プログレッシブ JPEG",
+            "zh": "渐进式 JPEG",
+            "pt": "imagens JPEG progressivas"
+          }
+        },
+        {
+          "name": "repeat.rs",
+          "desc": {
+            "en": "copies of a drawing in a grid",
+            "es": "copias de un dibujo en cuadrícula",
+            "de": "Kopien einer Zeichnung im Raster",
+            "fr": "copies d'un dessin en grille",
+            "it": "copie di un disegno in griglia",
+            "ja": "図面の格子状コピー",
+            "zh": "图纸的网格复制",
+            "pt": "cópias de um desenho em grelha"
+          }
+        },
+        {
+          "name": "reshape_cli.rs",
+          "desc": {
+            "en": "layers, size and turn from the command line",
+            "es": "capas, tamaño y giro desde la línea de órdenes",
+            "de": "Ebenen, Größe und Drehung per Befehlszeile",
+            "fr": "calques, taille et rotation en ligne de commande",
+            "it": "livelli, dimensioni e rotazione da riga di comando",
+            "ja": "コマンドでのレイヤー・寸法・回転",
+            "zh": "命令行设置图层、尺寸和旋转",
+            "pt": "camadas, tamanho e rotação pela linha de comandos"
+          }
+        },
+        {
+          "name": "rotary.rs",
+          "desc": {
+            "en": "the rotary on a simulated roller",
+            "es": "el rotativo en un rodillo simulado",
+            "de": "die Drehachse an einer simulierten Walze",
+            "fr": "le rotatif sur un rouleau simulé",
+            "it": "il rotativo su un rullo simulato",
+            "ja": "模擬ローラーでの回転軸",
+            "zh": "模拟滚轮上的旋转轴",
+            "pt": "o rotativo num rolo simulado"
+          }
+        },
+        {
+          "name": "safe_output.rs",
+          "desc": {
+            "en": "outputs never over their input, no half files",
+            "es": "salidas nunca sobre la entrada ni a medias",
+            "de": "Ausgaben nie über die Eingabe, keine halben Dateien",
+            "fr": "sorties jamais sur l'entrée ni incomplètes",
+            "it": "uscite mai sull'ingresso né a metà",
+            "ja": "入力を上書きせず中途半端に残さない",
+            "zh": "输出不覆盖输入，不留半成品",
+            "pt": "saídas nunca sobre a entrada nem a meio"
+          }
+        },
+        {
+          "name": "send_checks.rs",
+          "desc": {
+            "en": "what is said before a program is sent",
+            "es": "lo que se avisa antes de enviar",
+            "de": "Hinweise vor dem Senden",
+            "fr": "ce qui est dit avant l'envoi",
+            "it": "cosa viene detto prima dell'invio",
+            "ja": "送信前の警告",
+            "zh": "发送前的提示",
+            "pt": "o que se avisa antes de enviar"
+          }
+        },
+        {
+          "name": "split.rs",
+          "desc": {
+            "en": "a drawing split into zones",
+            "es": "un dibujo dividido en zonas",
+            "de": "eine in Zonen geteilte Zeichnung",
+            "fr": "un dessin découpé en zones",
+            "it": "un disegno diviso in zone",
+            "ja": "図面のゾーン分割",
+            "zh": "图纸按区域拆分",
+            "pt": "um desenho dividido em zonas"
+          }
+        },
+        {
+          "name": "stroke_font.rs",
+          "desc": {
+            "en": "every character of the font of strokes",
+            "es": "cada carácter de la fuente de trazos",
+            "de": "jedes Zeichen der Strichschrift",
+            "fr": "chaque caractère de la police à traits",
+            "it": "ogni carattere del font a tratti",
+            "ja": "ストロークフォントの全文字",
+            "zh": "笔画字体的每个字符",
+            "pt": "cada carácter da fonte de traços"
+          }
+        },
+        {
+          "name": "svg_css.rs",
+          "desc": {
+            "en": "the style rules of an SVG",
+            "es": "las reglas de estilo de un SVG",
+            "de": "die Stilregeln eines SVG",
+            "fr": "les règles de style d'un SVG",
+            "it": "le regole di stile di un SVG",
+            "ja": "SVG のスタイル規則",
+            "zh": "SVG 的样式规则",
+            "pt": "as regras de estilo de um SVG"
+          }
+        },
+        {
+          "name": "window_paths.rs",
+          "desc": {
+            "en": "the window keeps to the allowed folders",
+            "es": "la ventana respeta las carpetas permitidas",
+            "de": "das Fenster bleibt in den erlaubten Ordnern",
+            "fr": "la fenêtre reste dans les dossiers permis",
+            "it": "la finestra resta nelle cartelle consentite",
+            "ja": "ウィンドウは許可フォルダ内に限定",
+            "zh": "窗口限定在允许的文件夹内",
+            "pt": "a janela respeita as pastas permitidas"
+          }
+        },
+        {
+          "name": "winnest.rs",
+          "desc": {
+            "en": "nesting in the window",
+            "es": "anidado en la ventana",
+            "de": "Verschachteln im Fenster",
+            "fr": "imbrication dans la fenêtre",
+            "it": "disposizione nella finestra",
+            "ja": "ウィンドウでのネスト",
+            "zh": "窗口中的排料",
+            "pt": "aninhamento na janela"
+          }
+        },
+        {
+          "name": "winobjects.rs",
+          "desc": {
+            "en": "the objects in the window",
+            "es": "los objetos en la ventana",
+            "de": "die Objekte im Fenster",
+            "fr": "les objets dans la fenêtre",
+            "it": "gli oggetti nella finestra",
+            "ja": "ウィンドウのオブジェクト",
+            "zh": "窗口中的对象",
+            "pt": "os objetos na janela"
           }
         }
       ]

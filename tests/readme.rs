@@ -261,3 +261,25 @@ fn no_document_says_that_the_window_was_never_built() {
         assert!(!read(name).contains(words), "{name} still says '{words}'");
     }
 }
+
+/// The tree of the repository names every source and every test file.
+#[test]
+fn the_tree_of_the_repository_names_every_source_and_test_file() {
+    let tree = read("docs/structure.json");
+    for folder in ["src", "tests"] {
+        let from = tree
+            .find(&format!("\"name\": \"{folder}/\""))
+            .unwrap_or_else(|| panic!("no card of {folder}/"));
+        let card = &tree[from..];
+        let card = &card[..card.find("\n    {").unwrap_or(card.len())];
+        for entry in std::fs::read_dir(root().join(folder)).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".rs") {
+                assert!(
+                    card.contains(&format!("\"name\": \"{name}\"")),
+                    "docs/structure.json does not list {folder}/{name}"
+                );
+            }
+        }
+    }
+}

@@ -15,6 +15,7 @@ use crate::live::{self, Adjusted, Target};
 use crate::server;
 use crate::vconfig::Settings;
 use crate::window::{Key, LayerField, Window};
+use crate::winwords::Word;
 
 /// What the window keeps for the live adjustment.
 #[derive(Debug, Clone)]
@@ -127,23 +128,23 @@ impl Window {
             };
             return match (number(Key::Power), number(Key::Feed)) {
                 (Some(p), Some(f)) => Ok((p, f)),
-                _ => Err("the power and the feed of the boxes are not numbers".to_string()),
+                _ => Err(Word::BoxesNotNumbers.tr(self.lang).to_string()),
             };
         }
         let row = self
             .rows
             .get(self.live_pane.row)
-            .ok_or_else(|| "there is no such layer".to_string())?;
+            .ok_or_else(|| Word::NoSuchLayer.tr(self.lang).to_string())?;
         let p = self.layer_params(row).map_err(|e| e.text(self.lang))?;
         Ok((p.power_percent, p.speed_mm_min))
     }
 
-    fn live_percent(text: &str, what: &str) -> Result<f64, String> {
+    fn live_percent(&self, text: &str, what: Word) -> Result<f64, String> {
         text.trim()
             .parse::<f64>()
             .ok()
             .filter(|v| v.is_finite())
-            .ok_or_else(|| format!("the {what} percent '{}' is not a number", text.trim()))
+            .ok_or_else(|| what.with(self.lang, &[text.trim()]))
     }
 
     /// The power and the speed that the limits are worked from when the percents go to a job that runs: they reach every layer of the job, so the highest power and the highest speed of the
@@ -176,9 +177,11 @@ impl Window {
     fn live_view_from(&self, (power, speed): (f64, f64)) -> Result<LiveView, String> {
         let s = self.live_settings()?;
         let pane = &self.live_pane;
-        let power = Window::live_percent(&pane.power_text, "power")
+        let power = self
+            .live_percent(&pane.power_text, Word::PowerPercentNotNumber)
             .and_then(|asked| live::power(&s, Target::Program, power, asked));
-        let speed = Window::live_percent(&pane.speed_text, "speed")
+        let speed = self
+            .live_percent(&pane.speed_text, Word::SpeedPercentNotNumber)
             .and_then(|asked| live::speed(&s, speed, asked));
         Ok(LiveView { power, speed })
     }
@@ -248,6 +251,27 @@ impl Window {
         true
     }
 
+    /// The percents for a job this window did not send. Nothing says what power and speed it runs at, so no limit can be worked out for them: only a power at or under what the job was
+    /// planned with goes, inside the range of `[live]`, and the speed goes as planned (100 %).
+    fn live_percents_of_a_job_not_sent_here(&self) -> Result<(f64, f64), String> {
+        let l = &self.settings.live;
+        l.validate()?;
+        let pane = &self.live_pane;
+        let power = self.live_percent(&pane.power_text, Word::PowerPercentNotNumber)?;
+        let speed = self.live_percent(&pane.speed_text, Word::SpeedPercentNotNumber)?;
+        let lower = power > 0.0 && power <= 100.0 && l.power_min_percent <= 100.0;
+        if !lower || (speed - 100.0).abs() > 1e-9 {
+            return Err(Word::ProgramNotKnown.tr(self.lang).to_string());
+        }
+        let power = power.clamp(l.power_min_percent, l.power_max_percent.min(100.0));
+        Ok((
+            (power + 1e-9)
+                .floor()
+                .clamp(server::ADJUST_FLOOR_PCT, server::ADJUST_CEIL_PCT),
+            100.0,
+        ))
+    }
+
     /// Sends the percents that are typed to the job that is followed on the server (`laser/adjust`): they are percents of what the job was planned with, held by the same limits as the
     /// adjustment that is written into the table (the range of `[live]`, the limit of the machine, the limit sent to the server) and then by the bounds that the server gives for the job.
     /// An adjustment that raises a value or slows the head needs the confirmation of those percents first, whatever the settings say about the table. Nothing is written into the table
@@ -256,6 +280,15 @@ impl Window {
         if !self.server_active() {
             self.live_pane.note = Some(Msg::LiveNoJob.tr(self.lang).to_string());
             return false;
+        }
+        if self.server_job_taken_up {
+            return match self.live_percents_of_a_job_not_sent_here() {
+                Ok((power_pct, speed_pct)) => self.live_ask(power_pct, speed_pct),
+                Err(why) => {
+                    self.live_pane.note = Some(why);
+                    false
+                }
+            };
         }
         let view = match self
             .live_programmed_for_job()
@@ -280,14 +313,19 @@ impl Window {
             return false;
         }
         let (power_pct, speed_pct) = whole_percents(power, speed);
+        self.live_ask(power_pct, speed_pct)
+    }
+
+    /// Asks the server for these percents of the job that is followed.
+    fn live_ask(&mut self, power_pct: f64, speed_pct: f64) -> bool {
         let Some(job) = &self.server_job else {
             return false;
         };
         job.0
             .adjust(Some(power_pct), Some(speed_pct), &self.settings);
-        self.live_pane.note = Some(format!(
-            "asked the server for {power_pct} % of the power and {speed_pct} % of the speed of the job that runs"
-        ));
+        self.live_pane.note = Some(
+            Word::AdjustAsked.with(self.lang, &[&power_pct.to_string(), &speed_pct.to_string()]),
+        );
         true
     }
 
@@ -295,9 +333,15 @@ impl Window {
     pub fn live_answer(&self) -> Option<Result<String, String>> {
         let snap = self.server_job.as_ref()?.0.snapshot();
         Some(match snap.adjusted? {
-            Ok(a) => Ok(format!(
-                "the server put the power at {} % and the speed at {} % of the plan (they were {} % and {} %), applied to {}",
-                a.power_pct, a.speed_pct, a.was_power_pct, a.was_speed_pct, a.applied_to
+            Ok(a) => Ok(Word::AdjustPut.with(
+                self.lang,
+                &[
+                    &a.power_pct.to_string(),
+                    &a.speed_pct.to_string(),
+                    &a.was_power_pct.to_string(),
+                    &a.was_speed_pct.to_string(),
+                    &a.applied_to,
+                ],
             )),
             Err(e) => Err(e),
         })

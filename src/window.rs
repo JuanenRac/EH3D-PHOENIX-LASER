@@ -47,6 +47,7 @@ use crate::winnest::NestPane;
 use crate::winobjects::ObjectsPane;
 use crate::winpresets::PresetsPane;
 use crate::winshop::{Shop, TestsPane};
+use crate::winwords::Word;
 use std::path::{Path, PathBuf};
 
 /// The largest file the window reads.
@@ -1475,7 +1476,13 @@ impl Status {
             Status::MaterialsLoaded(name, n) => {
                 fill(Msg::MaterialsLoaded.tr(lang), &[name, &n.to_string()])
             }
-            Status::MaterialApplied(name) => fill(Msg::MaterialApplied.tr(lang), &[name]),
+            Status::MaterialApplied(name) => {
+                let applied = fill(Msg::MaterialApplied.tr(lang), &[name]);
+                match crate::commonmat::hazard_warning(name, lang) {
+                    Some(warning) => format!("{warning} {applied}"),
+                    None => applied,
+                }
+            }
             Status::ServerSent(name) => fill(Msg::ServerSent.tr(lang), &[name]),
             Status::MarksTaken(w, h) => fill(
                 Msg::MarksTaken.tr(lang),
@@ -1659,6 +1666,8 @@ pub struct Window {
     pub server_job: Option<ServerJob>,
     /// The name and the text of the program that was last sent.
     pub(crate) server_asked: Option<(String, String)>,
+    /// The job that is followed was taken up, not sent from here: nothing says what power and speed it runs at.
+    pub(crate) server_job_taken_up: bool,
     /// The emergency stop of the machine that was asked for with no job of its own followed.
     machine_stop: Option<MachineStop>,
     /// The last look at the machine of the server: the address and machine it was made for, and the look.
@@ -1755,6 +1764,7 @@ impl Window {
             material_delete_armed: None,
             server_job: None,
             server_asked: None,
+            server_job_taken_up: false,
             machine_stop: None,
             machine_look: None,
             login: LoginStore::new(),
@@ -2024,6 +2034,11 @@ impl Window {
         if self.cal_material != found {
             self.cal_material = found;
             self.mark_stale();
+        }
+        if let Some(name) = self.cal_material.clone() {
+            if crate::commonmat::hazard_warning(&name, self.lang).is_some() {
+                self.status = Status::MaterialApplied(name);
+            }
         }
         true
     }
@@ -3124,16 +3139,11 @@ impl Window {
         let Some(client) =
             server::Client::from_settings(&s, lang).map(|c| c.with_login(self.login.clone()))
         else {
-            self.status = Status::Failed(
-                "server_address and server_machine are needed: give them in [server] of the settings file".to_string(),
-            );
+            self.status = Status::Failed(Word::ServerNeeded.tr(lang).to_string());
             return None;
         };
         if !client.has_token() {
-            self.status = Status::Failed(format!(
-                "server_token is empty: give it in [server] of the settings file or in the variable {}, or log in with the panel of the server",
-                server::TOKEN_ENV
-            ));
+            self.status = Status::Failed(Word::TokenEmpty.with(lang, &[server::TOKEN_ENV]));
             return None;
         }
         Some(client)
@@ -3194,6 +3204,7 @@ impl Window {
         self.macros_armed = false;
         self.fire_disarm();
         self.server_asked = Some((name.clone(), text.clone()));
+        self.server_job_taken_up = false;
         self.server_job = Some(ServerJob(start(&name, &text)));
         self.status = Status::ServerSent(name.clone());
         self.note_in_journal(&name, &text, "auto: macro send asked");
@@ -3210,6 +3221,7 @@ impl Window {
             Ok((name, text)) => {
                 self.fire_disarm();
                 self.server_asked = Some((name.clone(), text.clone()));
+                self.server_job_taken_up = false;
                 self.machine_stop = None;
                 self.server_job = Some(ServerJob(start(&name, &text)));
                 self.status = Status::ServerSent(name.clone());
@@ -3241,9 +3253,7 @@ impl Window {
         };
         if self.server_program().map(|(_, text)| text).ok() != Some(shown) {
             self.server_job = None;
-            self.status = Status::Failed(
-                "the program changed after the server asked: send it again".to_string(),
-            );
+            self.status = Status::Failed(Word::ProgramChanged.tr(self.lang).to_string());
             return false;
         }
         let Some(client) = self.server_client() else {
@@ -3409,6 +3419,7 @@ impl Window {
             return false;
         };
         self.server_asked = None;
+        self.server_job_taken_up = true;
         self.machine_stop = None;
         self.server_job = Some(ServerJob(start(&id)));
         true

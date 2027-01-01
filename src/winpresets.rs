@@ -16,6 +16,7 @@ use crate::commonmat::What;
 use crate::presets::{Book, Preset, Target};
 use crate::vconfig::{LayerMode, Settings};
 use crate::window::{same_file, write_atomic, LayerRow, Window};
+use crate::winwords::Word;
 
 /// The largest book that is read.
 pub const MAX_BOOK_BYTES: u64 = 1024 * 1024;
@@ -143,7 +144,8 @@ impl Window {
     pub fn book_load(&mut self, path: &Path) -> bool {
         let read = crate::window::read_file_up_to(path, MAX_BOOK_BYTES)
             .and_then(|bytes| {
-                String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))
+                String::from_utf8(bytes)
+                    .map_err(|_| Word::NotText.with(self.lang, &[&path.display().to_string()]))
             })
             .and_then(|text| {
                 Book::from_text(&text).map_err(|e| format!("{}: {e}", path.display()))
@@ -178,20 +180,16 @@ impl Window {
             .as_deref()
             .is_some_and(|p| same_file(p, path));
         if path.exists() && !own {
-            return self.presets_refuse(format!(
-                "{}: the file is there and is not the book in use; it is not written over",
-                path.display()
-            ));
+            let why = Word::BookNotOwn.with(self.lang, &[&path.display().to_string()]);
+            return self.presets_refuse(why);
         }
         if self
             .config_path
             .as_deref()
             .is_some_and(|p| same_file(p, path))
         {
-            return self.presets_refuse(format!(
-                "{}: it is the file of settings; the book is kept in a file of its own",
-                path.display()
-            ));
+            let why = Word::BookIsSettings.with(self.lang, &[&path.display().to_string()]);
+            return self.presets_refuse(why);
         }
         if own && self.outside.refuse_once(path) {
             return self.presets_refuse(crate::outside::refusal(path, self.lang));
@@ -308,7 +306,7 @@ impl Window {
     /// Makes a preset from the values of a layer of the table, with the name and the material typed. It is marked as not tried on a machine.
     pub fn preset_from_row(&mut self, at: usize) -> bool {
         let Some(row) = self.rows.get(at) else {
-            return self.presets_refuse("there is no layer in the table".to_string());
+            return self.presets_refuse(Word::NoLayerInTable.tr(self.lang).to_string());
         };
         let p = match self.layer_params(row) {
             Ok(p) => p,
@@ -318,7 +316,7 @@ impl Window {
             LayerMode::Cut => What::Cut,
             LayerMode::Engrave => What::Engrave,
             LayerMode::Skip => {
-                return self.presets_refuse("a layer that is skipped gives no preset".to_string())
+                return self.presets_refuse(Word::SkippedNoPreset.tr(self.lang).to_string())
             }
         };
         let preset = Preset {
@@ -346,7 +344,7 @@ impl Window {
     /// Gives the chosen preset to a layer of the table, by copy (`linked` false) or by link. The values go into the boxes of the row.
     pub fn preset_give(&mut self, at: usize, linked: bool) -> bool {
         let Some(row) = self.rows.get(at) else {
-            return self.presets_refuse("there is no layer in the table".to_string());
+            return self.presets_refuse(Word::NoLayerInTable.tr(self.lang).to_string());
         };
         let key = row.key.clone();
         let Some(preset) = self
@@ -356,7 +354,7 @@ impl Window {
             .get(self.presets_pane.chosen)
             .map(|p| p.name.clone())
         else {
-            return self.presets_refuse("there is no preset chosen".to_string());
+            return self.presets_refuse(Word::NoPresetChosen.tr(self.lang).to_string());
         };
         let mut s = match self.presets_settings() {
             Ok(s) => s,
@@ -372,8 +370,17 @@ impl Window {
         };
         self.presets_pane.book = book;
         match done {
-            Ok(notes) => {
+            Ok(mut notes) => {
                 self.presets_write_row(at, &s);
+                if let Some(warning) = self
+                    .presets_pane
+                    .book
+                    .presets
+                    .get(self.presets_pane.chosen)
+                    .and_then(|p| crate::commonmat::hazard_warning(&p.material, self.lang))
+                {
+                    notes.insert(0, warning);
+                }
                 self.presets_keep(notes)
             }
             Err(e) => self.presets_refuse(e),
@@ -383,13 +390,13 @@ impl Window {
     /// Cuts the link of a layer: it keeps its values and follows the preset no more.
     pub fn preset_unlink(&mut self, at: usize) -> bool {
         let Some(row) = self.rows.get(at) else {
-            return self.presets_refuse("there is no layer in the table".to_string());
+            return self.presets_refuse(Word::NoLayerInTable.tr(self.lang).to_string());
         };
         let target = Target::layer(&row.key);
         if self.presets_pane.book.unlink(&target) {
             self.presets_keep(Vec::new())
         } else {
-            self.presets_refuse("the layer is not linked".to_string())
+            self.presets_refuse(Word::NotLinked.tr(self.lang).to_string())
         }
     }
 
@@ -426,28 +433,21 @@ impl Window {
             .get(self.presets_pane.chosen)
             .map(|p| p.name.clone())
         else {
-            return self.presets_refuse("there is no preset chosen".to_string());
+            return self.presets_refuse(Word::NoPresetChosen.tr(self.lang).to_string());
         };
         let [power, speed, passes] = self.presets_pane.values.clone();
         let power = match power.trim().parse::<f64>() {
             Ok(v) if v.is_finite() => v,
-            _ => {
-                return self.presets_refuse(format!("the power '{}' is not a number", power.trim()))
-            }
+            _ => return self.presets_refuse(Word::PowerNotNumber.with(self.lang, &[power.trim()])),
         };
         let speed = match speed.trim().parse::<f64>() {
             Ok(v) if v.is_finite() => v,
-            _ => {
-                return self.presets_refuse(format!("the speed '{}' is not a number", speed.trim()))
-            }
+            _ => return self.presets_refuse(Word::SpeedNotNumber.with(self.lang, &[speed.trim()])),
         };
         let passes = match passes.trim().parse::<u32>() {
             Ok(v) => v,
             Err(_) => {
-                return self.presets_refuse(format!(
-                    "the passes '{}' is not a whole number",
-                    passes.trim()
-                ))
+                return self.presets_refuse(Word::PassesNotWhole.with(self.lang, &[passes.trim()]))
             }
         };
         let mut s = match self.presets_settings() {

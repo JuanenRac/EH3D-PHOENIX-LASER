@@ -23,6 +23,7 @@ use crate::wincamera::word;
 use crate::window::{
     name_of, parse_drawing, read_file_up_to, write_atomic, LayerField, Status, Window,
 };
+use crate::winwords::Word;
 use eh3d_serverclient::json::quote;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -203,10 +204,7 @@ impl Window {
         let (Some(limits), Some(mut verdict)) =
             (self.verify_limits(s_max), self.verdict_of(program, s_max))
         else {
-            return Err(Status::Failed(
-                "the program could not be compared with the controller: check the boxes of the limits"
-                    .to_string(),
-            ));
+            return Err(Status::Failed(Word::NotCompared.tr(self.lang).to_string()));
         };
         let serious: Vec<Finding> = verdict
             .add_controller(dump, &limits, self.shop.s_max_warns)
@@ -345,18 +343,16 @@ impl Window {
             .rows
             .get(self.shop.new_layer)
             .cloned()
-            .ok_or_else(|| "open a drawing first".to_string())?;
+            .ok_or_else(|| Word::OpenDrawingFirst.tr(self.lang).to_string())?;
         let label = self.shop.new_label.trim().to_lowercase();
         sublayers::check_label(&label)?;
         let of_layer = self.shop.passes.iter().filter(|p| p.layer == row.key);
         if of_layer.clone().any(|p| p.label == label) {
-            return Err(format!("sublayer {}/{label} is there already", row.key));
+            return Err(Word::SublayerThere.with(self.lang, &[&row.key, &label]));
         }
         if of_layer.count() >= MAX_SUBLAYERS_PER_LAYER {
-            return Err(format!(
-                "layer {}: more than {MAX_SUBLAYERS_PER_LAYER} sub-layers",
-                row.key
-            ));
+            return Err(Word::TooManySublayers
+                .with(self.lang, &[&row.key, &MAX_SUBLAYERS_PER_LAYER.to_string()]));
         }
         let params = self.layer_params(&row).map_err(|s| s.text(self.lang))?;
         self.shop
@@ -507,7 +503,7 @@ impl Window {
             "" => self
                 .material
                 .clone()
-                .ok_or_else(|| "type the name of the material or choose one".to_string())?,
+                .ok_or_else(|| Word::NameMaterial.tr(self.lang).to_string())?,
             name => name.to_string(),
         };
         let (max_power, max_speed) = self.limits().map_err(|s| s.text(self.lang))?;
@@ -527,7 +523,7 @@ impl Window {
         }
         if let Some(gap) = typed(&r.gap, "the gap")? {
             let strips = typed(&r.strips, "the strips")?
-                .ok_or_else(|| "the number of strips is empty".to_string())?;
+                .ok_or_else(|| Word::StripsEmpty.tr(self.lang).to_string())?;
             let width = kerf_from_gap(gap, whole(strips, "the strips")?)?;
             m.kerf = Some((width * 1000.0).round() / 1000.0);
         }

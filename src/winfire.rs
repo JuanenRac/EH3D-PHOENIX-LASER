@@ -102,9 +102,21 @@ impl Window {
         true
     }
 
+    /// The limits and the interlocks of the settings as they are now: when they no longer allow a test fire, the reason is told.
+    fn fire_still_allowed(&mut self) -> bool {
+        let t = self.settings.test_fire;
+        match server::check_test_fire(t.power_percent, t.pulse_s, &self.settings) {
+            Ok(()) => true,
+            Err(e) => {
+                self.status = Status::Failed(e);
+                false
+            }
+        }
+    }
+
     /// The person confirmed: the next press of the button fires.
     pub fn fire_confirm(&mut self) {
-        if std::mem::take(&mut self.fire.asking) {
+        if std::mem::take(&mut self.fire.asking) && self.fire_still_allowed() {
             self.fire.armed = Some(Instant::now());
         }
     }
@@ -146,7 +158,7 @@ impl Window {
     /// The button is held now. It has to be said again and again, sooner than [`crate::testfire::DEADMAN`]: the first time after a confirmation starts to fire.
     pub fn fire_hold(&mut self) {
         if self.fire_running() {
-            if self.fire_blocked() {
+            if self.fire_blocked() || !self.fire_still_allowed() {
                 self.fire_release();
             } else if let Some(b) = &self.fire.burst {
                 b.keep();
@@ -154,6 +166,11 @@ impl Window {
             return;
         }
         if !self.fire_armed() || !self.fire_offered() || self.fire_blocked() {
+            return;
+        }
+        // a stop or an open lid can have been marked since the confirmation
+        if !self.fire_still_allowed() {
+            self.fire_disarm();
             return;
         }
         self.fire.armed = None;
@@ -320,6 +337,37 @@ mod tests {
         w.fire_hold();
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(sim.fires().len(), fired);
+    }
+
+    #[test]
+    fn a_stop_or_an_open_lid_marked_after_the_confirmation_fires_nothing() {
+        use crate::guard::{Enclosure, Estop};
+        let sim = LaserSim::new("op", "adm");
+        let (mut w, _) = window(&sim);
+        arm(&mut w);
+        w.settings.interlocks.estop = Estop::Pressed;
+        w.fire_hold();
+        assert_eq!(w.fire_state(), FireState::Idle);
+        assert!(matches!(w.status, Status::Failed(_)), "{:?}", w.status);
+        // releasing the stop does not bring the old confirmation back
+        w.settings.interlocks.estop = Estop::Released;
+        w.fire_hold();
+        assert_eq!(w.fire_state(), FireState::Idle);
+        // the lid opened between the question and the confirmation
+        assert!(w.fire_ask());
+        w.settings.interlocks.require_enclosure = true;
+        w.settings.interlocks.enclosure = Enclosure::Open;
+        w.fire_confirm();
+        assert_eq!(w.fire_state(), FireState::Idle);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(sim.seen().is_empty(), "{:?}", sim.seen());
+        // and one marked while the button is held ends the press
+        w.settings.interlocks.enclosure = Enclosure::Closed;
+        arm(&mut w);
+        hold(&mut w, |w| w.fire_pulses() >= 1);
+        w.settings.interlocks.estop = Estop::Pressed;
+        w.fire_hold();
+        over_and_quiet(&w, &sim);
     }
 
     #[test]

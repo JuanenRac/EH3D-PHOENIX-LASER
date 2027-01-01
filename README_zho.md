@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1648 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1655 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.3.0` |
 | 成熟度 | 可用 |
-| 测试 | 1648 |
+| 测试 | 1655 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1648 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1655 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -298,7 +298,7 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1648 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1655 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
@@ -400,7 +400,17 @@ EH3D-PHOENIX-LASER/
 │   ├── winlive.rs                               窗口：功率与速度的实时调整，提高时需确认
 │   ├── winfire.rs                               窗口：试射，先确认，仅在按住按钮时出光
 │   ├── winjournal.rs                            窗口：作业日志，为已计算的程序记一行
-│   └── winnest.rs                               窗口：排料，把已打开图纸的零件排到板材上
+│   ├── winnest.rs                               窗口：排料，把已打开图纸的零件排到板材上
+│   ├── hpgl.rs                                  把 HP-GL 绘图文件作为切割图纸
+│   ├── objects.rs                               单个对象的设置，只会更安全
+│   ├── objwords.rs                              对象代码的八语言说明
+│   ├── outfile.rs                               写出的文件：无 --replace 不覆盖
+│   ├── outside.rs                               识别被他人改动过的文件
+│   ├── pathlist.rs                              文件限定的文件夹
+│   ├── reshape.rs                               图纸的图层选择、尺寸和方向
+│   ├── userkeys.rs                              由用户设置的菜单快捷键
+│   ├── winobjects.rs                            窗口：图纸中的对象
+│   └── winwords.rs                              窗口：八种语言的回应
 ├── tests/
 │   ├── fuzz.rs                                  固定种子的测试：损坏的文件、截断和异常数字
 │   ├── hostile.rs                               恶意文件测试与读取的时间限制
@@ -449,7 +459,37 @@ EH3D-PHOENIX-LASER/
 │   ├── macros.rs                                宏允许的内容以及橙色护目镜主题
 │   ├── section4.rs                              针对将要发送内容的限值与联锁
 │   ├── winpanes.rs                              窗口的预设、实时调整和日志，无需屏幕
-│   └── outputs.rs                               吹气辅助、后处理器和放入孔内零件的测试
+│   ├── outputs.rs                               吹气辅助、后处理器和放入孔内零件的测试
+│   ├── corpus_variants.rs                       小文件的损坏副本
+│   ├── drawn_text.rs                            SVG 和 DXF 中的文字
+│   ├── files_and_drawings.rs                    不能丢失或读错的内容
+│   ├── gcode_edge_cases.rs                      检查不得放行的程序
+│   ├── gcode_modes.rs                           每个程序先设置模式
+│   ├── generated_gcode.rs                       对生成的 G 代码进行严格回读
+│   ├── grblport.rs                              通过端口读写控制器设置
+│   ├── hpgl.rs                                  HP-GL 绘图文件
+│   ├── journal.rs                               任务日志
+│   ├── json_cli.rs                              图纸的 --json 列表
+│   ├── nest.rs                                  板材上的零件排料
+│   ├── object_identity.rs                       每个对象保持其标识
+│   ├── object_overrides.rs                      对象设置绝不降低安全性
+│   ├── objwords.rs                              代码的八语言说明
+│   ├── outline.rs                               图形外围轮廓线
+│   ├── picformats.rs                            BMP 和 JPEG 图片
+│   ├── picture_options.rs                       图片的裁剪、色调和抖动
+│   ├── private_corpus.rs                        私有样本，缺失时忽略
+│   ├── progressive_jpeg.rs                      渐进式 JPEG
+│   ├── repeat.rs                                图纸的网格复制
+│   ├── reshape_cli.rs                           命令行设置图层、尺寸和旋转
+│   ├── rotary.rs                                模拟滚轮上的旋转轴
+│   ├── safe_output.rs                           输出不覆盖输入，不留半成品
+│   ├── send_checks.rs                           发送前的提示
+│   ├── split.rs                                 图纸按区域拆分
+│   ├── stroke_font.rs                           笔画字体的每个字符
+│   ├── svg_css.rs                               SVG 的样式规则
+│   ├── window_paths.rs                          窗口限定在允许的文件夹内
+│   ├── winnest.rs                               窗口中的排料
+│   └── winobjects.rs                            窗口中的对象
 ├── examples/
 │   ├── gradient.pgm                             试用的示例
 │   ├── plate.svg                                带孔和待雕刻面板的板（SVG）
