@@ -12,6 +12,7 @@
 use crate::calibrate::kerf_from_gap;
 use crate::grblcodes;
 use crate::grblset::{self, Finding};
+use crate::lang::{Lang, Msg};
 use crate::libedit::{self, Measured, OnClash};
 use crate::repeat;
 use crate::safety;
@@ -115,7 +116,8 @@ pub struct Shop {
     pub merge_pending: Option<(PathBuf, Vec<String>)>,
 }
 
-fn typed(text: &str, what: &str) -> Result<Option<f64>, String> {
+/// The number of a box, if it holds one; what is not a number is said with the name of the box, in the language of the window.
+fn typed(text: &str, what: &str, lang: Lang) -> Result<Option<f64>, String> {
     let t = text.trim();
     if t.is_empty() {
         return Ok(None);
@@ -124,14 +126,14 @@ fn typed(text: &str, what: &str) -> Result<Option<f64>, String> {
         .ok()
         .filter(|v| v.is_finite())
         .map(Some)
-        .ok_or_else(|| format!("{what} '{t}' is not a number"))
+        .ok_or_else(|| Word::NotNumberAt.with(lang, &[what, t]))
 }
 
-fn whole(v: f64, what: &str) -> Result<u32, String> {
+fn whole(v: f64, what: &str, lang: Lang) -> Result<u32, String> {
     if v.fract() == 0.0 && (1.0..=1_000_000.0).contains(&v) {
         Ok(v as u32)
     } else {
-        Err(format!("{what} {v} is not a whole number from 1 up"))
+        Err(Word::NotWholeAt.with(lang, &[what, &v.to_string()]))
     }
 }
 
@@ -273,14 +275,15 @@ impl Window {
 
     fn try_repeat(&mut self) -> Result<usize, Status> {
         let single = self.single_drawing()?;
+        let lang = self.lang;
         let [columns, rows, gap] = &self.shop.grid;
         let side = |text: &str, what: &str| {
-            let v = typed(text, what)?.unwrap_or(1.0);
-            whole(v, what).map(|v| v as usize)
+            let v = typed(text, what, lang)?.unwrap_or(1.0);
+            whole(v, what, lang).map(|v| v as usize)
         };
-        let columns = side(columns, "the columns").map_err(Status::Failed)?;
-        let rows = side(rows, "the rows").map_err(Status::Failed)?;
-        let gap = typed(gap, "the gap")
+        let columns = side(columns, Msg::RepeatColumns.tr(lang)).map_err(Status::Failed)?;
+        let rows = side(rows, Msg::RepeatRows.tr(lang)).map_err(Status::Failed)?;
+        let gap = typed(gap, Msg::RepeatGap.tr(lang), lang)
             .map_err(Status::Failed)?
             .unwrap_or(2.0);
         self.grid_reaches_objects(&single)?;
@@ -457,21 +460,22 @@ impl Window {
 
     /// The extra passes as the settings of the work take them; a box that is not a number names its pass.
     pub(crate) fn sublayers_of_window(&self) -> Result<Vec<SubLayer>, Status> {
+        let lang = self.lang;
         self.shop
             .passes
             .iter()
             .map(|row| {
-                let name = format!("sublayer {}/{}", row.layer, row.label);
+                let name = format!("{}/{}", row.layer, row.label);
                 let value = |i: usize| {
-                    typed(&row.fields[i], &name)
-                        .and_then(|v| v.ok_or_else(|| format!("{name}: a box is empty")))
+                    typed(&row.fields[i], &name, lang)
+                        .and_then(|v| v.ok_or_else(|| Word::BoxEmptyAt.with(lang, &[&name])))
                 };
                 let mut params = row.base;
                 params.mode = row.mode;
                 params.power_percent = value(0).map_err(Status::Failed)?;
                 params.speed_mm_min = value(1).map_err(Status::Failed)?;
                 params.passes = value(2)
-                    .and_then(|v| whole(v, &name))
+                    .and_then(|v| whole(v, &name, lang))
                     .map_err(Status::Failed)?;
                 Ok(SubLayer {
                     layer: row.layer.clone(),
@@ -507,9 +511,13 @@ impl Window {
             name => name.to_string(),
         };
         let (max_power, max_speed) = self.limits().map_err(|s| s.text(self.lang))?;
+        let lang = self.lang;
+        let (power, speed) = (Msg::Power.tr(lang), Msg::Feed.tr(lang));
+        let (passes, gap) = (Msg::Passes.tr(lang), Msg::ResultGap.tr(lang));
+        let strips = Msg::ResultStrips.tr(lang);
         let mut m = Measured {
-            power: typed(&r.power, "the power")?,
-            speed: typed(&r.speed, "the speed")?,
+            power: typed(&r.power, power, lang)?,
+            speed: typed(&r.speed, speed, lang)?,
             ..Measured::default()
         };
         if let Some(p) = m.power {
@@ -518,13 +526,13 @@ impl Window {
         if let Some(v) = m.speed {
             safety::check_speed("the speed", v, max_speed)?;
         }
-        if let Some(v) = typed(&r.passes, "the passes")? {
-            m.passes = Some(whole(v, "the passes")?);
+        if let Some(v) = typed(&r.passes, passes, lang)? {
+            m.passes = Some(whole(v, passes, lang)?);
         }
-        if let Some(gap) = typed(&r.gap, "the gap")? {
-            let strips = typed(&r.strips, "the strips")?
-                .ok_or_else(|| Word::StripsEmpty.tr(self.lang).to_string())?;
-            let width = kerf_from_gap(gap, whole(strips, "the strips")?)?;
+        if let Some(gap) = typed(&r.gap, gap, lang)? {
+            let n = typed(&r.strips, strips, lang)?
+                .ok_or_else(|| Word::StripsEmpty.tr(lang).to_string())?;
+            let width = kerf_from_gap(gap, whole(n, strips, lang)?)?;
             m.kerf = Some((width * 1000.0).round() / 1000.0);
         }
         Ok((name, m))

@@ -613,12 +613,7 @@ impl App {
                             W_SLOW_WARN
                         };
                         ui.label(RichText::new(warn.get(vl)).color(DANGER).strong());
-                        // the words say what is being confirmed: more power or less speed
-                        let (confirm, confirmed) = if v.raises() {
-                            (W_CONFIRM_RAISE, W_CONFIRMED)
-                        } else {
-                            (W_CONFIRM_SLOW, W_CONFIRMED_SLOW)
-                        };
+                        let (confirm, confirmed) = confirm_words(v.raises());
                         if self.win.live_confirmed() {
                             ui.label(RichText::new(confirmed.get(vl)).color(OK));
                         } else {
@@ -1241,6 +1236,15 @@ const W_CONFIRMED: Word = Text8([
     "已确认这些百分比的提高。",
     "この割合での引き上げを確認済み。",
 ]);
+/// The button and the note of the confirmation: they say what is being confirmed, more power or less speed.
+fn confirm_words(raises: bool) -> (Word, Word) {
+    if raises {
+        (W_CONFIRM_RAISE, W_CONFIRMED)
+    } else {
+        (W_CONFIRM_SLOW, W_CONFIRMED_SLOW)
+    }
+}
+
 const W_CONFIRM_SLOW: Word = Text8([
     "I confirm the slower head",
     "Confirmo el cabezal más lento",
@@ -1483,6 +1487,18 @@ const W_ADD_TEST: Word = Text8([
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slower_head_is_not_confirmed_as_a_raise() {
+        let (raise, raised) = confirm_words(true);
+        let (slow, slowed) = confirm_words(false);
+        assert_eq!(raise.0[0], "I confirm the raise");
+        assert_eq!(slow.0[0], "I confirm the slower head");
+        let asked = slow.0.iter().zip(raise.0.iter());
+        for (a, b) in asked.chain(slowed.0.iter().zip(raised.0.iter())) {
+            assert_ne!(a, b);
+        }
+    }
 
     const ALL_WORDS: &[Word] = &[
         T_TESTS,

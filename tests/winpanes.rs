@@ -860,3 +860,17 @@ fn what_the_panes_refuse_is_said_in_the_language_of_the_window() {
         w.presets_pane.notes
     );
 }
+
+#[test]
+fn a_box_of_the_grid_that_is_not_a_number_is_said_in_the_language_of_the_window() {
+    let (mut w, _) = open("grid-language");
+    w.lang = eh3d_phoenix_laser::lang::Lang::Es;
+    w.shop.grid = ["x".to_string(), "2".to_string(), "1".to_string()];
+    assert!(!w.repeat_drawing());
+    let said = format!("{:?}", w.status);
+    assert!(said.contains("Columnas: 'x' no es un número"), "{said}");
+    w.shop.grid = ["2".to_string(), "2.5".to_string(), "1".to_string()];
+    assert!(!w.repeat_drawing());
+    let said = format!("{:?}", w.status);
+    assert!(said.contains("Filas: 2.5 no es un número entero"), "{said}");
+}
