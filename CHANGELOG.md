@@ -28,7 +28,9 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; so are the checks of the numbers typed in its boxes and the refusals of a material. Other refusals, such as those of the limits and of reading a file, still answer in English.
+- **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; so are the checks of the numbers typed in its boxes and the refusals of a material. Other refusals, such as most of those of reading a file, still answer in English.
+- **A power or a speed over the limit was refused in English:** the window now says it in the eight languages, and so it does for a file that is too large or not a drawing, a work with no move, a material with no power or speed, a journal that was not noted and a file of macros that is too large. The command line says the same as before.
+- **A change of the documents only did not run the checks** that compare them with the program: it runs them now.
 - **The tree of the repository** left out files of `src/` and `tests/`; it lists them all.
 - **A test fire confirmed before a stop or an open lid was marked was still asked for:** the limits and the interlocks are looked at again on the confirmation, on the press and while the button is held.
 - **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.

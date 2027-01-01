@@ -262,6 +262,17 @@ fn no_document_says_that_the_window_was_never_built() {
     }
 }
 
+/// The tests of this file compare the documents with the program, so a change of the documents only runs them too.
+#[test]
+fn a_change_of_a_document_alone_runs_the_tests() {
+    let workflow = read(".github/workflows/rust.yml");
+    assert!(workflow.contains("cargo test"));
+    assert!(
+        !workflow.contains(".md"),
+        "the workflow leaves the documents out"
+    );
+}
+
 /// The tree of the repository names every source and every test file.
 #[test]
 fn the_tree_of_the_repository_names_every_source_and_test_file() {

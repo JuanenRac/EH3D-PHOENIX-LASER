@@ -424,7 +424,8 @@ impl App {
         ui.separator();
         ui.label(Msg::MacrosTitle.tr(lang));
         if let Some(note) = &self.win.macro_note {
-            ui.label(egui::RichText::new(note).color(DANGER));
+            let said = crate::winwords::refusal(note, lang);
+            ui.label(egui::RichText::new(said).color(DANGER));
         }
         if self.win.macro_list.is_empty() {
             ui.label(egui::RichText::new(Msg::MacrosNone.tr(lang)).color(DIM));
