@@ -791,3 +791,72 @@ fn the_refusals_of_the_live_adjustment_are_in_the_language_of_the_window() {
     let note = w.live_pane.note.clone().unwrap();
     assert!(note.contains("no se sigue ningún trabajo"), "{note}");
 }
+
+#[test]
+fn a_job_this_window_did_not_send_only_takes_a_power_at_or_under_its_plan() {
+    use eh3d_phoenix_laser::server::{sim::LaserSim, Conn, Follow, MachineLook};
+    let sim = LaserSim::new("op", "adm");
+    sim.slow_jobs();
+    sim.allow_adjust(150.0, 50.0);
+    let conn = || {
+        let mut link = eh3d_serverclient::Settings::default();
+        link.set("server_address", "10.0.0.2:18200").unwrap();
+        link.set("server_token", "op").unwrap();
+        link.set("server_machine", "laser-1").unwrap();
+        link.set("server_retries", "0").unwrap();
+        Conn::over(
+            eh3d_serverclient::Client::new(link, Box::new(sim.clone())),
+            "laser-1",
+            eh3d_serverclient::Lang::En,
+        )
+    };
+    let program = format!("G21\nG90\n{}", "M5\n".repeat(2000));
+    conn().send("other.nc", &program).unwrap();
+    // the table of this window says 20 % of power: it says nothing of the job of somebody else
+    let (mut w, _) = open("live-taken-up");
+    w.set_layer_field(0, LayerField::Power, "20".to_string());
+    w.set_layer_field(0, LayerField::Speed, "1000".to_string());
+    w.settings.live.power_max_percent = 150.0;
+    w.settings.live.speed_max_percent = 150.0;
+    w.server_look_with(MachineLook::start_over(conn()));
+    for _ in 0..400 {
+        if !w.server_look_pending() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(w.server_attach_with(|id| Follow::attach_over(conn(), id.to_string())));
+    for (power, speed) in [("150", "100"), ("50", "80"), ("50", "120")] {
+        w.live_pane.power_text = power.to_string();
+        w.live_pane.speed_text = speed.to_string();
+        w.live_confirm();
+        assert!(!w.live_send(), "{power} % {speed} %");
+        let note = w.live_pane.note.clone().unwrap();
+        assert!(note.contains("did not send"), "{note}");
+    }
+    assert_eq!(sim.adjusted(), (100.0, 100.0));
+    w.live_pane.power_text = "50".to_string();
+    w.live_pane.speed_text = "100".to_string();
+    assert!(w.live_send(), "{:?}", w.live_pane.note);
+    assert!(answered(&w).is_ok());
+    assert_eq!(sim.adjusted(), (50.0, 100.0));
+}
+
+#[test]
+fn what_the_panes_refuse_is_said_in_the_language_of_the_window() {
+    let mut w = Window::new(Lang::Es);
+    assert!(!w.nest_run());
+    assert_eq!(
+        w.nest_pane.message.as_deref(),
+        Some("no hay ningún dibujo abierto para repartir")
+    );
+    assert!(!w.preset_give(0, false));
+    assert!(
+        w.presets_pane
+            .notes
+            .iter()
+            .any(|n| n.contains("no hay ninguna capa")),
+        "{:?}",
+        w.presets_pane.notes
+    );
+}

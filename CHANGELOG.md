@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Security
 
+- **A job that was taken up with Follow that job only takes a power at or under its plan (changes behaviour):** the window did not send it and does not know its power or speed, so the live adjustment no longer works them out from the table of layers: a raise or another speed is refused. Tried on the stand-in of the server only.
 - **The saved token belongs to one server (changes behaviour):** the token of `[server]` kept in the keychain of the system is kept under the address of the server, so another settings file that names another server does not get it, and the login of the window is only given to the server it came from. **A token kept by an earlier version is not used:** write `server_token` in the settings file, or in the panel of the server, once more. A token saved with no server address, or with one that names no server, is removed when a server is typed in the panel of the server.
 - **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
 
@@ -17,6 +18,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A warning for a material that must never be put under a laser** when the name of a material of your own or of a preset reads like one (PVC, vinyl, ABS, acetal, nylon, PTFE, polycarbonate, neoprene, FR-4 and others): in the window when it is applied or a preset with it is given, in the report and on the command line, in the eight languages. It warns and does not forbid, and a name that says nothing of the material gets no warning.
+- **A post-processor that writes constant power (`M3`) says that it burns more at the starts and in the corners**, in the program and on the command line.
 - **A laser head found elsewhere than where its job was analysed is explained** in the eight languages (`laser_position_changed`), in the refusal of a start and in the message of a job of `phoenix-laser server`: nothing was sent, and sending the job again prepares a new one. It needs a server with this check; tried with made-up answers only.
 - **Test fire button in the window (off unless the settings turn it on):** it asks first and then lights the laser at a low power only while the pointer holds it down, as short pulses that end by themselves. Letting go, losing the keyboard, closing the window, a screen that hangs or a lost link send no further pulse, one press has a longest time, and on a machine whose jobs go to its real controller each pulse is a job the person authorises. New section `[test_fire]` of the settings file (`button`, `power_percent`, `pulse_s`, `max_hold_s`), which a project cannot change. Eight languages. Tried on the stand-in of the server only.
 - **Where the jobs of the machine go:** the server section of the window asks the server once, and again with **Check the machine**, and says whether the jobs of the machine go to its real controller, are simulated or the server does not say; `server status` says it too. It is what the server said at that check. Eight languages. Tried on the stand-in of the server only.
@@ -25,6 +28,8 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; the checks of the numbers typed for a test result still answer in English.
+- **The tree of the repository** left out files of `src/` and `tests/`; it lists them all.
 - **A test fire confirmed before a stop or an open lid was marked was still asked for:** the limits and the interlocks are looked at again on the confirmation, on the press and while the button is held.
 - **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.
 - **Opening a file while a job runs:** the dialogs of pictures, programs and projects now read the file apart, so the stop stays on the screen; a followed job keeps the screen being drawn.

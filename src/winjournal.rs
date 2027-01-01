@@ -15,6 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::gcode_out::sha256_hex;
 use crate::journal::{self, Entry};
 use crate::window::{read_file_up_to, same_file, write_atomic, Window};
+use crate::winwords::Word;
 
 /// What the window keeps for the journal.
 #[derive(Debug, Clone, Default)]
@@ -83,7 +84,7 @@ impl Window {
     pub fn journal_load(&mut self) -> bool {
         let path = PathBuf::from(self.journal_pane.file_text.trim());
         if path.as_os_str().is_empty() {
-            return self.journal_say(true, "the file of the journal is not named".to_string());
+            return self.journal_say(true, Word::JournalNotNamed.tr(self.lang).to_string());
         }
         let read = Window::journal_text(&path)
             .and_then(|text| journal::parse(&text).map_err(|e| format!("{}: {e}", path.display())));
@@ -102,45 +103,28 @@ impl Window {
     pub fn journal_add(&mut self) -> bool {
         let path = PathBuf::from(self.journal_pane.file_text.trim());
         if path.as_os_str().is_empty() {
-            return self.journal_say(true, "the file of the journal is not named".to_string());
+            return self.journal_say(true, Word::JournalNotNamed.tr(self.lang).to_string());
         }
         let Some(done) = self.done.clone() else {
-            return self.journal_say(
-                true,
-                "there is no program yet: work it out first".to_string(),
-            );
+            return self.journal_say(true, Word::NoProgram.tr(self.lang).to_string());
         };
         if self.stale {
-            return self.journal_say(
-                true,
-                "the program is not the one of the boxes any more: work it out again".to_string(),
-            );
+            return self.journal_say(true, Word::ProgramStale.tr(self.lang).to_string());
         }
         if self
             .config_path
             .as_deref()
             .is_some_and(|p| same_file(p, &path))
         {
-            return self.journal_say(
-                true,
-                format!(
-                    "{}: it is the file of settings; the journal is kept in a file of its own",
-                    path.display()
-                ),
-            );
+            let why = Word::JournalIsSettings.with(self.lang, &[&path.display().to_string()]);
+            return self.journal_say(true, why);
         }
         let Some(verdict) = self.verdict_of(&done.gcode, done.s_max) else {
-            return self.journal_say(
-                true,
-                "the check of the program could not be made".to_string(),
-            );
+            return self.journal_say(true, Word::CheckNotMade.tr(self.lang).to_string());
         };
         let seconds = match SystemTime::now().duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs(),
-            Err(_) => {
-                return self
-                    .journal_say(true, "the clock of the computer is before 1970".to_string())
-            }
+            Err(_) => return self.journal_say(true, Word::Clock.tr(self.lang).to_string()),
         };
         let name = done
             .source
@@ -160,14 +144,12 @@ impl Window {
             Ok(()) => {
                 let passed = entry.passed;
                 self.journal_pane.entries.push(entry);
-                self.journal_say(
-                    false,
-                    if passed {
-                        "noted: the program passed the check".to_string()
-                    } else {
-                        "noted: the program FAILED the check".to_string()
-                    },
-                )
+                let said = if passed {
+                    Word::NotedPass
+                } else {
+                    Word::NotedFail
+                };
+                self.journal_say(false, said.tr(self.lang).to_string())
             }
             Err(e) => self.journal_say(true, e),
         }

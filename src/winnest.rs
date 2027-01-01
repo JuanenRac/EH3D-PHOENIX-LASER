@@ -13,8 +13,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::export;
+use crate::lang::Lang;
 use crate::nest::{self, NestSettings, Rotate};
 use crate::window::{same_file, write_atomic, Window};
+use crate::winwords::Word;
 
 /// What the window keeps for nesting.
 #[derive(Debug, Clone)]
@@ -57,16 +59,16 @@ impl Default for NestPane {
     }
 }
 
-fn number(what: &str, text: &str) -> Result<f64, String> {
+fn number(lang: Lang, what: Word, text: &str) -> Result<f64, String> {
     let v: f64 = text
         .trim()
         .replace(',', ".")
         .parse()
-        .map_err(|_| format!("{what} is '{}': it must be a number", text.trim()))?;
+        .map_err(|_| Word::NumberBad.with(lang, &[what.tr(lang), text.trim()]))?;
     if v.is_finite() {
         Ok(v)
     } else {
-        Err(format!("{what} must be a finite number"))
+        Err(Word::NumberNotFinite.with(lang, &[what.tr(lang)]))
     }
 }
 
@@ -84,10 +86,10 @@ impl Window {
     pub fn nest_settings(&self) -> Result<NestSettings, String> {
         let p = &self.nest_pane;
         let s = NestSettings {
-            sheet_w_mm: number("the width of the sheet", &p.sheet_w)?,
-            sheet_h_mm: number("the height of the sheet", &p.sheet_h)?,
-            gap_mm: number("the gap", &p.gap)?,
-            margin_mm: number("the margin", &p.margin)?,
+            sheet_w_mm: number(self.lang, Word::SheetWidth, &p.sheet_w)?,
+            sheet_h_mm: number(self.lang, Word::SheetHeight, &p.sheet_h)?,
+            gap_mm: number(self.lang, Word::Gap, &p.gap)?,
+            margin_mm: number(self.lang, Word::Margin, &p.margin)?,
             rotate: if p.quarter {
                 Rotate::Quarter
             } else {
@@ -102,7 +104,7 @@ impl Window {
     /// when the file does not end in `.svg` or `.dxf`, when it is the drawing that is open or when a part does not fit on the sheet.
     pub fn nest_run(&mut self) -> bool {
         let Some(v) = self.vector.as_ref() else {
-            return self.nest_say(true, "there is no drawing open to lay out".to_string());
+            return self.nest_say(true, Word::NoDrawing.tr(self.lang).to_string());
         };
         let (source, drawing) = (v.path.clone(), v.drawing.clone());
         let settings = match self.nest_settings() {
@@ -111,45 +113,31 @@ impl Window {
         };
         let out = PathBuf::from(self.nest_pane.file_text.trim());
         if out.as_os_str().is_empty() {
-            return self.nest_say(true, "the file to write is not named".to_string());
+            return self.nest_say(true, Word::OutNotNamed.tr(self.lang).to_string());
         }
         let ext = out
             .extension()
             .map(|e| e.to_string_lossy().into_owned())
             .unwrap_or_default();
         let Some(format) = export::Format::from_extension(&ext) else {
-            return self.nest_say(
-                true,
-                format!(
-                    "{}: the file to write must end in .svg or .dxf",
-                    out.display()
-                ),
-            );
+            let why = Word::OutExtension.with(self.lang, &[&out.display().to_string()]);
+            return self.nest_say(true, why);
         };
         if same_file(&source, &out) {
-            return self.nest_say(
-                true,
-                format!(
-                    "{} is the drawing that is open: it is never written over",
-                    out.display()
-                ),
-            );
+            let why = Word::OutIsDrawing.with(self.lang, &[&out.display().to_string()]);
+            return self.nest_say(true, why);
         }
         if self
             .config_path
             .as_deref()
             .is_some_and(|p| same_file(p, &out))
         {
-            return self.nest_say(
-                true,
-                format!("{}: it is the file of settings", out.display()),
-            );
+            let why = Word::IsSettings.with(self.lang, &[&out.display().to_string()]);
+            return self.nest_say(true, why);
         }
         if self.keeps_in(&out) {
-            return self.nest_say(
-                true,
-                format!("{}: the program keeps its own data there", out.display()),
-            );
+            let why = Word::KeepsOwnData.with(self.lang, &[&out.display().to_string()]);
+            return self.nest_say(true, why);
         }
         let (drawing, in_holes) = if self.nest_pane.in_holes {
             match nest::fill_holes(&drawing, &settings) {
@@ -177,20 +165,22 @@ impl Window {
             return self.nest_say(true, e);
         }
         self.outside.remember(&out);
-        let mut text = format!(
-            "{} parts ({} turned) laid out on a sheet of {} x {} mm, using {:.2} x {:.2} mm; the boxes of the parts cover {:.0} % of the sheet; written to {} as {}",
-            made.parts,
-            made.turned,
-            settings.sheet_w_mm,
-            settings.sheet_h_mm,
-            made.used_mm.0,
-            made.used_mm.1,
-            made.fill * 100.0,
-            out.display(),
-            format.name()
+        let mut text = Word::NestDone.with(
+            self.lang,
+            &[
+                &made.parts.to_string(),
+                &made.turned.to_string(),
+                &settings.sheet_w_mm.to_string(),
+                &settings.sheet_h_mm.to_string(),
+                &format!("{:.2}", made.used_mm.0),
+                &format!("{:.2}", made.used_mm.1),
+                &format!("{:.0}", made.fill * 100.0),
+                &out.display().to_string(),
+                format.name(),
+            ],
         );
         if in_holes > 0 {
-            text.push_str(&format!("; {in_holes} part(s) put into holes"));
+            text.push_str(&Word::NestInHoles.with(self.lang, &[&in_holes.to_string()]));
         }
         if self
             .settings
@@ -198,7 +188,7 @@ impl Window {
             .bed_mm
             .is_some_and(|(w, h)| settings.sheet_w_mm > w || settings.sheet_h_mm > h)
         {
-            text.push_str("; the sheet is larger than the bed of the settings");
+            text.push_str(Word::SheetLargerThanBed.tr(self.lang));
         }
         self.nest_say(false, text);
         self.nest_pane.written = Some(out);
@@ -208,13 +198,15 @@ impl Window {
     /// Opens the drawing that the last nesting wrote, as the drawing of the work.
     pub fn nest_open_result(&mut self) -> bool {
         let Some(path) = self.nest_pane.written.clone() else {
-            return self.nest_say(true, "nothing was laid out yet".to_string());
+            return self.nest_say(true, Word::NothingLaidOut.tr(self.lang).to_string());
         };
         let path: &Path = path.as_path();
         if self.open_vector(path) {
-            self.nest_say(false, format!("{}: opened", path.display()))
+            let said = Word::Opened.with(self.lang, &[&path.display().to_string()]);
+            self.nest_say(false, said)
         } else {
-            self.nest_say(true, format!("{}: it could not be opened", path.display()))
+            let said = Word::NotOpened.with(self.lang, &[&path.display().to_string()]);
+            self.nest_say(true, said)
         }
     }
 }

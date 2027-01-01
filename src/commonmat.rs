@@ -83,6 +83,163 @@ pub fn as_material(id: &str, f: &Found) -> Material {
     }
 }
 
+/// Words that name, in a library or a preset of a person, a material that must never be put under a laser: the identifier of the database and the ways it is written. A way of several words
+/// is looked for as those words in a row; one that is written without spaces (Chinese, Japanese) is looked for inside the name.
+const HAZARD_WORDS: [(&str, &[&str]); 14] = [
+    (
+        "plastic/rigid-pvc",
+        &["pvc", "聚氯乙烯", "塩化ビニル", "塩ビ"],
+    ),
+    (
+        "plastic/adhesive-vinyl",
+        &[
+            "vinyl",
+            "vinilo",
+            "vinil",
+            "vinyle",
+            "vinile",
+            "乙烯基",
+            "ビニール",
+            "ビニル",
+        ],
+    ),
+    ("plastic/abs", &["abs"]),
+    (
+        "plastic/acetal-pom",
+        &["pom", "acetal", "acétal", "delrin", "聚甲醛", "アセタール"],
+    ),
+    (
+        "plastic/nylon-pa6",
+        &[
+            "nylon",
+            "nailon",
+            "nailón",
+            "náilon",
+            "pa 6",
+            "尼龙",
+            "ナイロン",
+        ],
+    ),
+    (
+        "plastic/ptfe",
+        &[
+            "ptfe",
+            "teflon",
+            "teflón",
+            "téflon",
+            "聚四氟乙烯",
+            "テフロン",
+        ],
+    ),
+    (
+        "plastic/polycarbonate-pc",
+        &[
+            "polycarbonate",
+            "policarbonato",
+            "polycarbonat",
+            "lexan",
+            "聚碳酸酯",
+            "ポリカーボネート",
+        ],
+    ),
+    (
+        "rubber/neoprene",
+        &[
+            "neoprene",
+            "neopreno",
+            "neopren",
+            "néoprène",
+            "氯丁橡胶",
+            "ネオプレン",
+        ],
+    ),
+    ("pcb_stock/fr-4-copper-clad-board", &["fr 4"]),
+    ("pcb_stock/fr-2-copper-clad-board", &["fr 2"]),
+    ("pcb_stock/cem-1-copper-clad-board", &["cem 1"]),
+    (
+        "composite/carbon-fibre-sheet",
+        &[
+            "carbon fibre",
+            "carbon fiber",
+            "fibra de carbono",
+            "fibre de carbone",
+            "fibra di carbonio",
+            "kohlefaser",
+            "碳纤维",
+            "カーボンファイバー",
+        ],
+    ),
+    (
+        "foam/polyurethane-foam",
+        &[
+            "polyurethane foam",
+            "espuma de poliuretano",
+            "聚氨酯泡沫",
+            "ポリウレタンフォーム",
+        ],
+    ),
+    (
+        "leather/chrome-tanned-leather",
+        &[
+            "chrome tanned",
+            "curtido al cromo",
+            "chromgegerbtes",
+            "铬鞣",
+            "クロムなめし",
+        ],
+    ),
+];
+
+/// The words of a name in lower case: letters and figures apart (`PVC3mm` is `pvc`, `3`, `mm`), anything else a break.
+fn words_of(name: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    let mut last: Option<bool> = None;
+    for c in name.to_lowercase().chars() {
+        if !c.is_alphanumeric() {
+            last = None;
+            continue;
+        }
+        let figure = c.is_numeric();
+        if last != Some(figure) {
+            words.push(String::new());
+        }
+        if let Some(w) = words.last_mut() {
+            w.push(c);
+        }
+        last = Some(figure);
+    }
+    words
+}
+
+fn names_it(name: &str, way: &str) -> bool {
+    // Chinese and Japanese do not part their words: from U+2E80 on the way is looked for inside the name
+    if way.chars().any(|c| c >= '\u{2e80}') {
+        return name.to_lowercase().contains(&way.to_lowercase());
+    }
+    let (have, want) = (words_of(name), words_of(way));
+    !want.is_empty() && have.windows(want.len()).any(|w| w == want.as_slice())
+}
+
+/// The material of the database a name reads like, when that material must never be put under a laser.
+pub fn hazard_of(name: &str) -> Option<&'static str> {
+    HAZARD_WORDS
+        .iter()
+        .find(|(_, ways)| ways.iter().any(|way| names_it(name, way)))
+        .map(|(id, _)| *id)
+}
+
+/// The warning for a material of a person whose name reads like one that must never be put under a laser, in a language; `None` for any other name. It warns and does not forbid.
+pub fn hazard_warning(name: &str, lang: Lang) -> Option<String> {
+    let id = hazard_of(name)?;
+    let known = entries(lang)
+        .into_iter()
+        .find(|e| e.id == id)
+        .map_or_else(|| id.to_string(), |e| e.name);
+    let reasons = lookup(id, Kind::Diode, What::Cut, 5.0, 3.0, lang).reasons;
+    let text = crate::winwords::Word::Hazard.with(lang, &[name.trim(), &known, &reasons.join(" ")]);
+    Some(text.trim_end().to_string())
+}
+
 #[cfg(feature = "common-machining")]
 mod real {
     use super::{Answer, Entry, Found, Kind, What};
@@ -340,6 +497,38 @@ mod tests {
         assert_eq!(m.verified, Some(false));
         assert_eq!(m.max_power, None);
         assert_eq!(m.dot, None);
+    }
+
+    #[test]
+    fn a_name_that_reads_like_a_material_for_no_laser_is_warned_about_in_every_language() {
+        for name in [
+            "PVC 3mm",
+            "pvc3mm",
+            "Vinilo adhesivo",
+            "plastic/abs",
+            "Delrin",
+            "PA6",
+            "FR4 1.6",
+            "聚氯乙烯板",
+        ] {
+            assert!(hazard_of(name).is_some(), "{name}");
+            for l in Lang::ALL {
+                let said = hazard_warning(name, l).expect("a warning");
+                assert!(said.contains(name), "{said}");
+                let applied = crate::window::Status::MaterialApplied(name.into()).text(l);
+                assert!(applied.starts_with(&said), "{applied}");
+            }
+        }
+        for name in [
+            "wood/birch-plywood",
+            "Acrylic 3mm",
+            "absorbent paper",
+            "card 4",
+            "pompom felt",
+        ] {
+            assert!(hazard_of(name).is_none(), "{name}");
+            assert!(hazard_warning(name, Lang::En).is_none(), "{name}");
+        }
     }
 
     #[cfg(feature = "common-machining")]

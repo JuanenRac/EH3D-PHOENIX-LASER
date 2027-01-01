@@ -396,3 +396,17 @@ fn a_file_whose_name_reads_like_a_wrong_use_is_still_a_failure_of_the_work() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{said}");
 }
+
+#[test]
+fn a_firmware_that_is_given_constant_power_is_said_to_burn_more_in_the_corners() {
+    let marlin = Post::built_in("marlin").unwrap();
+    assert!(marlin.burns_at_constant_power());
+    let written = marlin.convert(PROGRAM, 1000, None).unwrap();
+    assert!(written.starts_with("; constant power (M3)"), "{written}");
+    let smoothie = Post::built_in("smoothie").unwrap();
+    assert!(!smoothie.burns_at_constant_power());
+    assert!(!smoothie
+        .convert(PROGRAM, 1000, None)
+        .unwrap()
+        .contains("constant power"));
+}

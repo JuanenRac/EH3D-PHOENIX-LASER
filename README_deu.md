@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-laser`) mit 1649 Tests, die auf einem Computer laufen: es wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG-, DXF- und LBRN2-Zeichnungen und schreibt den G-Code, der ihre Konturen schneidet (die inneren zuerst, mit Strahlbreite, Stegen und mehreren Durchgängen) und ihre Formen mit Linien graviert, mit den Einstellungen jeder Ebene in einer Datei, brennt Text, QR-Codes und Strichcodes, prüft ein Programm gegen die Grenzen der Maschine und schreibt ein Testraster Leistung gegen Vorschub. Es hat ein Fenster (mit `--features gui` gebaut), den Panel-Rahmen der Suite mit dreizehn Panels und vier Arbeitsbereichen, das ein Bild oder eine Zeichnung öffnet, den Weg des Lasers zeigt, die Einstellungen ändern lässt und den G-Code exportiert; das Fenster wurde von keiner Person auf einem Bildschirm angesehen. Der Leser für LBRN2-Projekte wurde an zwölf echten Projekten eines Laserherstellers gemessen (alle zwölf werden gelesen, und das einzige Bild darunter wird dekodiert und punktweise graviert; die Richtung ihrer y-Achse wurde nie an einem echten Teil bestätigt). Es kann außerdem ein Programm an das Laser-Plugin des EH3D-Servers senden und den Auftrag verfolgen, anhalten oder stoppen (`phoenix-laser server`), nur gegen einen Ersatz des Servers getestet. **Nichts davon lief auf einem echten Laser**: nichts, was daraus oder aus etwas anderem entstand, wurde an einer Maschine geschnitten oder gebrannt.
+**Ehrlichkeitscheck - was heute wirklich läuft:** eine Rust-Bibliothek und ein Kommandozeilenprogramm (`phoenix-laser`) mit 1655 Tests, die auf einem Computer laufen: es wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG-, DXF- und LBRN2-Zeichnungen und schreibt den G-Code, der ihre Konturen schneidet (die inneren zuerst, mit Strahlbreite, Stegen und mehreren Durchgängen) und ihre Formen mit Linien graviert, mit den Einstellungen jeder Ebene in einer Datei, brennt Text, QR-Codes und Strichcodes, prüft ein Programm gegen die Grenzen der Maschine und schreibt ein Testraster Leistung gegen Vorschub. Es hat ein Fenster (mit `--features gui` gebaut), den Panel-Rahmen der Suite mit dreizehn Panels und vier Arbeitsbereichen, das ein Bild oder eine Zeichnung öffnet, den Weg des Lasers zeigt, die Einstellungen ändern lässt und den G-Code exportiert; das Fenster wurde von keiner Person auf einem Bildschirm angesehen. Der Leser für LBRN2-Projekte wurde an zwölf echten Projekten eines Laserherstellers gemessen (alle zwölf werden gelesen, und das einzige Bild darunter wird dekodiert und punktweise graviert; die Richtung ihrer y-Achse wurde nie an einem echten Teil bestätigt). Es kann außerdem ein Programm an das Laser-Plugin des EH3D-Servers senden und den Auftrag verfolgen, anhalten oder stoppen (`phoenix-laser server`), nur gegen einen Ersatz des Servers getestet. **Nichts davon lief auf einem echten Laser**: nichts, was daraus oder aus etwas anderem entstand, wurde an einer Maschine geschnitten oder gebrannt.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.3.0` |
 | Reifegrad | Funktionsfähig |
-| Tests | 1649 |
+| Tests | 1655 |
 | Technologie-Stack | Rust |
 | Auf echter Hardware | Nicht erprobt: nichts davon lief an einer Maschine |
 
@@ -52,7 +52,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 |---|---|---|
 | Kern | 🟡 | wandelt ein Bild per Dithering in Punkte um und schreibt den G-Code eines Lasers, der Zeile für Zeile mit dynamischer Leistung und Überlauf brennt, liest SVG- und DXF-Zeichnungen und schneidet oder graviert sie ebenenweise (geordnete Konturen, Strahlbreite, Stege, Durchgänge, Schraffur) sowie ein Testraster Leistung gegen Vorschub; auf einem Computer mit normalen und beschädigten Eingaben getestet, nicht mit einer Sammlung echter Dateien. |
 | Kommandozeile | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) führt dieselben Funktionen wie die Bibliothek aus und gibt das Ergebnis aus; jeder Fehler kommt als Meldung und mit einem Exit-Code ungleich null zurück. |
-| Tests | 🟡 | 1649 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen und beschädigten Eingaben. |
+| Tests | 🟡 | 1655 Tests bestehen (`cargo test`), mit Normalfällen, Grenzfällen und beschädigten Eingaben. |
 | Sicherheit | 🟡 | Reines sicheres Rust (`forbid(unsafe_code)`): nichts gerät bei den übergebenen Dateien in Panik und ein schlechter Wert ist ein Fehler mit Begründung. |
 | Fenster | 🟠 | Geschrieben (egui, `--features gui`) als Panel-Rahmen der Suite: ein Bild oder eine SVG-, DXF- oder LBRN2-Zeichnung öffnen oder ablegen, den Weg des Lasers sehen (der Schnitt in einer Farbe, der Leerweg abgeschwächt), die Ebenentabelle bearbeiten, die Modi für Text, QR-Code, Strichcode, Marken, Rahmen und Fokus, ein Kalibrierraster, Zoom und Verschieben, die Zeit schätzen, prüfen, Bericht, an den Server senden, exportieren; die Logik ist getestet, aber das Fenster wurde von keiner Person auf einem Bildschirm angesehen. |
 | Echte Hardware | 🔴 | Nicht erprobt: nichts davon wurde an einer Maschine ausgeführt. |
@@ -298,7 +298,7 @@ Um ein Bild des Fensters aufzunehmen, ohne es von Hand zu öffnen, starten Sie e
 
 ## 🧪 Tests
 
-Die Suite hat 1649 Tests (`cargo test`, in der CI unter Windows und Linux). Sie prüfen Normalfälle, Grenzfälle und beschädigte Eingaben: leere Dateien, Datenmüll und abgeschnittene Dateien lösen nie eine Panik aus. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
+Die Suite hat 1655 Tests (`cargo test`, in der CI unter Windows und Linux). Sie prüfen Normalfälle, Grenzfälle und beschädigte Eingaben: leere Dateien, Datenmüll und abgeschnittene Dateien lösen nie eine Panik aus. Die CI führt außerdem `cargo fmt --check`, `cargo clippy` mit Warnungen als Fehlern und `python -I tools/ci_validate.py` aus.
 
 ## 🏗️ Build und Veröffentlichung
 
@@ -400,7 +400,17 @@ EH3D-PHOENIX-LASER/
 │   ├── winlive.rs                               Fenster: die Live-Anpassung von Leistung und Geschwindigkeit, mit Bestätigung einer Erhöhung
 │   ├── winfire.rs                               Fenster: der Testschuss, erfragt, bestätigt und nur bei gehaltener Taste gefeuert
 │   ├── winjournal.rs                            Fenster: das Auftragsbuch, eine Zeile für das berechnete Programm
-│   └── winnest.rs                               Fenster: Verschachteln, die Teile der offenen Zeichnung auf einer Platte
+│   ├── winnest.rs                               Fenster: Verschachteln, die Teile der offenen Zeichnung auf einer Platte
+│   ├── hpgl.rs                                  HP-GL-Plotdateien als Schneidezeichnungen
+│   ├── objects.rs                               Einstellungen eines Objekts, immer nur sicherer
+│   ├── objwords.rs                              die Codes der Objekte in acht Sprachen
+│   ├── outfile.rs                               Ausgabedateien: nie ohne --replace überschreiben
+│   ├── outside.rs                               Dateien, die inzwischen jemand geändert hat
+│   ├── pathlist.rs                              die Ordner, auf die Dateien begrenzt sind
+│   ├── reshape.rs                               Ebenen, Größe und Lage einer Zeichnung
+│   ├── userkeys.rs                              die Tasten der Menüs, selbst festgelegt
+│   ├── winobjects.rs                            Fenster: die Objekte einer Zeichnung
+│   └── winwords.rs                              Fenster: seine Antworten in acht Sprachen
 ├── tests/
 │   ├── fuzz.rs                                  Tests mit festem Startwert: beschädigte Dateien, Abschnitte und seltsame Zahlen
 │   ├── hostile.rs                               Tests mit feindlichen Dateien und das Zeitlimit eines Lesevorgangs
@@ -449,7 +459,37 @@ EH3D-PHOENIX-LASER/
 │   ├── macros.rs                                was ein Makro sagen darf und das Schema für orange Brillen
 │   ├── section4.rs                              Grenzen und Verriegelungen gegenüber dem, was gesendet würde
 │   ├── winpanes.rs                              Voreinstellungen, Live-Anpassung und Auftragsbuch des Fensters, ohne Bildschirm
-│   └── outputs.rs                               Tests der Blasluft, der Postprozessoren und der Teile in Löchern
+│   ├── outputs.rs                               Tests der Blasluft, der Postprozessoren und der Teile in Löchern
+│   ├── corpus_variants.rs                       beschädigte Kopien einer kleinen Datei
+│   ├── drawn_text.rs                            der Text in SVG und DXF
+│   ├── files_and_drawings.rs                    was nicht verloren oder falsch gelesen werden darf
+│   ├── gcode_edge_cases.rs                      Programme, die die Prüfung ablehnen muss
+│   ├── gcode_modes.rs                           jedes Programm setzt zuerst seine Modi
+│   ├── generated_gcode.rs                       der erzeugte G-Code, streng zurückgelesen
+│   ├── grblport.rs                              Steuerungseinstellungen über einen Anschluss
+│   ├── hpgl.rs                                  HP-GL-Plotdateien
+│   ├── journal.rs                               das Auftragsprotokoll
+│   ├── json_cli.rs                              die --json-Listen einer Zeichnung
+│   ├── nest.rs                                  Verschachteln von Teilen auf einer Platte
+│   ├── object_identity.rs                       jedes Objekt behält seine Identität
+│   ├── object_overrides.rs                      Objekteinstellungen nie weniger sicher
+│   ├── objwords.rs                              die Codes in acht Sprachen erklärt
+│   ├── outline.rs                               die Umrisslinie um die Formen
+│   ├── picformats.rs                            BMP- und JPEG-Bilder
+│   ├── picture_options.rs                       Zuschnitt, Tonwert und Rasterung eines Bildes
+│   ├── private_corpus.rs                        private Muster, ohne sie übersprungen
+│   ├── progressive_jpeg.rs                      progressive JPEG-Bilder
+│   ├── repeat.rs                                Kopien einer Zeichnung im Raster
+│   ├── reshape_cli.rs                           Ebenen, Größe und Drehung per Befehlszeile
+│   ├── rotary.rs                                die Drehachse an einer simulierten Walze
+│   ├── safe_output.rs                           Ausgaben nie über die Eingabe, keine halben Dateien
+│   ├── send_checks.rs                           Hinweise vor dem Senden
+│   ├── split.rs                                 eine in Zonen geteilte Zeichnung
+│   ├── stroke_font.rs                           jedes Zeichen der Strichschrift
+│   ├── svg_css.rs                               die Stilregeln eines SVG
+│   ├── window_paths.rs                          das Fenster bleibt in den erlaubten Ordnern
+│   ├── winnest.rs                               Verschachteln im Fenster
+│   └── winobjects.rs                            die Objekte im Fenster
 ├── examples/
 │   ├── gradient.pgm                             ein Beispiel zum Ausprobieren
 │   ├── plate.svg                                eine Platte mit Loch und einer Fläche zum Gravieren (SVG)

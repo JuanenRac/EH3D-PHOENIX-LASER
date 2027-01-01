@@ -311,6 +311,9 @@ fn take_material(args: &mut Vec<String>) -> Result<Option<(Material, String)>, S
             lib.names().join(", ")
         )
     })?;
+    if let Some(warning) = eh3d_phoenix_laser::commonmat::hazard_warning(&found.name, Lang::En) {
+        say_note(&warning);
+    }
     // a material that says it was never tried is used, but the person is told
     if let Some(note) = found.trust_note() {
         say_note(&note);
@@ -1301,6 +1304,9 @@ fn post_job(mut args: Vec<String>) -> Result<(), String> {
         "{output}: written for {} (power 0 to {}); nothing was sent and it was never tried on a controller",
         post.name, post.power_max
     );
+    if post.burns_at_constant_power() {
+        println!("warning: this firmware is given constant power (M3): it burns more at the starts and in the corners than the program it comes from");
+    }
     Ok(())
 }
 

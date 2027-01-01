@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-laser`) with 1649 tests that run on a computer: it turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG, DXF and LBRN2 drawings and writes the G-code that cuts their contours (the inside ones first, the width of the beam taken into account, bridges, several passes) and engraves their shapes with lines, with the settings of each layer in a file, burns text, QR codes and barcodes, checks a program against the limits of the machine, and writes a power-against-feed test grid. It has a window (built with `--features gui`), the docking frame of the suite with thirteen panels and four workspaces, that opens a picture or a drawing, shows the path of the laser, lets the settings be changed and exports the G-code; the window has not been looked at on a screen by a person. The reader of LBRN2 projects was measured on twelve real projects of one laser maker (all twelve are read, and the one picture among them is decoded and engraved by dots; the direction of their y axis was never confirmed with a real part). It can also send a program to the laser plugin of the EH3D server and follow, hold or stop the job (`phoenix-laser server`), tested against a stand-in of the server only. **Nothing here has run on a real laser**: nothing made from those projects or from anything else was cut or burnt on a machine.
+**Honesty check - what actually runs today:** a Rust library and a command line program (`phoenix-laser`) with 1655 tests that run on a computer: it turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG, DXF and LBRN2 drawings and writes the G-code that cuts their contours (the inside ones first, the width of the beam taken into account, bridges, several passes) and engraves their shapes with lines, with the settings of each layer in a file, burns text, QR codes and barcodes, checks a program against the limits of the machine, and writes a power-against-feed test grid. It has a window (built with `--features gui`), the docking frame of the suite with thirteen panels and four workspaces, that opens a picture or a drawing, shows the path of the laser, lets the settings be changed and exports the G-code; the window has not been looked at on a screen by a person. The reader of LBRN2 projects was measured on twelve real projects of one laser maker (all twelve are read, and the one picture among them is decoded and engraved by dots; the direction of their y axis was never confirmed with a real part). It can also send a program to the laser plugin of the EH3D server and follow, hold or stop the job (`phoenix-laser server`), tested against a stand-in of the server only. **Nothing here has run on a real laser**: nothing made from those projects or from anything else was cut or burnt on a machine.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.3.0` |
 | Maturity | Functional |
-| Tests | 1649 |
+| Tests | 1655 |
 | Stack | Rust |
 | On real hardware | Not tried: nothing here has run on a machine |
 
@@ -52,7 +52,7 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Core | 🟡 | turns an image into dots by dithering and writes the G-code of a laser that burns line by line with dynamic power and overscan, reads SVG and DXF drawings and cuts or engraves them by layer (ordered contours, beam width, bridges, passes, hatch), and a power-against-feed test grid; tested on a computer with normal and damaged input, not with a collection of real files. |
 | Command line | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) runs the same functions as the library and prints the result; every error comes back as a message and a non-zero exit code. |
-| Tests | 🟡 | 1649 tests pass (`cargo test`), with normal cases, edge cases and damaged input. |
+| Tests | 🟡 | 1655 tests pass (`cargo test`), with normal cases, edge cases and damaged input. |
 | Security | 🟡 | Plain safe Rust (`forbid(unsafe_code)`): nothing panics on the files it is given and a bad value is an error with its reason. |
 | Window | 🟠 | Written (egui, `--features gui`) as the docking frame of the suite: open or drop a picture or an SVG, DXF or LBRN2 drawing, see the path of the laser (the cut in one colour, the travel dim), edit the table of layers, the modes for text, QR code, barcode, marks, frame and focus, a calibration grid, zoom and pan, estimate the time, check, report, send to the server, export; its logic is tested, but it has not been looked at on a screen by a person. |
 | Real hardware | 🔴 | Not tried: nothing here has been run on a machine. |
@@ -298,7 +298,7 @@ To take a picture of the window without opening it by hand, run it with `--shot 
 
 ## 🧪 Testing
 
-The suite has 1649 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
+The suite has 1655 tests (`cargo test`, run on Windows and Linux in the CI). They check the normal cases, the edge cases and damaged input: empty files, garbage and cut files never panic. The CI also runs `cargo fmt --check`, `cargo clippy` with warnings as errors and `python -I tools/ci_validate.py`.
 
 ## 🏗️ Build & Release
 
@@ -400,7 +400,17 @@ EH3D-PHOENIX-LASER/
 │   ├── winlive.rs                               window: the live adjustment of power and speed, with the confirmation of a raise
 │   ├── winfire.rs                               window: the test fire, asked for, confirmed and fired only while its button is held
 │   ├── winjournal.rs                            window: the job log, a line for the program that was worked out
-│   └── winnest.rs                               window: nesting, the parts of the open drawing laid out on a sheet
+│   ├── winnest.rs                               window: nesting, the parts of the open drawing laid out on a sheet
+│   ├── hpgl.rs                                  HP-GL plot files as drawings to cut
+│   ├── objects.rs                               settings of a single object, only ever safer
+│   ├── objwords.rs                              the codes of the objects in eight languages
+│   ├── outfile.rs                               written files: never over one without --replace
+│   ├── outside.rs                               files that somebody else changed since
+│   ├── pathlist.rs                              the folders the files are kept to
+│   ├── reshape.rs                               layers taken, size and orientation of a drawing
+│   ├── userkeys.rs                              the keys of the menus, set by the person
+│   ├── winobjects.rs                            window: the objects of a drawing
+│   └── winwords.rs                              window: its answers in eight languages
 ├── tests/
 │   ├── fuzz.rs                                  fuzz tests with a fixed seed: damaged files, cuts and odd numbers
 │   ├── hostile.rs                               tests with hostile files from a fixed seed and the time limit of a reading
@@ -409,7 +419,7 @@ EH3D-PHOENIX-LASER/
 │   ├── laser_tools.rs                           tests of the tools around the engraving, through the command line
 │   ├── readme.rs                                tests that run what the README and the run scripts promise
 │   ├── strict.rs                                tests of the command line: options and words it does not know
-│   ├── vector.rs                                tests of cutting from drawings: commands, examples, hostile files and the check of the G-code
+│   ├── vector.rs                                tests of cutting from drawings: commands, examples, bad files, G-code check
 │   ├── lbrn2.rs                                 tests of the LBRN2 reader on projects written here, hostile files and fuzz
 │   ├── lbrn2_more.rs                            tests of LBRN2 pictures, the y axis, ellipse, polygon, tabs and fuzz
 │   ├── images_more.rs                           tests of the further picture formats
@@ -421,7 +431,7 @@ EH3D-PHOENIX-LASER/
 │   ├── gate.rs                                  tests of the check made before a program is written
 │   ├── grblset.rs                               tests of the controller settings, alarms and errors
 │   ├── testcuts.rs                              tests of the spacing and beam width programs and the dithering
-│   ├── lbrn_v1.rs                               tests of the older project format, its texts and the layers of a project on the command line
+│   ├── lbrn_v1.rs                               tests of the older project format, its texts and the layers of a project
 │   ├── dxf_hatch.rs                             tests of the hatches and the solids of a DXF, with a fuzz of a fixed seed
 │   ├── dxfdims.rs                               tests of the measurements of a DXF, skipped and counted
 │   ├── vartext.rs                               tests of the variable text: CSV files, counters, places, series and fuzz
@@ -438,7 +448,7 @@ EH3D-PHOENIX-LASER/
 │   ├── server_cli.rs                            the server command against a stand-in of the laser plugin
 │   ├── shopfloor.rs                             tests of perforation, libraries and controller
 │   ├── window_cli.rs                            tests that a build without the gui feature stays a command line
-│   ├── dockwindow.rs                            tests of the window model: layers of a project, report, interlocks, layout and materials
+│   ├── dockwindow.rs                            tests of the window model: layers, report, interlocks, layout, materials
 │   ├── eh3dfile.rs                              tests of the project branch: round trip, other branches, stale copies, damaged files
 │   ├── suitewindow.rs                           tests of the project menu of the window, without a screen
 │   ├── reqs.rs                                  tests of the register of requirements
@@ -449,7 +459,37 @@ EH3D-PHOENIX-LASER/
 │   ├── macros.rs                                what a macro may say, and the theme for orange goggles
 │   ├── section4.rs                              the limits and interlocks against what would be sent
 │   ├── winpanes.rs                              presets, live adjustment and job log of the window, without a screen
-│   └── outputs.rs                               tests of the air assist words, the post-processors and the parts put into holes
+│   ├── outputs.rs                               tests of the air assist words, the post-processors and the parts put into holes
+│   ├── corpus_variants.rs                       damaged copies of a small file
+│   ├── drawn_text.rs                            the text of SVG and DXF drawings
+│   ├── files_and_drawings.rs                    what must not be lost or read wrong
+│   ├── gcode_edge_cases.rs                      programs the check must not pass
+│   ├── gcode_modes.rs                           every program sets its modes first
+│   ├── generated_gcode.rs                       the G-code written, read back strictly
+│   ├── grblport.rs                              controller settings through a port
+│   ├── hpgl.rs                                  HP-GL plot files
+│   ├── journal.rs                               the journal of the jobs
+│   ├── json_cli.rs                              the --json lists of a drawing
+│   ├── nest.rs                                  nesting parts on a sheet
+│   ├── object_identity.rs                       each object of a drawing keeps its identity
+│   ├── object_overrides.rs                      settings of an object never less safe
+│   ├── objwords.rs                              the codes explained in eight languages
+│   ├── outline.rs                               the outline round the shapes
+│   ├── picformats.rs                            BMP and JPEG pictures
+│   ├── picture_options.rs                       crop, tone and dither of a picture
+│   ├── private_corpus.rs                        private samples, ignored without them
+│   ├── progressive_jpeg.rs                      progressive JPEG pictures
+│   ├── repeat.rs                                copies of a drawing in a grid
+│   ├── reshape_cli.rs                           layers, size and turn from the command line
+│   ├── rotary.rs                                the rotary on a simulated roller
+│   ├── safe_output.rs                           outputs never over their input, no half files
+│   ├── send_checks.rs                           what is said before a program is sent
+│   ├── split.rs                                 a drawing split into zones
+│   ├── stroke_font.rs                           every character of the font of strokes
+│   ├── svg_css.rs                               the style rules of an SVG
+│   ├── window_paths.rs                          the window keeps to the allowed folders
+│   ├── winnest.rs                               nesting in the window
+│   └── winobjects.rs                            the objects in the window
 ├── examples/
 │   ├── gradient.pgm                             a sample to try the program with
 │   ├── plate.svg                                a plate with a hole and a panel to engrave (SVG)

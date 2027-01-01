@@ -695,6 +695,12 @@ pub fn render(i: &Input, lang: Lang) -> String {
         Some((name, None)) => fill(t(Key::MaterialUnmarked), &[name]),
         None => t(Key::NoMaterial).to_string(),
     });
+    if let Some(warning) = i
+        .material
+        .and_then(|(name, _)| crate::commonmat::hazard_warning(name, lang))
+    {
+        out.push(warning);
+    }
     out.push(if i.zones == 0 {
         t(Key::NoZones).to_string()
     } else {

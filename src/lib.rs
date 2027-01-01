@@ -95,3 +95,4 @@ pub mod winnest;
 pub mod winobjects;
 pub mod winpresets;
 pub mod winshop;
+pub mod winwords;

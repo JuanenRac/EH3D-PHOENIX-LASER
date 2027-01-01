@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-laser`) con 1649 test che girano su un computer: trasforma un'immagine in punti con la retinatura (dithering) e scrive il G-code di un laser che brucia riga per riga con potenza dinamica e extracorsa, legge disegni SVG, DXF e LBRN2 e scrive il G-code che taglia i loro contorni (prima quelli interni, con la larghezza del fascio, ponti e più passate) e incide le loro forme con righe, con le impostazioni di ogni livello in un file, brucia testo, codici QR e codici a barre, controlla un programma rispetto ai limiti della macchina e scrive una griglia di prova potenza contro avanzamento. Ha una finestra (compilata con `--features gui`), il telaio di pannelli della suite con tredici pannelli e quattro spazi di lavoro, che apre un'immagine o un disegno, mostra il percorso del laser, permette di cambiare le impostazioni ed esporta il G-code; la finestra non è stata vista su uno schermo da una persona. Il lettore dei progetti LBRN2 è stato misurato su dodici progetti reali di un produttore di laser (i dodici si leggono e l'unica immagine che contengono viene decodificata e incisa a punti; il verso del loro asse y non è mai stato confermato con un pezzo reale). Può anche inviare un programma al plugin laser del server EH3D e seguire, sospendere o fermare il lavoro (`phoenix-laser server`), provato solo contro un sostituto del server. **Nulla di qui ha girato su un laser reale**: nulla di ciò che ne deriva, né altro, è stato tagliato o bruciato su una macchina.
+**Verifica di onestà - cosa funziona oggi:** una libreria Rust e un programma a riga di comando (`phoenix-laser`) con 1655 test che girano su un computer: trasforma un'immagine in punti con la retinatura (dithering) e scrive il G-code di un laser che brucia riga per riga con potenza dinamica e extracorsa, legge disegni SVG, DXF e LBRN2 e scrive il G-code che taglia i loro contorni (prima quelli interni, con la larghezza del fascio, ponti e più passate) e incide le loro forme con righe, con le impostazioni di ogni livello in un file, brucia testo, codici QR e codici a barre, controlla un programma rispetto ai limiti della macchina e scrive una griglia di prova potenza contro avanzamento. Ha una finestra (compilata con `--features gui`), il telaio di pannelli della suite con tredici pannelli e quattro spazi di lavoro, che apre un'immagine o un disegno, mostra il percorso del laser, permette di cambiare le impostazioni ed esporta il G-code; la finestra non è stata vista su uno schermo da una persona. Il lettore dei progetti LBRN2 è stato misurato su dodici progetti reali di un produttore di laser (i dodici si leggono e l'unica immagine che contengono viene decodificata e incisa a punti; il verso del loro asse y non è mai stato confermato con un pezzo reale). Può anche inviare un programma al plugin laser del server EH3D e seguire, sospendere o fermare il lavoro (`phoenix-laser server`), provato solo contro un sostituto del server. **Nulla di qui ha girato su un laser reale**: nulla di ciò che ne deriva, né altro, è stato tagliato o bruciato su una macchina.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versione | `0.3.0` |
 | Maturità | Funzionale |
-| Test | 1649 |
+| Test | 1655 |
 | Stack tecnologico | Rust |
 | Su hardware reale | Non provato: nulla di questo ha girato su una macchina |
 
@@ -52,7 +52,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 |---|---|---|
 | Nucleo | 🟡 | trasforma un'immagine in punti con la retinatura e scrive il G-code di un laser che brucia riga per riga con potenza dinamica ed extracorsa, legge disegni SVG e DXF e li taglia o li incide per livello (contorni ordinati, larghezza del fascio, ponticelli, passate, tratteggio), e una griglia di prova potenza contro avanzamento; provato su un computer con input normali e danneggiati, non con una raccolta di file reali. |
 | Riga di comando | 🟡 | `phoenix-laser` (`engrave`, `calibrate`, `info`, `cut`, `vector`, `layers`) esegue le stesse funzioni della libreria e stampa il risultato; ogni errore torna come messaggio e codice di uscita diverso da zero. |
-| Test | 🟡 | 1649 test passano (`cargo test`), con casi normali, casi limite e input danneggiati. |
+| Test | 🟡 | 1655 test passano (`cargo test`), con casi normali, casi limite e input danneggiati. |
 | Sicurezza | 🟡 | Rust sicuro e semplice (`forbid(unsafe_code)`): nulla va in panico con i file ricevuti e un valore errato è un errore con il suo motivo. |
 | Finestra | 🟠 | Scritta (egui, `--features gui`) come telaio di pannelli della suite: aprire o trascinare un'immagine o un disegno SVG, DXF o LBRN2, vedere il percorso del laser (il taglio in un colore, lo spostamento attenuato), modificare la tabella dei livelli, le modalità testo, codice QR, codice a barre, segni, cornice e fuoco, una griglia di calibrazione, zoom e spostamento, stimare il tempo, controllare, rapporto, inviare al server, esportare; la sua logica è testata, ma non è stata vista su uno schermo da una persona. |
 | Hardware reale | 🔴 | Non provato: nulla di questo è stato eseguito su una macchina. |
@@ -298,7 +298,7 @@ Per fare un'immagine della finestra senza aprirla a mano, eseguila con `--shot F
 
 ## 🧪 Test
 
-La suite ha 1649 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli input danneggiati: file vuoti, spazzatura e file tagliati non causano mai un panico. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
+La suite ha 1655 test (`cargo test`, eseguiti su Windows e Linux nella CI). Verificano i casi normali, i casi limite e gli input danneggiati: file vuoti, spazzatura e file tagliati non causano mai un panico. La CI esegue anche `cargo fmt --check`, `cargo clippy` con gli avvisi come errori e `python -I tools/ci_validate.py`.
 
 ## 🏗️ Compilazione e rilascio
 
@@ -400,7 +400,17 @@ EH3D-PHOENIX-LASER/
 │   ├── winlive.rs                               finestra: la regolazione in diretta di potenza e velocità, con la conferma di un aumento
 │   ├── winfire.rs                               finestra: il colpo di prova, chiesto, confermato e sparato solo finché si tiene premuto
 │   ├── winjournal.rs                            finestra: il registro dei lavori, una riga per il programma calcolato
-│   └── winnest.rs                               finestra: disposizione, i pezzi del disegno aperto su un foglio
+│   ├── winnest.rs                               finestra: disposizione, i pezzi del disegno aperto su un foglio
+│   ├── hpgl.rs                                  file HP-GL come disegni da tagliare
+│   ├── objects.rs                               impostazioni di un solo oggetto, solo più sicure
+│   ├── objwords.rs                              i codici degli oggetti in otto lingue
+│   ├── outfile.rs                               file scritti: mai sovrascritti senza --replace
+│   ├── outside.rs                               file modificati da altri nel frattempo
+│   ├── pathlist.rs                              le cartelle a cui sono limitati i file
+│   ├── reshape.rs                               livelli, dimensioni e orientamento di un disegno
+│   ├── userkeys.rs                              i tasti dei menu, scelti dalla persona
+│   ├── winobjects.rs                            finestra: gli oggetti di un disegno
+│   └── winwords.rs                              finestra: le sue risposte in otto lingue
 ├── tests/
 │   ├── fuzz.rs                                  test con seme fisso: file danneggiati, tagli e numeri strani
 │   ├── hostile.rs                               test con file ostili e il limite di tempo di una lettura
@@ -449,7 +459,37 @@ EH3D-PHOENIX-LASER/
 │   ├── macros.rs                                che cosa può dire una macro e il tema per occhiali arancioni
 │   ├── section4.rs                              limiti e interblocchi rispetto a ciò che verrebbe inviato
 │   ├── winpanes.rs                              preset, regolazione in diretta e registro della finestra, senza schermo
-│   └── outputs.rs                               prove dell'aria di assistenza, dei post-processori e dei pezzi messi nei fori
+│   ├── outputs.rs                               prove dell'aria di assistenza, dei post-processori e dei pezzi messi nei fori
+│   ├── corpus_variants.rs                       copie danneggiate di un piccolo file
+│   ├── drawn_text.rs                            il testo dei disegni SVG e DXF
+│   ├── files_and_drawings.rs                    ciò che non va perso né letto male
+│   ├── gcode_edge_cases.rs                      programmi che la verifica non deve approvare
+│   ├── gcode_modes.rs                           ogni programma imposta prima i modi
+│   ├── generated_gcode.rs                       il G-code scritto, riletto in modo rigoroso
+│   ├── grblport.rs                              impostazioni del controllore tramite porta
+│   ├── hpgl.rs                                  file di plottaggio HP-GL
+│   ├── journal.rs                               il registro dei lavori
+│   ├── json_cli.rs                              gli elenchi --json di un disegno
+│   ├── nest.rs                                  disposizione dei pezzi su una lastra
+│   ├── object_identity.rs                       ogni oggetto mantiene la sua identità
+│   ├── object_overrides.rs                      impostazioni di oggetto mai meno sicure
+│   ├── objwords.rs                              i codici spiegati in otto lingue
+│   ├── outline.rs                               il contorno attorno alle forme
+│   ├── picformats.rs                            immagini BMP e JPEG
+│   ├── picture_options.rs                       ritaglio, toni e retinatura di un'immagine
+│   ├── private_corpus.rs                        campioni privati, ignorati se mancano
+│   ├── progressive_jpeg.rs                      immagini JPEG progressive
+│   ├── repeat.rs                                copie di un disegno in griglia
+│   ├── reshape_cli.rs                           livelli, dimensioni e rotazione da riga di comando
+│   ├── rotary.rs                                il rotativo su un rullo simulato
+│   ├── safe_output.rs                           uscite mai sull'ingresso né a metà
+│   ├── send_checks.rs                           cosa viene detto prima dell'invio
+│   ├── split.rs                                 un disegno diviso in zone
+│   ├── stroke_font.rs                           ogni carattere del font a tratti
+│   ├── svg_css.rs                               le regole di stile di un SVG
+│   ├── window_paths.rs                          la finestra resta nelle cartelle consentite
+│   ├── winnest.rs                               disposizione nella finestra
+│   └── winobjects.rs                            gli oggetti nella finestra
 ├── examples/
 │   ├── gradient.pgm                             un esempio per provare il programma
 │   ├── plate.svg                                una piastra con un foro e un pannello da incidere (SVG)

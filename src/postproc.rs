@@ -236,6 +236,14 @@ impl Post {
         Ok(v)
     }
 
+    /// Whether the program is written with constant power (`M3`): the program it comes from is in dynamic power (`M4`), which follows the speed of the head.
+    pub fn burns_at_constant_power(&self) -> bool {
+        self.start
+            .iter()
+            .flat_map(|l| l.split_whitespace())
+            .any(|w| w.eq_ignore_ascii_case("M3"))
+    }
+
     /// Writes a program of this program again. The program must pass the check of the program with `s_max` and `bed` (so it is in dynamic power, `M4`).
     pub fn convert(&self, program: &str, s_max: u32, bed: Option<Pt>) -> Result<String, String> {
         crate::cut::verify_gcode(program, s_max, bed)?;
@@ -249,6 +257,9 @@ impl Post {
                 out.push('\n');
             }
         };
+        if self.burns_at_constant_power() {
+            out.push_str("; constant power (M3): the head burns more where it starts and in corners than with the dynamic power of the program\n");
+        }
         push(&mut out, &self.start);
         let (mut s, mut feed, mut written_feed) = (0.0f64, 0.0f64, 0.0f64);
         let mut linear = false;
