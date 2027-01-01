@@ -406,20 +406,32 @@ impl<S: Read + Write> StreamLink<S> {
         }
     }
 
-    /// One line of the answer, without its end, never longer than [`MAX_LINE_BYTES`].
-    fn line(&mut self) -> Result<String, String> {
+    /// One line of the answer, without its end, never longer than [`MAX_LINE_BYTES`] and never waited for past `limit` from `started`:
+    /// the time limit of a read starts again with every byte, so a peer that drips its answer would hold the call for as long as it wants.
+    fn line(&mut self, started: Instant) -> Result<String, String> {
         let mut bytes = Vec::new();
-        let n = (&mut self.reader)
-            .take(MAX_LINE_BYTES)
-            .read_until(b'\n', &mut bytes)
-            .map_err(|e| format!("the controller did not answer in time: {e}"))?;
-        if bytes.last() == Some(&b'\n') {
-            return Ok(String::from_utf8_lossy(&bytes).trim().to_string());
-        }
-        if n as u64 >= MAX_LINE_BYTES {
-            Err("a line of the answer of the controller is too long".to_string())
-        } else {
-            Err("the controller closed the connection".to_string())
+        loop {
+            if started.elapsed() > self.limit {
+                return Err("the controller did not answer in time".to_string());
+            }
+            let piece = match self.reader.fill_buf() {
+                Ok(piece) => piece,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(format!("the controller did not answer in time: {e}")),
+            };
+            if piece.is_empty() {
+                return Err("the controller closed the connection".to_string());
+            }
+            let end = piece.iter().position(|b| *b == b'\n');
+            let take = end.map_or(piece.len(), |i| i + 1);
+            if (bytes.len() + take) as u64 > MAX_LINE_BYTES {
+                return Err("a line of the answer of the controller is too long".to_string());
+            }
+            bytes.extend_from_slice(&piece[..take]);
+            self.reader.consume(take);
+            if end.is_some() {
+                return Ok(String::from_utf8_lossy(&bytes).trim().to_string());
+            }
         }
     }
 }
@@ -442,10 +454,7 @@ impl<S: Read + Write> Link for StreamLink<S> {
         let started = Instant::now();
         let mut out = Vec::new();
         for _ in 0..MAX_ANSWER_LINES {
-            if started.elapsed() > self.limit {
-                return Err("the controller did not answer in time".to_string());
-            }
-            let l = self.line()?;
+            let l = self.line(started)?;
             // the banner of a start and the messages that the controller says on its own are no part of an answer
             if l.is_empty() || l.starts_with("Grbl ") || l.starts_with('[') {
                 continue;
@@ -526,5 +535,40 @@ pub mod serial {
         let list = serialport::available_ports()
             .map_err(|e| format!("the serial ports could not be listed: {e}"))?;
         Ok(list.into_iter().map(|p| p.port_name).collect())
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    /// A peer that sends one byte of a line that never ends, a little before the time limit of each read.
+    struct Drip;
+
+    impl Read for Drip {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(Duration::from_millis(20));
+            out[0] = b'a';
+            Ok(1)
+        }
+    }
+
+    impl Write for Drip {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            Ok(data.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_answer_that_drips_byte_by_byte_ends_at_the_time_limit() {
+        let mut link = StreamLink::over(Drip, Duration::from_millis(200));
+        let started = Instant::now();
+        let e = link.exchange("$$").unwrap_err();
+        assert!(e.contains("did not answer in time"), "{e}");
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 }

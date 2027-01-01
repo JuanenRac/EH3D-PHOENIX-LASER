@@ -28,6 +28,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A controller that drips its answer can no longer hold the program (fix):** the time limit of an exchange with a GRBL controller was looked at only between lines, so a peer sending one byte just inside the time limit of each read could keep a line open for minutes; the limit now holds for the whole answer, inside a line too. Tested with a made-up stream, nothing was tried on a controller.
 - **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; so are the checks of the numbers typed in its boxes and the refusals of a material. Other refusals, such as most of those of reading a file, still answer in English.
 - **A power or a speed over the limit was refused in English:** the window now says it in the eight languages, and so it does for a file that is too large or not a drawing, a work with no move, a material with no power or speed, a journal that was not noted and a file of macros that is too large. The command line says the same as before.
 - **A change of the documents only did not run the checks** that compare them with the program: it runs them now.
