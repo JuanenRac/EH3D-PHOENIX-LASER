@@ -1529,10 +1529,13 @@ impl Status {
                     &format!("{max_speed}"),
                 ],
             ),
-            Status::Failed(e) => fill(
-                Msg::Failed.tr(lang),
-                &[&crate::lang::localize_note(e, lang)],
-            ),
+            Status::Failed(e) => {
+                let mut said = crate::lang::localize_note(e, lang);
+                if said == *e {
+                    said = crate::winwords::refusal(e, lang);
+                }
+                fill(Msg::Failed.tr(lang), &[&said])
+            }
         }
     }
 }

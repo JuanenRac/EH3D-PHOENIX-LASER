@@ -751,9 +751,331 @@ impl Word {
     }
 }
 
+/// The names a refusal of a limit gives to what was refused, in the order of [`Lang::ALL`].
+const REFUSED_NAMES: [[&str; 8]; 21] = [
+    [
+        "the power",
+        "la potencia",
+        "die Leistung",
+        "la puissance",
+        "la potenza",
+        "出力",
+        "功率",
+        "a potência",
+    ],
+    [
+        "the speed",
+        "la velocidad",
+        "die Geschwindigkeit",
+        "la vitesse",
+        "la velocità",
+        "速度",
+        "速度",
+        "a velocidade",
+    ],
+    [
+        "the power of the material",
+        "la potencia del material",
+        "die Leistung des Materials",
+        "la puissance du matériau",
+        "la potenza del materiale",
+        "材料の出力",
+        "材料的功率",
+        "a potência do material",
+    ],
+    [
+        "the speed of the material",
+        "la velocidad del material",
+        "die Geschwindigkeit des Materials",
+        "la vitesse du matériau",
+        "la velocità del materiale",
+        "材料の速度",
+        "材料的速度",
+        "a velocidade do material",
+    ],
+    [
+        "a power of the grid",
+        "una potencia de la rejilla",
+        "eine Leistung des Rasters",
+        "une puissance de la grille",
+        "una potenza della griglia",
+        "格子の出力の一つ",
+        "网格中的一个功率",
+        "uma potência da grelha",
+    ],
+    [
+        "a speed of the grid",
+        "una velocidad de la rejilla",
+        "eine Geschwindigkeit des Rasters",
+        "une vitesse de la grille",
+        "una velocità della griglia",
+        "格子の速度の一つ",
+        "网格中的一个速度",
+        "uma velocidade da grelha",
+    ],
+    [
+        "the power of the frame",
+        "la potencia del marco",
+        "die Leistung des Rahmens",
+        "la puissance du cadre",
+        "la potenza della cornice",
+        "枠の出力",
+        "边框的功率",
+        "a potência da moldura",
+    ],
+    [
+        "the speed of the frame",
+        "la velocidad del marco",
+        "die Geschwindigkeit des Rahmens",
+        "la vitesse du cadre",
+        "la velocità della cornice",
+        "枠の速度",
+        "边框的速度",
+        "a velocidade da moldura",
+    ],
+    [
+        "the power of the focus test",
+        "la potencia de la prueba de enfoque",
+        "die Leistung des Fokustests",
+        "la puissance du test de mise au point",
+        "la potenza della prova di fuoco",
+        "焦点テストの出力",
+        "对焦测试的功率",
+        "a potência do teste de foco",
+    ],
+    [
+        "the speed of the focus test",
+        "la velocidad de la prueba de enfoque",
+        "die Geschwindigkeit des Fokustests",
+        "la vitesse du test de mise au point",
+        "la velocità della prova di fuoco",
+        "焦点テストの速度",
+        "对焦测试的速度",
+        "a velocidade do teste de foco",
+    ],
+    [
+        "a power of the focus grid",
+        "una potencia de la rejilla de enfoque",
+        "eine Leistung des Fokusrasters",
+        "une puissance de la grille de mise au point",
+        "una potenza della griglia di fuoco",
+        "焦点格子の出力の一つ",
+        "对焦网格中的一个功率",
+        "uma potência da grelha de foco",
+    ],
+    [
+        "the power of the text",
+        "la potencia del texto",
+        "die Leistung des Textes",
+        "la puissance du texte",
+        "la potenza del testo",
+        "文字の出力",
+        "文字的功率",
+        "a potência do texto",
+    ],
+    [
+        "the speed of the text",
+        "la velocidad del texto",
+        "die Geschwindigkeit des Textes",
+        "la vitesse du texte",
+        "la velocità del testo",
+        "文字の速度",
+        "文字的速度",
+        "a velocidade do texto",
+    ],
+    [
+        "the power of the QR code",
+        "la potencia del código QR",
+        "die Leistung des QR-Codes",
+        "la puissance du code QR",
+        "la potenza del codice QR",
+        "QRコードの出力",
+        "二维码的功率",
+        "a potência do código QR",
+    ],
+    [
+        "the speed of the QR code",
+        "la velocidad del código QR",
+        "die Geschwindigkeit des QR-Codes",
+        "la vitesse du code QR",
+        "la velocità del codice QR",
+        "QRコードの速度",
+        "二维码的速度",
+        "a velocidade do código QR",
+    ],
+    [
+        "the power of the barcode",
+        "la potencia del código de barras",
+        "die Leistung des Strichcodes",
+        "la puissance du code-barres",
+        "la potenza del codice a barre",
+        "バーコードの出力",
+        "条形码的功率",
+        "a potência do código de barras",
+    ],
+    [
+        "the speed of the barcode",
+        "la velocidad del código de barras",
+        "die Geschwindigkeit des Strichcodes",
+        "la vitesse du code-barres",
+        "la velocità del codice a barre",
+        "バーコードの速度",
+        "条形码的速度",
+        "a velocidade do código de barras",
+    ],
+    [
+        "the power of the marks",
+        "la potencia de las marcas",
+        "die Leistung der Marken",
+        "la puissance des repères",
+        "la potenza dei segni",
+        "マークの出力",
+        "标记的功率",
+        "a potência das marcas",
+    ],
+    [
+        "the speed of the marks",
+        "la velocidad de las marcas",
+        "die Geschwindigkeit der Marken",
+        "la vitesse des repères",
+        "la velocità dei segni",
+        "マークの速度",
+        "标记的速度",
+        "a velocidade das marcas",
+    ],
+    [
+        "power",
+        "potencia",
+        "Leistung",
+        "puissance",
+        "potenza",
+        "出力",
+        "功率",
+        "potência",
+    ],
+    [
+        "speed",
+        "velocidad",
+        "Geschwindigkeit",
+        "vitesse",
+        "velocità",
+        "速度",
+        "速度",
+        "velocidade",
+    ],
+];
+
+/// The refusals of the window that are made in English further down, each with its places.
+const REFUSALS: [[&str; 8]; 13] = [
+    ["{0} is {1} mm/min: it is more than the limit of speed, max_speed_mm_min, which is {2} mm/min", "{0} es {1} mm/min: supera el límite de velocidad, max_speed_mm_min, que es {2} mm/min", "{0} ist {1} mm/min: das ist mehr als die Geschwindigkeitsgrenze max_speed_mm_min, die {2} mm/min beträgt", "{0} vaut {1} mm/min : c'est plus que la limite de vitesse, max_speed_mm_min, qui est de {2} mm/min", "{0} è {1} mm/min: supera il limite di velocità, max_speed_mm_min, che è {2} mm/min", "{0}は {1} mm/min です: 速度の上限 max_speed_mm_min ({2} mm/min) を超えています", "{0}为 {1} mm/min：超过了速度上限 max_speed_mm_min（{2} mm/min）", "{0} é {1} mm/min: ultrapassa o limite de velocidade, max_speed_mm_min, que é {2} mm/min"],
+    ["{0} is {1} %: it is more than the limit of power, max_power_percent, which is {2} %", "{0} es {1} %: supera el límite de potencia, max_power_percent, que es {2} %", "{0} ist {1} %: das ist mehr als die Leistungsgrenze max_power_percent, die {2} % beträgt", "{0} vaut {1} % : c'est plus que la limite de puissance, max_power_percent, qui est de {2} %", "{0} è {1} %: supera il limite di potenza, max_power_percent, che è {2} %", "{0}は {1} % です: 出力の上限 max_power_percent ({2} %) を超えています", "{0}为 {1} %：超过了功率上限 max_power_percent（{2} %）", "{0} é {1} %: ultrapassa o limite de potência, max_power_percent, que é {2} %"],
+    ["the power of the frame is {0} %: it must be {1} % or less (max_pilot_percent of [frame])", "la potencia del marco es {0} %: debe ser {1} % o menos (max_pilot_percent de [frame])", "die Leistung des Rahmens ist {0} %: sie darf höchstens {1} % sein (max_pilot_percent in [frame])", "la puissance du cadre vaut {0} % : elle doit être de {1} % au plus (max_pilot_percent de [frame])", "la potenza della cornice è {0} %: deve essere al massimo {1} % (max_pilot_percent di [frame])", "枠の出力は {0} % です: {1} % 以下にしてください ([frame] の max_pilot_percent)", "边框的功率为 {0} %：不得超过 {1} %（[frame] 的 max_pilot_percent）", "a potência da moldura é {0} %: tem de ser {1} % ou menos (max_pilot_percent de [frame])"],
+    ["{0}: the file is larger than the window reads", "{0}: el fichero es más grande de lo que lee la ventana", "{0}: die Datei ist größer, als das Fenster liest", "{0} : le fichier est plus grand que ce que la fenêtre lit", "{0}: il file è più grande di quanto la finestra legga", "{0}: ファイルがウィンドウで読み込める大きさを超えています", "{0}：文件超过了窗口可读取的大小", "{0}: o ficheiro é maior do que a janela lê"],
+    ["{0}: the file is larger than {1} bytes (max_file_bytes)", "{0}: el fichero supera los {1} bytes (max_file_bytes)", "{0}: die Datei ist größer als {1} Byte (max_file_bytes)", "{0} : le fichier dépasse {1} octets (max_file_bytes)", "{0}: il file supera i {1} byte (max_file_bytes)", "{0}: ファイルが {1} バイトを超えています (max_file_bytes)", "{0}：文件超过 {1} 字节（max_file_bytes）", "{0}: o ficheiro tem mais de {1} bytes (max_file_bytes)"],
+    ["not a drawing this program reads (SVG, DXF, HP-GL, LBRN2)", "no es un dibujo que este programa lea (SVG, DXF, HP-GL, LBRN2)", "keine Zeichnung, die dieses Programm liest (SVG, DXF, HP-GL, LBRN2)", "ce n'est pas un dessin que ce programme lit (SVG, DXF, HP-GL, LBRN2)", "non è un disegno che questo programma legga (SVG, DXF, HP-GL, LBRN2)", "このプログラムが読める図面ではありません (SVG、DXF、HP-GL、LBRN2)", "不是本程序可读取的图纸（SVG、DXF、HP-GL、LBRN2）", "não é um desenho que este programa leia (SVG, DXF, HP-GL, LBRN2)"],
+    ["the work has no move in the plane", "el trabajo no tiene ningún movimiento en el plano", "die Arbeit hat keine Bewegung in der Ebene", "le travail n'a aucun mouvement dans le plan", "il lavoro non ha alcun movimento nel piano", "この作業には平面上の移動がありません", "该作业在平面内没有任何移动", "o trabalho não tem nenhum movimento no plano"],
+    ["{0}: the program has no move in the plane", "{0}: el programa no tiene ningún movimiento en el plano", "{0}: das Programm hat keine Bewegung in der Ebene", "{0} : le programme n'a aucun mouvement dans le plan", "{0}: il programma non ha alcun movimento nel piano", "{0}: このプログラムには平面上の移動がありません", "{0}：该程序在平面内没有任何移动", "{0}: o programa não tem nenhum movimento no plano"],
+    ["the material {0} has no power", "el material {0} no tiene potencia", "das Material {0} hat keine Leistung", "le matériau {0} n'a pas de puissance", "il materiale {0} non ha una potenza", "材料 {0} には出力がありません", "材料 {0} 没有功率", "o material {0} não tem potência"],
+    ["the material {0} has no speed", "el material {0} no tiene velocidad", "das Material {0} hat keine Geschwindigkeit", "le matériau {0} n'a pas de vitesse", "il materiale {0} non ha una velocità", "材料 {0} には速度がありません", "材料 {0} 没有速度", "o material {0} não tem velocidade"],
+    ["the journal was not noted: {0}", "no se ha anotado el diario: {0}", "das Journal wurde nicht geschrieben: {0}", "le journal n'a pas été noté : {0}", "il diario non è stato annotato: {0}", "作業記録に書き込めませんでした: {0}", "未能记入日志：{0}", "o diário não foi anotado: {0}"],
+    ["{0}: the file of the macros is too large", "{0}: el fichero de macros es demasiado grande", "{0}: die Makrodatei ist zu groß", "{0} : le fichier des macros est trop grand", "{0}: il file delle macro è troppo grande", "{0}: マクロのファイルが大きすぎます", "{0}：宏文件过大", "{0}: o ficheiro das macros é demasiado grande"],
+    ["{0}: not a drawing this program reads (SVG, DXF, HP-GL, LBRN2)", "{0}: no es un dibujo que este programa lea (SVG, DXF, HP-GL, LBRN2)", "{0}: keine Zeichnung, die dieses Programm liest (SVG, DXF, HP-GL, LBRN2)", "{0} : ce n'est pas un dessin que ce programme lit (SVG, DXF, HP-GL, LBRN2)", "{0}: non è un disegno che questo programma legga (SVG, DXF, HP-GL, LBRN2)", "{0}: このプログラムが読める図面ではありません (SVG、DXF、HP-GL、LBRN2)", "{0}：不是本程序可读取的图纸（SVG、DXF、HP-GL、LBRN2）", "{0}: não é um desenho que este programa leia (SVG, DXF, HP-GL, LBRN2)"],
+];
+
+/// The values a note has in the places of an English sentence, `None` when the note is another one. The places are `{0}`, `{1}` and so on, in that order, and the note is read from its end,
+/// so that a name or a path with the words of the sentence in it stays whole.
+fn places<'a>(english: &str, note: &'a str) -> Option<Vec<&'a str>> {
+    let mut literals = Vec::new();
+    let mut rest = english;
+    for k in 0.. {
+        match rest.split_once(&format!("{{{k}}}")) {
+            Some((before, after)) => {
+                literals.push(before);
+                rest = after;
+            }
+            None => break,
+        }
+    }
+    let mut head = note.strip_suffix(rest)?;
+    if literals.is_empty() {
+        return head.is_empty().then(Vec::new);
+    }
+    let mut values = Vec::new();
+    for between in literals[1..].iter().rev() {
+        let (before, value) = head.rsplit_once(between)?;
+        values.push(value);
+        head = before;
+    }
+    values.push(head.strip_prefix(literals[0])?);
+    values.reverse();
+    Some(values)
+}
+
+/// What was refused by a limit in a language; where it comes from (`layer red: `) and a name that is not known (`--feed`) stay as they are.
+fn refused_name(what: &str, lang: Lang) -> String {
+    let (from, name) = match what.rsplit_once(": ") {
+        Some((from, name)) => (Some(from), name),
+        None => (None, what),
+    };
+    let said = REFUSED_NAMES
+        .iter()
+        .find(|n| n[0] == name)
+        .map_or(name, |n| n[lang as usize]);
+    match from {
+        Some(from) => format!("{from}: {said}"),
+        None => said.to_string(),
+    }
+}
+
+/// A refusal of the window that was made in English, said in a language; any other note is left as it was written.
+pub fn refusal(note: &str, lang: Lang) -> String {
+    for (i, sentence) in REFUSALS.iter().enumerate() {
+        let Some(values) = places(sentence[0], note) else {
+            continue;
+        };
+        let mut values: Vec<String> = values.into_iter().map(str::to_string).collect();
+        // the first two sentences begin with the name of what was refused
+        if i < 2 {
+            values[0] = refused_name(&values[0], lang);
+        }
+        let values: Vec<&str> = values.iter().map(String::as_str).collect();
+        return fill(sentence[lang as usize], &values);
+    }
+    note.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_made_in_english_is_said_in_every_language_with_its_values() {
+        for r in REFUSALS.iter().chain(REFUSED_NAMES.iter()) {
+            for said in r {
+                assert!(!said.trim().is_empty(), "{}", r[0]);
+                for k in 0..4 {
+                    let place = format!("{{{k}}}");
+                    assert_eq!(said.contains(&place), r[0].contains(&place), "{said}");
+                }
+            }
+        }
+        let over = crate::safety::check_speed("layer red: speed", 9000.0, 3000.0).unwrap_err();
+        assert_eq!(refusal(&over, Lang::En), over);
+        assert_eq!(
+            refusal(&over, Lang::Es),
+            "layer red: velocidad es 9000 mm/min: supera el límite de velocidad, max_speed_mm_min, que es 3000 mm/min"
+        );
+        let over = crate::safety::check_power("the power", 80.0, 50.0).unwrap_err();
+        assert!(refusal(&over, Lang::Pt).starts_with("a potência é 80 %"));
+        assert_eq!(
+            refusal(
+                "a is b: c.svg: the file is larger than 10 bytes (max_file_bytes)",
+                Lang::Es
+            ),
+            "a is b: c.svg: el fichero supera los 10 bytes (max_file_bytes)"
+        );
+        assert_eq!(refusal("something else", Lang::Ja), "something else");
+    }
 
     #[test]
     fn every_answer_of_the_window_has_eight_sentences_with_the_same_places() {

@@ -843,6 +843,17 @@ fn a_job_this_window_did_not_send_only_takes_a_power_at_or_under_its_plan() {
 }
 
 #[test]
+fn a_speed_over_the_limit_is_refused_in_the_language_of_the_window() {
+    let (mut w, _) = open("over-limit-es");
+    w.lang = eh3d_phoenix_laser::lang::Lang::Es;
+    let refused = eh3d_phoenix_laser::safety::check_speed("the speed", 9000.0, 3000.0).unwrap_err();
+    w.status = eh3d_phoenix_laser::window::Status::Failed(refused);
+    let said = w.status.text(w.lang);
+    assert!(said.contains("la velocidad es 9000 mm/min"), "{said}");
+    assert!(!said.contains("limit of speed"), "{said}");
+}
+
+#[test]
 fn what_the_panes_refuse_is_said_in_the_language_of_the_window() {
     let mut w = Window::new(Lang::Es);
     assert!(!w.nest_run());
