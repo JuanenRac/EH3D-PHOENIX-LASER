@@ -3394,9 +3394,9 @@ impl Window {
 
     /// Takes up the job the machine was running, so that it is seen, held and stopped from this window.
     pub fn server_attach(&mut self) -> bool {
-        let Some(id) = self.server_job_elsewhere() else {
+        if self.server_job_elsewhere().is_none() {
             return false;
-        };
+        }
         let Some(client) = self.server_client() else {
             return false;
         };
