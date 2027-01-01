@@ -442,8 +442,17 @@ impl Collector {
     /// Notes something that was skipped. The same note is kept once, and only [`MAX_WARNINGS`] of them are kept.
     pub fn warn(&mut self, msg: impl Into<String>) {
         let msg = msg.into();
-        if self.drawing.warnings.len() < MAX_WARNINGS && !self.drawing.warnings.contains(&msg) {
-            self.drawing.warnings.push(msg);
+        if self.drawing.warnings.contains(&msg) {
+            return;
+        }
+        match self.drawing.warnings.len().cmp(&MAX_WARNINGS) {
+            std::cmp::Ordering::Less => self.drawing.warnings.push(msg),
+            // one line more says that the list is not whole
+            std::cmp::Ordering::Equal => self
+                .drawing
+                .warnings
+                .push("more notes are not shown".to_string()),
+            std::cmp::Ordering::Greater => {}
         }
     }
 
@@ -799,5 +808,19 @@ mod tests {
         }
         assert_eq!(GroupBy::from_word(" Colour "), Some(GroupBy::Color));
         assert_eq!(GroupBy::from_word("x"), None);
+    }
+
+    #[test]
+    fn notes_past_the_limit_are_said_to_be_there() {
+        let mut c = Collector::new(Source::Svg, Limits::default());
+        for n in 0..MAX_WARNINGS + 5 {
+            c.warn(format!("note {n}"));
+        }
+        let d = c.finish();
+        assert!(
+            d.warnings.last().is_some_and(|w| w.contains("more notes")),
+            "{:?}",
+            d.warnings.last()
+        );
     }
 }

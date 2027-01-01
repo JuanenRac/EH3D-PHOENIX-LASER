@@ -219,6 +219,8 @@ pub fn keep_my_limits(mine: &Settings, theirs: Settings) -> Settings {
     s.frame.pilot_percent = s.frame.pilot_percent.min(s.frame.max_pilot_percent);
     s.server = mine.server.clone();
     s.send = mine.send;
+    // a project never turns the test fire on nor changes how the laser is lit by it
+    s.test_fire = mine.test_fire;
     s.journal = mine.journal.clone();
     // a project never names a file that the window then reads or writes on its own
     s.macros_file = mine.macros_file.clone();

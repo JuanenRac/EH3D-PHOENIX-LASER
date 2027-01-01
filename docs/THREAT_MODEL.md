@@ -21,7 +21,7 @@ This note says what the program protects, who or what it does not trust, where a
 1. **G-code read for a check, a preview or a send.** The reader refuses what it cannot judge instead of guessing: arcs outside the XY plane, a move to a saved place (`G28`, `G30`, `G53`) with the laser on, a burn after the position was lost, a burn under a stored work offset (`G55`-`G59`), a stationary beam (`G4` with `M3`), pause words with the laser on, controller commands inside a file, control characters, very long lines, more lines than the limit, files that are not UTF-8, and negative or non-finite `S` and `F` values. Power and speed above the limit are refused, never trimmed silently.
 2. **The serial port.** It is a build feature and it is off. To use it the build must have the feature, the configuration must switch it on (`[grbl] serial`) and the command must carry `--confirm-open`. Only `$$`, `?` and `$N=V` leave the program; the controller must be idle; a written setting is judged as the line really sends it (six decimals) and is read back and compared.
 3. **The live adjustment** of a running job (power and speed in percent). The client takes whole percentages from 10 to 200, by default only lowers, asks for confirmation to raise or to slow down, and judges the raise against the hottest layer of the job, not the layer that is selected. The server judges again.
-4. **The test fire.** Power and seconds are limited by the client and again by the server (1 % and 1 s by default).
+4. **The test fire.** Power and seconds are limited by the client and again by the server (1 % and 1 s by default). The button of the window is off unless the settings file of the person turns it on, asks before it is armed and fires only while it is held: short pulses that end by themselves, never a beam that waits for an order to be turned off, so a lost link or a program that ends leaves at most the pulse on the way (`[test_fire] pulse_s`). Only the pointer holds it, and one press has a longest time. A pulse already sent cannot be taken back, and the link may deliver it late, within the time of one request (2 s at the most).
 5. **The generators** (`calibrate`, `engrave`, `job`, `split`): every file they write passes through the same gate before it is written. Project files they write (`matrix`) are not G-code.
 6. **The link to the EH3D server.** The token is read from the configuration or the keychain and is never printed.
 
@@ -34,8 +34,8 @@ This note says what the program protects, who or what it does not trust, where a
 
 ## What is left open
 
-* **Zone margin.** A path is judged as a line without width: a burn very close to the edge of a forbidden zone passes. A margin is a parameter to add.
-* **`matrix`.** The test-matrix project is written with powers and speeds that do not read the limits of the machine configuration; the person who opens it in another program is not protected by this program.
+* **Zone margin.** A path is judged as a line without width: without the margin of a zone (`margin_mm`), a burn very close to its edge passes.
+* **`matrix`.** The test-matrix project is refused when a power or a speed is over the limits of the machine configuration, but the program that opens the project later does not hold it to them.
 * **The job id of the live adjustment.** The request addresses the first active job of the machine; with more than one active job per machine the id would have to be added.
 * **Probing and mode words** (`G38.x`, `G80`) do not change the motion mode the reader remembers. The worst case is a controller alarm, not more power.
 * **One test** of the window (pause and resume of the ribbon) is timing dependent and can fail on a slow runner.

@@ -386,3 +386,13 @@ fn a_round_hole_takes_a_part_the_gap_away_from_its_edge() {
         }
     }
 }
+
+#[test]
+fn a_file_whose_name_reads_like_a_wrong_use_is_still_a_failure_of_the_work() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_phoenix-laser"))
+        .args(["layers", "no such file that is needed.svg"])
+        .output()
+        .expect("the program runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+}

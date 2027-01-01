@@ -1361,8 +1361,17 @@ fn read_cut_settings(root: &Elem, col: &mut Collector) -> Vec<CutSetting> {
             col.warn("a layer without a number was left out");
             continue;
         };
+        let kind = CutKind::from_word(e.attr("type").unwrap_or(""));
+        if let Some(word) = match &kind {
+            CutKind::Other(word) if !word.is_empty() => Some(word),
+            _ => None,
+        } {
+            col.warn(format!(
+                "layer {index} is of the type '{word}': only its fill is worked, the outline is not cut"
+            ));
+        }
         out.push(CutSetting {
-            kind: CutKind::from_word(e.attr("type").unwrap_or("")),
+            kind,
             index,
             name: get("name").unwrap_or_default(),
             values,

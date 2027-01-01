@@ -23,7 +23,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1600 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
+**诚实性检查 - 今天实际能运行的内容：**一个 Rust 库和一个命令行程序（`phoenix-laser`），带有 1648 个在计算机上运行的测试：它通过抖动把图像变成点，并写出逐行烧蚀、带动态功率和过扫的激光 G 代码；读取 SVG、DXF 和 LBRN2 图纸，写出切割其轮廓的 G 代码（先切内部轮廓，考虑光束宽度，带连接桥，可多道），并用线条雕刻其图形，每个图层的设置放在文件中；烧蚀文字、二维码和条形码；按机器的限制检查程序；并写出功率对进给的测试网格。它有一个窗口（用 `--features gui` 构建），即套件的停靠面板框架，有十三个面板和四个工作区，可打开图片或图纸，显示激光路径，允许修改设置并导出 G 代码；窗口还没有人在屏幕上看过。LBRN2 工程读取器用某激光器厂商的十二个真实工程测量过（十二个都能读取，其中唯一的图片会被解码并逐点雕刻；它们的 y 轴方向从未用真实零件确认过）。它还可以把程序发送到 EH3D 服务器的激光插件，并跟踪、暂停或停止作业（`phoenix-laser server`），只针对服务器的替身测试过。**这里没有任何内容在真实激光器上运行过**：用这些工程或其他任何东西做出的东西都没有在机器上切割或烧蚀过。
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | 版本 | `0.3.0` |
 | 成熟度 | 可用 |
-| 测试 | 1600 |
+| 测试 | 1648 |
 | 技术栈 | Rust |
 | 真实硬件 | 未试过：这里的任何内容都没有在机器上运行过 |
 
@@ -52,7 +52,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|---|
 | 核心 | 🟡 | 用抖动把图像变成点，并写出逐行烧蚀、带动态功率和超程的激光 G 代码；读取 SVG 和 DXF 图纸并按图层切割或雕刻（轮廓排序、光束宽度、连接桥、遍数、填充）；还有功率对进给的测试网格；已在计算机上用正常和损坏的输入测试，没有用一批真实文件检查。 |
 | 命令行 | 🟡 | `phoenix-laser`（`engrave`、`calibrate`、`info`、`cut`、`vector`、`layers`）运行与库相同的函数并打印结果；每个错误都以消息和非零退出码返回。 |
-| 测试 | 🟡 | 1600 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
+| 测试 | 🟡 | 1648 个测试通过（`cargo test`），包含正常情况、边界情况和损坏的输入。 |
 | 安全 | 🟡 | 纯安全 Rust（`forbid(unsafe_code)`）：处理收到的文件时不会 panic，错误的值会返回带原因的错误。 |
 | 窗口 | 🟠 | 已编写（egui，`--features gui`），作为套件的停靠面板框架：打开或拖入图像或 SVG、DXF、LBRN2 图纸，查看激光路径（切割为单一颜色，空移变淡），编辑图层表，文字、二维码、条形码、标记、取景框和焦点模式，校准网格，缩放与平移，估算时间，检查，报告，发送到服务器，导出；其逻辑已测试，但还没有人在屏幕上看过。 |
 | 真实硬件 | 🔴 | 未试过：这里的任何内容都没有在机器上运行过。 |
@@ -63,7 +63,7 @@ GPL-3.0-or-later - see LICENSE
 * **图像**（`eh3d-image`）：PNG（灰度、彩色、透明，8 或 16 位）和 PGM（文本和二进制）被转为灰度，透明部分按白色处理，并限制尺寸，恶意文件无法要求数 GB 内存；`resize` 对像素取平均，使一个点与光斑一样大。
 * **点阵**（`src/dither.rs`）：阈值，或 Floyd-Steinberg、Atkinson 误差扩散；测试检查灰度的深浅得以保持（中灰烧约一半的点），白色什么都不烧，黑色全部烧。
 * **激光**（`src/raster.rs`、`src/calibrate.rs`）：逐行，先从左到右再从右到左，移动时 `M4` 加 `S0`，烧蚀处用所选功率，过扫为固定值或由加速度算出（v 的平方除以 2a），并提供每列一个功率、每行一个进给的方块网格，用来找到适合某种材料的参数。
-* **每个 G 代码文件的文件头和数字**（`src/gcode_out.rs`）：文件以注释行开头，写明生成器及其版本、单位（mm，G21）、所用图片及其 SHA-256，以及工具（激光及其功率）；校准网格则注明没有来源。数字只有一种写法（最多三位小数，没有 `-0`），不是有限数的值会被拒绝，而不会被写成 `NaN` 或 `inf`。
+* **每个 G 代码文件的文件头和数字**（`src/gcode_out.rs`）：文件以注释行开头，写明生成器及其版本、单位（mm，G21）、所用图片及其 SHA-256，以及工具（激光及其功率）；校准网格则注明没有来源。数字只有一种写法（最多三位小数，没有 `-0`），不是有限数的值会被拒绝，而不会被写成 `NaN` 或 `inf`。随后程序以 `G21`、`G90`、`G54`、`G94` 开头。`G54` 会改变机器当前使用的原点：运行前请先设置第一工件坐标系的零点。除非添加 `--replace`，任何命令都不会覆盖已存在的输出文件。
 * **`--dry-run`：** `engrave` 计算结果并统计（点数、行数、段数、烧蚀长度、时间），但不写入输出文件（此时可省略该文件）。
 * **图纸**（`src/svg.rs`、`src/dxf.rs`、`src/flatten.rs`、`src/vector.rs`）：SVG 的安全子集（含全部命令的路径、图形、变换、分组、单位，以及对同一文件中元素的 `use`）和 DXF 的实体（直线、带圆弧的多段线、圆弧、圆、椭圆、样条、带插入的块、单位）被转换为毫米图形；脚本、图像、对其他文件的 `use`、已声明的实体和一切未知内容会被跳过或拒绝，大小、深度、元素数（`use` 引入的也计入）和点数由设置限制，指回自身的 `use` 是错误，曲线在容差内变为直线段。
 * **切割与雕刻**（`src/order.rs`、`src/offset.rs`、`src/cut.rs`）：图形按图层（DXF）或颜色（SVG）分组；每组按各自的设置切割（合并零散线条，先切位于其他轮廓内部的轮廓，空移最短，在正确一侧扣除光束宽度，保留连接桥，焦点逐遍推进的多遍切割）或雕刻（闭合图形按角度用线条填充，奇偶规则）。`phoenix-laser layers DRAWING --accel A` 还会给出每个图层的用时（按磁头在每个拐角以 `A` mm/s2 减速和加速计算，并给出其中激光烧蚀的时间），由程序预览统计。
@@ -104,11 +104,12 @@ GPL-3.0-or-later - see LICENSE
 * **发送到 EH3D 服务器**（`src/server.rs`，设置文件中的 `[server]`）：`phoenix-laser server send PROGRAM.nc` 通过套件共用的客户端（EH3D-COMMON 的 `eh3d-serverclient`：键 `server_address`、`server_token`、`server_machine`、`server_timeout_s`、`server_retries` 和 `server_mdns`，停顿逐渐加长的重试，创建内容的请求绝不发送两次，服务器的拒绝按代码以系统语言说明），把 G-code 程序作为 EH3D-SERVER 的 `laser` 插件的作业发送。发出之前，程序会按设置中机器的上限（功率和速度上限、工作台）检查，不合格的不会发送；`--follow` 一直等到作业结束；`status`、`job`、`pause` 和 `resume` 查询机器和作业并暂停或继续；`stop` 是激光机的紧急停止：作业立即结束，机器被锁定，在管理员运行 `release` 之前不接受、也不会被发送任何程序。令牌绝不打印（可以放在变量 `PHOENIX_LASER_SERVER_TOKEN` 中），并以明文经普通 HTTP 传输。本地命令不受影响。已针对激光插件的替身在内存中以及本机的套接字上测试；服务器的插件本身是模拟器，这里的一切都没有在真正的激光器上运行过。`phoenix-laser server vector DRAWING.svg|dxf` 将图纸作为矢量作业发送（路径和每个图层的一项操作，先按设置的上限检查），`phoenix-laser server test-fire --power-percent P --confirm-fire` 让激光短暂发射以找到焦点（作业运行期间、紧急停止锁定机器期间、外罩打开或气助吹气关闭时，以及超过服务器自身上限时，服务器会拒绝）。 本工位密钥（`server_station_key`，只写，在“服务器”部分）随登录一起发送，服务器据此将登录视为在车间完成；`https://` 地址只有在服务器证书按指纹固定时才会连接（`server_tls_pin`；`server_tls_pinning = off` 接受任何证书，仅用于测试台）。 服务器令牌保存在系统钥匙串中（Windows 凭据管理器、macOS 钥匙串或 Secret Service），而不是设置文件中；首次运行时会把文件中的令牌迁移过去。没有钥匙串时令牌留在文件中，仅所有者可读，并给出警告（`server_token_keychain = off` 让令牌留在文件中）。
 * **切缝补偿、填充线、子图层、材料测试与服务器**（`src/server.rs`，仅在替身服务器上试过，从未在激光机上试过）：`server vector` 将每个子图层作为额外的操作发送；当服务器接受时（`laser_vector_shape`，服务器默认关闭），还会发送切割的切缝宽度和雕刻的填充线；`server material-tests` 列出服务器上保存的材料测试结果，`server material-test-add TEST.json` 保存一条。窗口也能做同样的事（**准备**中的**材料测试**）：按下按钮时读取列表，保存新结果，并把某条结果的功率、速度和次数写入图层（测试带有线间距和光束宽度时，也分别写入填充间距和光束宽度），超过限值则拒绝；不会向激光机发送任何内容。尚未在屏幕上查看过。
 * **从窗口发送到服务器**（`src/window.rs`、`src/linkpane.rs`、设置文件中的 `[server]`）：窗口的服务器部分显示套件的面板（地址、令牌、机器、连接的限制、连接状态以及用名称和密码登录），其按钮将算出的程序作为激光机的作业发送，显示进度，并可暂停、继续或用紧急停止按钮停止（作业立即结束，机器保持锁定直到管理员解除）；点亮激光但未确认的外框、未通过上限检查的程序不会发送；仅为查看而打开的程序，只有在通过检查且本人勾选对应复选框后才会原样发送。关闭窗口后，作业仍留在服务器上原处。停止指令走自己独立的连接，因此不会等待卡住的服务器查询。只要无法确认作业已经结束，停止功能就一直可用，即使服务器拒绝了其他指令或不再应答；未送达的停止指令会重新发送，并以醒目的警告提示使用实体急停按钮。仅针对服务器替身测试过。如果已要求停止但服务器尚未收到，关闭窗口前会先询问（继续等待或仍然退出），因为程序结束后停止指令不会再发送。
+* **在窗口中试射**（`src/winfire.rs`、`src/testfire.rs`、设置文件中的 `[test_fire]`）：除非设置 `button = on`，否则关闭，且任何项目文件都无法开启。按钮先要求确认，之后仅在指针按住期间以低功率（默认 1 %）出光，方式是一连串会自行结束的短脉冲：松开、失去键盘焦点、关闭窗口、界面卡住或连接中断后都不再发送脉冲，单次按住最长 5 秒。在把作业送往真实控制器的机器上，每个脉冲都是需要用户授权的作业。仅在服务器替身上试过，从未在激光器上试过。
 * **LBRN2 工程**（`src/lbrn2.rs`、`docs/lbrn2.md`、`examples/lbrn2_survey.rs`）：`cut`、`vector`、`layers` 和 `convert`（以及窗口）也能读取 `.lbrn2` 工程。矩形、路径（直线段和贝塞尔曲线）、带变换的分组以及文字的轮廓会变成以毫米为单位的图纸；工程的每个图层变成表中的一行，其功率、速度（工程为 mm/s，表为 mm/min）、遍数、填充间距和顺序只是建议值，机器的限制仍然高于它们；不发送到激光器的图层会被跳过。工程内的图片（base64 的 PNG 或 PGM）在限制范围内解码，并用 `phoenix-laser engrave PROJECT.lbrn2 OUT.nc` 逐点雕刻（命令行没有给出时使用图片所在图层的功率和速度，超过限制的值会被拒绝，绝不会被降低）；也会读取椭圆和多边形（仅根据属性名称编写，属于原型）、图层的连接桥以及可变文字的计数器；超过限制或格式不同的图片，以及真实示例中未出现的图形类型，会被略过并附带稳定的代码在说明中计数。格式依据十二个真实工程的行为读取，没有规范，y 轴按 SVG 的方向处理，除非 `lbrn2_flip_y = off` 另有说明：这个方向从未用真实零件确认过，每次读取都会在说明中这样说明。`phoenix-laser text OUT.nc --text 'N{counter:4} {name}' --csv FILE.csv`（或 `--counter 起点,步长,数量`、`--counter-project PROJECT.lbrn2`）为 CSV 文件的每一行写出一个程序，并在写出第一个之前全部检查；`--preview` 不写任何文件，只显示每一行的文字。`cargo run --release --example lbrn2_survey -- 文件夹` 读取文件夹中所有 `.lbrn2` 文件，并说明哪些可读、哪些不可读及原因，以及文件中读取器未使用的元素和属性。
 * **测试文件、旧版工程格式与文本形式的预设**（`src/testfiles.rs`、`src/presets.rs`、`src/dxf.rs`、`src/lbrn2.rs`）：DXF 读取器会画出 `HATCH` 和 `SOLID` 的轮廓；`.lbrn` 工程（旧格式，路径以 `V` 和 `P` 元素书写）与 `.lbrn2` 一样被读取，其中的文字用笔画字体绘制；`--project-layers` 在命令行中给工程的图层带来功率、速度和遍数；`calibrate` 接受范围（`--powers 20:80:20`）；`phoenix-laser matrix` 把功率对速度的矩阵写成工程，每一对一个图层；`phoenix-laser ytest` 写出显示 Y 轴指向的工程；预设簿以文本保存，由 `phoenix-laser presets` 列出。尚未烧制任何东西：矩阵和 Y 轴测试都没有在其他程序中打开过。
 * **面板窗口**（`src/panels.rs`、`src/gui.rs`）：窗口是套件的面板框架（`eh3d-dock`）：十三个面板（附件、视图、图层、作业设置、属性、库、材料、取景、机器、模拟与时间、作业、报告和控制台）可以移除、放回、移动、合并为标签页、浮动、折叠和最大化；四个按任务而不是按经验水平划分的工作区（准备、运行、检查、紧凑）；包含文件、编辑、视图、工具、窗口和帮助的菜单栏；作业的停止按钮和联锁状态位于所有面板之外，因此任何工作区都无法隐藏它们。布局以 `dock.` 开头的行保存在设置文件中，设置读取器会忽略这些行。面板、工作区和菜单是带测试的数据；窗口还没有人在屏幕上看过。
-* **四个视图的功能区**（`src/gui/ribbon.rs`、`src/gui/ribbonui.rs`、`src/gui/ribbonwin.rs`）：**准备**、**检查**、**运行**和**机器**，每个任务一个，取代旧的按钮栏。每个按钮都有专为本程序绘制的图案和文字，使用程序的绯红色，会响应指针，并且只在有用时才出现。急停是每个视图的第一个按钮，位于所有窗口之上，在跟踪服务器上的作业时，或设置中给出了服务器和机器时即可按下；该作业的暂停与继续也在功能区中。尚不存在的功能列在单独的窗口里，其中没有可按的内容（`docs/NOT_YET.md`）。这段代码是在没有编译器的情况下写成的：尚未构建、运行，也没有在屏幕上看过。
-* **窗口中与图层关联的预设、实时调整和作业日志**（`src/winpresets.rs`、`src/winlive.rs`、`src/winjournal.rs`、`src/gui/toolwin.rs`）：预设簿从专用文件读取并写入（绝不覆盖其他文件），预设可复制到图层或与图层关联（关联的图层被手动修改时窗口会提示），预设的修改要么到达所有关联图层，要么一个也不到达。实时调整把降低后的功率和速度写入图层表；只有在 `[live]` 让范围超过 100 % 时才会提高，需要对所输入的百分比确认，且绝不超过机器或服务器的上限。作业日志为已计算出的确切程序添加一行，附检查结论；一行只是某人声称已雕刻的内容，并不证明什么。“发送到运行中的作业”按钮（以及 `server adjust`）会请求服务器在其为该作业给出的范围内修改正在运行的作业，提高功率或放慢激光头的调整需先确认；仅在服务器替身上试过。在没有编译器的情况下写成：尚未构建或运行。在设置文件中写入 `[presets] book`（默认启用：设置文件夹中的一个文件）后，窗口会读取该预设簿、把每个链接写入其中，并在打开图纸时把数值重新赋给链接的图层。
+* **四个视图的功能区**（`src/gui/ribbon.rs`、`src/gui/ribbonui.rs`、`src/gui/ribbonwin.rs`）：**准备**、**检查**、**运行**和**机器**，每个任务一个，取代旧的按钮栏。每个按钮都有专为本程序绘制的图案和文字，使用程序的绯红色，会响应指针，并且只在有用时才出现。急停是每个视图的第一个按钮，位于所有窗口之上，在跟踪服务器上的作业时，或设置中给出了服务器和机器时即可按下；该作业的暂停与继续也在功能区中。尚不存在的功能列在单独的窗口里，其中没有可按的内容（`docs/NOT_YET.md`）。它在没有屏幕的情况下构建和测试；尚未在屏幕上查看过。
+* **窗口中与图层关联的预设、实时调整和作业日志**（`src/winpresets.rs`、`src/winlive.rs`、`src/winjournal.rs`、`src/gui/toolwin.rs`）：预设簿从专用文件读取并写入（绝不覆盖其他文件），预设可复制到图层或与图层关联（关联的图层被手动修改时窗口会提示），预设的修改要么到达所有关联图层，要么一个也不到达。实时调整把降低后的功率和速度写入图层表；只有在 `[live]` 让范围超过 100 % 时才会提高，需要对所输入的百分比确认，且绝不超过机器或服务器的上限。作业日志为已计算出的确切程序添加一行，附检查结论；一行只是某人声称已雕刻的内容，并不证明什么。“发送到运行中的作业”按钮（以及 `server adjust`）会请求服务器在其为该作业给出的范围内修改正在运行的作业，提高功率或放慢激光头的调整需先确认；仅在服务器替身上试过。已在没有屏幕的情况下构建和测试；尚未在屏幕上查看过。在设置文件中写入 `[presets] book`（默认启用：设置文件夹中的一个文件）后，窗口会读取该预设簿、把每个链接写入其中，并在打开图纸时把数值重新赋给链接的图层。
 * **通用材料数据库的起始点**（`src/commonmat.rs`，特性 `common-machining`）：材料、激光类型（二极管或 CO2）、切割或雕刻、激光功率（瓦）和厚度会给出通用数据库中的功率、速度和遍数，按原样使用，并始终显示“尚未在机器上试过”的提示；当材料不能接触激光时会给出原因（此时没有答案）。超出数据库已知范围同样没有答案，绝不猜测。该特性默认启用（构建固定到带有 `machining` 模块的 EH3D-COMMON 版本）；使用 `--no-default-features` 则不包含它。
 * **子图层**（`src/sublayers.rs`，设置文件中的 `[sublayer 图层/标签]`）：一个图层可以加工多次，例如先填充再描边，每个道次有自己的模式、功率、速度、道次数、焦点步进和填充线。子图层从其图层的设置开始，并像图层一样受机器上限约束（错误会指出图层和标签，不会悄悄降低数值）；作业先雕刻后切割，各类按其 `order` 排序，`layers` 会列出各道次及其用时。服务器只收到图层，并会说明这一点。
 * **作业放在哪里、边框和用时**（`src/job.rs`，设置文件中的 `[job]`）：作业以其外框的九个点之一（`anchor`）定位，或用 `align = page` 保持绘制时的位置；作业边框是加上 `[frame]` 边距的外框，在激光关闭时描出，若会超出工作台则被拒绝；用时是一个区间，从每段移动按自身进给且不减速，到预览中按 `accel_mm_s2` 在每个拐角减速的时间，两者都包含各道次。
@@ -202,45 +203,45 @@ EH3D-PHOENIX-LASER 是 EH3D Fabrication Suite 的一个程序。它以库和命�
 库为 `eh3d_phoenix_laser`（`use eh3d_phoenix_laser::...`），命令行为 `phoenix-laser`。命令如下；每个命令把结果打印到标准输出，把错误以非零退出码报告到标准错误。没有网络访问。
 
 ```text
-phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
+phoenix-laser engrave IMAGE OUT.nc --width-mm 50 [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000] [--replace]
               [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
               [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm H] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
               [--grayscale [--min-power P]] [--one-way] [--scan-offset MM] [--dot-correction MM]
               [--material NAME --materials FILE]
-phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser ytest OUT.lbrn2
+phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser ytest OUT.lbrn2 [--replace]
 phoenix-laser presets BOOK.cfg [--lang CODE]
-phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
+phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM] [--replace]
                 [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]] [--qty-column COLUMN]] [--date YYYY-MM-DD] [--time HH:MM]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
+phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print] [--replace]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--replace]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
 phoenix-laser info IMAGE
-phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
+phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside] [--replace]
               [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
               [--objects FILE] [--object ID=key:value,...] [--object-excess reject|clamp]
-phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
+phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross] [--replace]
 phoenix-laser layers DRAWING [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
 phoenix-laser objects DRAWING [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
-phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--in-holes] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM]
-phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE [--config FILE] [--profile NAME]
-phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
-phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
-phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
+phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut] [--replace]
+phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--in-holes] [--copies N] [--fill] [--sheets N] [--keep-out] [--json] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE [--config FILE] [--profile NAME] [--replace]
+phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json] [--replace]
+phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut] [--replace]
 phoenix-laser materials FILE
 phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
-phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
+phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs|--keep-both]
+phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N] [--replace]
               [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
 phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
 phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [--material NAME --materials FILE] [--controller SETTINGS.txt]
@@ -248,20 +249,20 @@ phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--p
 phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
 phoenix-laser explain ALARM:n|error:n [--lang CODE]
 phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
-phoenix-laser camera simulate OUT.pgm [--config FILE] [--size-px W,H] [--tilt T] [--k1 K] [--k2 K] [--dot-mm D] [--lang CODE]
-phoenix-laser camera calibrate PICTURE OUT.cal [--config FILE] [--threshold 128] [--lang CODE]
-phoenix-laser camera rectify PICTURE CALIBRATION OUT.pgm --px-per-mm S [--bed W,H] [--config FILE] [--lang CODE]
-phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
-phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
+phoenix-laser camera simulate OUT.pgm [--config FILE] [--size-px W,H] [--tilt T] [--k1 K] [--k2 K] [--dot-mm D] [--lang CODE] [--replace]
+phoenix-laser camera calibrate PICTURE OUT.cal [--config FILE] [--threshold 128] [--lang CODE] [--replace]
+phoenix-laser camera rectify PICTURE CALIBRATION OUT.pgm --px-per-mm S [--bed W,H] [--config FILE] [--lang CODE] [--replace]
+phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
 phoenix-laser kerf --gap MM [--strips 10]
-phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
+phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
 phoenix-laser settings [--json]
 phoenix-laser project list FILE.eh3d [--json]
 phoenix-laser project save FILE.eh3d [--drawing D] [--config FILE] [--materials FILE] [--program P.nc] [--name NAME] [--id ID]
 phoenix-laser project import FILE.eh3d DRAWING [--name NAME] [--id ID]
 phoenix-laser project open FILE.eh3d [--into DIR] | take FILE.eh3d BRANCH NAME | extract FILE.eh3d BRANCH DIR
-phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME]
-phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5]
+phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME] [--replace]
+phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5] [--replace]
               [--config FILE] [--profile NAME] | --simulate OUT.pgm --size W,H --px-per-mm S [--shift DX,DY] [--turn DEG] [--picture-px W,H]
 phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
 phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
@@ -285,8 +286,8 @@ phoenix-laser [gui] [FILE]                       the window (a build with --feat
 ```bash
 cargo build --release
 cargo test
-cargo run --release -- engrave examples/gradient.pgm examples/gradient.nc --width-mm 16 --dot-mm 0.5 --overscan auto
-cargo run --release -- cut examples/plate.svg examples/plate.nc --config examples/plate.cfg
+cargo run --release -- engrave examples/gradient.pgm examples/gradient.nc --width-mm 16 --dot-mm 0.5 --overscan auto --replace
+cargo run --release -- cut examples/plate.svg examples/plate.nc --config examples/plate.cfg --replace
 cargo run --release --features gui   # the window
 cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a picture of the window
 ```
@@ -297,13 +298,13 @@ cargo run --release --features gui -- --shot screen.png examples/plate.svg   # a
 
 ## 🧪 测试
 
-测试套件有 1600 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
+测试套件有 1648 个测试（`cargo test`，CI 在 Windows 和 Linux 上运行）。它们检查正常情况、边界情况和损坏的输入：空文件、乱码和被截断的文件绝不会 panic。CI 还运行 `cargo fmt --check`、把警告当作错误的 `cargo clippy` 以及 `python -I tools/ci_validate.py`。
 
 ## 🏗️ 构建与发布
 
 版本号位于 `Cargo.toml` 和 `eh3d.project.json`；每个版本在 [CHANGELOG.md](CHANGELOG.md) 中都有条目。`build.bat` / `build.sh` 构建程序，`test.bat` / `test.sh` 运行测试，`run.bat` / `run.sh` 用示例运行。版本发布在 GitHub 上。
 
-**下载：** 本仓库的每个版本都会发布适用于各系统的现成程序：Windows（64 位和 32 位）、Linux（64 位）以及 macOS（Apple 芯片和 Intel）。每个软件包（`phoenix-laser-<版本>-<系统>.zip` 或 `.tar.gz`）包含程序、许可证、本 README、更新日志、图标和示例文件，并附带其 `.sha256` 文件；该版本还在 `SHA256SUMS` 和 `build-manifest.json` 中列出所有文件。各版本列在仓库的 Releases 页面。
+**下载：** 本仓库的每个版本都会发布适用于各系统的现成程序：Windows（64 位和 32 位）以及 Linux（64 位）。每个软件包（`phoenix-laser-<版本>-<系统>.zip` 或 `.tar.gz`）包含程序、许可证、本 README、更新日志、图标和示例文件，并附带其 `.sha256` 文件；该版本还在 `SHA256SUMS` 和 `build-manifest.json` 中列出所有文件。各版本列在仓库的 Releases 页面。
 
 **已签名且可校验：** 版本中的软件包使用 EH3D 的发布密钥签名，每个软件包旁边都会发布其 `.sig` 文件（OpenSSH 签名，命名空间 `eh3d-release`）。运行下载的文件之前请先校验：比较其 SHA-256（`sha256sum -c phoenix-laser-<版本>-<系统>.tar.gz.sha256`，Windows 上用 `Get-FileHash`），并用 `ssh-keygen -Y verify -f allowed_signers -I eh3d-release -n eh3d-release -s <软件包>.sig < <软件包>` 验证签名，其中 `allowed_signers` 含有一行 `eh3d-release <密钥类型> <EH3D 发布公钥>`。
 
@@ -361,6 +362,7 @@ EH3D-PHOENIX-LASER/
 │   ├── register.rs                              作业所在位置：在图片中找到的标记和模拟相机
 │   ├── svg.rs                                   SVG 读取器：安全子集，不含脚本、图像和实体
 │   ├── testfiles.rs                             功率对速度矩阵和 Y 轴测试，以工程形式
+│   ├── testfire.rs                              按住试射的脉冲：松开按钮后不再发送
 │   ├── dxf.rs                                   DXF 读取器：直线、多段线、圆弧、圆、椭圆、样条和块，含单位
 │   ├── eh3dfile.rs                              .eh3d 工程的 laser 分支：保存、导入、引用、打开、提取
 │   ├── projcli.rs                               命令行的 project 命令
@@ -396,6 +398,7 @@ EH3D-PHOENIX-LASER/
 │   ├── wincamera.rs                             窗口：工作台上方相机面板（模拟器）
 │   ├── winpresets.rs                            窗口：预设簿及其与图层的关联
 │   ├── winlive.rs                               窗口：功率与速度的实时调整，提高时需确认
+│   ├── winfire.rs                               窗口：试射，先确认，仅在按住按钮时出光
 │   ├── winjournal.rs                            窗口：作业日志，为已计算的程序记一行
 │   └── winnest.rs                               窗口：排料，把已打开图纸的零件排到板材上
 ├── tests/

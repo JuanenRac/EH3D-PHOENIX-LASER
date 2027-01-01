@@ -746,6 +746,28 @@ pub struct Seg {
     pub level: f64,
 }
 
+/// The moves of a program that was opened, in millimetres, as [`preview::read`] understands them, cut short at [`MAX_SEGMENTS`].
+fn opened_segments(gcode: &str, smax: u32) -> (Vec<Seg>, bool) {
+    let program = preview::read(gcode);
+    let full = f64::from(smax.max(1));
+    let segs: Vec<Seg> = program
+        .moves
+        .iter()
+        .filter(|m| m.length() > 0.0)
+        .take(MAX_SEGMENTS + 1)
+        .map(|m| Seg {
+            x0: m.from.0,
+            y0: m.from.1,
+            x1: m.to.0,
+            y1: m.to.1,
+            burn: m.power > 0.0,
+            level: (m.power / full).clamp(0.0, 1.0),
+        })
+        .collect();
+    let cut = segs.len() > MAX_SEGMENTS;
+    (segs.into_iter().take(MAX_SEGMENTS).collect(), cut)
+}
+
 /// The passes of a G-code program of the laser, read from its text (the same text that is written), and whether the list was cut short at [`MAX_SEGMENTS`]. A move with `G1` is a
 /// pass; it burns when the spindle value `S` is more than 0. `smax` is the value that is full power.
 pub fn passes(gcode: &str, smax: u32) -> (Vec<Seg>, bool) {
@@ -1531,6 +1553,14 @@ impl std::fmt::Debug for ServerJob {
 /// A stop of the machine that is being sent.
 struct MachineStop(server::MachineStop);
 
+struct MachineLook(server::MachineLook);
+
+impl std::fmt::Debug for MachineLook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MachineLook")
+    }
+}
+
 impl std::fmt::Debug for MachineStop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("MachineStop")
@@ -1628,9 +1658,11 @@ pub struct Window {
     /// The job on the server that is followed, when a program was sent.
     pub server_job: Option<ServerJob>,
     /// The name and the text of the program that was last sent.
-    server_asked: Option<(String, String)>,
+    pub(crate) server_asked: Option<(String, String)>,
     /// The emergency stop of the machine that was asked for with no job of its own followed.
     machine_stop: Option<MachineStop>,
+    /// The last look at the machine of the server: the address and machine it was made for, and the look.
+    machine_look: Option<(String, MachineLook)>,
     /// The login of the panel of the server, kept in memory: the job that is sent uses it when the settings give no token.
     pub login: LoginStore,
     /// The person ticked the box that says that the program that is open is sent as it is (it is asked again for every program that is opened).
@@ -1663,6 +1695,8 @@ pub struct Window {
     pub nest_pane: NestPane,
     /// The results of material tests kept on the server (`winshop`).
     pub tests_pane: TestsPane,
+    /// The test fire that lasts while its button is held (`winfire`).
+    pub fire: crate::winfire::FirePane,
 }
 
 impl Window {
@@ -1722,7 +1756,9 @@ impl Window {
             server_job: None,
             server_asked: None,
             machine_stop: None,
+            machine_look: None,
             login: LoginStore::new(),
+            fire: Default::default(),
             send_opened_confirmed: false,
             common_id: None,
             common_kind: commonmat::Kind::Diode,
@@ -1835,7 +1871,19 @@ impl Window {
         if self.laser_mode == LaserMode::Dynamic {
             return Ok(gcode);
         }
-        let run_up = self.number(Key::Overscan)?;
+        // with the automatic run-up the box is hidden and what it holds is old: the run-up comes from the fastest move of the program
+        let run_up = if self.overscan_auto {
+            let limits = crate::verify::Limits {
+                s_max: self.whole(Key::SMax, 1.0, 100_000.0)?,
+                ..crate::verify::Limits::default()
+            };
+            let feed = crate::verify::verify(gcode.as_bytes(), &limits)
+                .map_err(Status::Failed)?
+                .max_feed;
+            overscan_for(feed, self.number(Key::Accel)?).map_err(Status::Failed)?
+        } else {
+            self.number(Key::Overscan)?
+        };
         self.laser_mode
             .apply(&gcode, run_up)
             .map(|w| w.gcode)
@@ -2337,6 +2385,20 @@ impl Window {
             .map(|r| Ok((r.key.clone(), self.layer_params(r)?)))
             .collect::<Result<_, Status>>()?;
         s.sublayers = self.sublayers_of_window()?;
+        if self.overscan_auto {
+            let fastest = s
+                .layers
+                .iter()
+                .map(|(_, p)| p)
+                .chain(s.sublayers.iter().map(|sub| &sub.params))
+                .filter(|p| p.mode != LayerMode::Skip)
+                .map(|p| p.speed_mm_min)
+                .fold(0.0, f64::max);
+            if fastest > 0.0 {
+                s.machine.overscan_mm =
+                    overscan_for(fastest, self.number(Key::Accel)?).map_err(Status::Failed)?;
+            }
+        }
         s.merge_doubled = self.shop.merge_doubled;
         s.validate().map_err(Status::Failed)?;
         for p in s
@@ -2538,6 +2600,8 @@ impl Window {
         self.text_align = s.text.align;
         // a settings file holds no overrides of objects: the ones of the work stay
         let objects = std::mem::take(&mut self.settings.objects);
+        // a confirmation was given for the values that were in force
+        self.fire_disarm();
         self.settings = s;
         self.settings.objects = objects;
         self.rebuild_rows();
@@ -3128,6 +3192,8 @@ impl Window {
             return false;
         }
         self.macros_armed = false;
+        self.fire_disarm();
+        self.server_asked = Some((name.clone(), text.clone()));
         self.server_job = Some(ServerJob(start(&name, &text)));
         self.status = Status::ServerSent(name.clone());
         self.note_in_journal(&name, &text, "auto: macro send asked");
@@ -3137,13 +3203,12 @@ impl Window {
     /// As `send_to_server`, with the follower made by the caller (a server in memory for the tests).
     pub fn send_with(&mut self, start: impl FnOnce(&str, &str) -> server::Follow) -> bool {
         if self.server_active() {
-            self.status = Status::Failed(
-                "a job is being followed already: stop it or wait for it".to_string(),
-            );
+            self.status = Status::Failed(Msg::ServerFollowedAlready.tr(self.lang).to_string());
             return false;
         }
         match self.server_program() {
             Ok((name, text)) => {
+                self.fire_disarm();
                 self.server_asked = Some((name.clone(), text.clone()));
                 self.machine_stop = None;
                 self.server_job = Some(ServerJob(start(&name, &text)));
@@ -3248,6 +3313,7 @@ impl Window {
     /// The emergency stop: of the job that is followed, or else of the machine of the settings, whoever started what it does. It ends at once and the machine is latched until an
     /// administrator releases it.
     pub fn server_stop(&mut self) {
+        self.fire_disarm();
         if self.server_active() {
             if let Some(j) = &self.server_job {
                 j.0.stop();
@@ -3264,7 +3330,88 @@ impl Window {
 
     /// As `server_stop` with no job followed, with the stop made by the caller (a server in memory for the tests).
     pub fn server_stop_with(&mut self, start: impl FnOnce() -> server::MachineStop) {
+        self.fire_disarm();
         self.machine_stop = Some(MachineStop(start()));
+    }
+
+    /// The server and the machine of the settings, as one text.
+    fn look_key(&self) -> String {
+        let s = &self.settings.server;
+        format!("{} {}", s.server_address, s.server_machine)
+    }
+
+    /// Asks the server what the machine does and where its jobs go. The answer is read later; nothing changes on the server.
+    pub fn server_look(&mut self) {
+        let s = self.settings.server.clone();
+        let Some(client) = server::Client::from_settings(&s, self.lang)
+            .map(|c| c.with_login(self.login.clone()))
+            .filter(server::Client::has_token)
+        else {
+            return;
+        };
+        self.server_look_with(server::MachineLook::start(&client));
+    }
+
+    /// As `server_look`, with the look made by the caller (a server in memory for the tests).
+    pub fn server_look_with(&mut self, look: server::MachineLook) {
+        self.machine_look = Some((self.look_key(), MachineLook(look)));
+    }
+
+    /// Looks at the machine once for each server and machine of the settings.
+    pub fn server_look_once(&mut self) {
+        let key = self.look_key();
+        if self.server_configured() && self.machine_look.as_ref().is_none_or(|l| l.0 != key) {
+            self.server_look();
+        }
+    }
+
+    /// A look was made and the server has not answered it yet.
+    pub fn server_look_pending(&self) -> bool {
+        self.machine_look
+            .as_ref()
+            .is_some_and(|l| l.1 .0.answer().is_none())
+    }
+
+    /// The answer of the look at the machine of the settings in force.
+    fn looked(&self) -> Option<Result<server::MachineInfo, String>> {
+        let (key, look) = self.machine_look.as_ref()?;
+        (*key == self.look_key()).then(|| look.0.answer()).flatten()
+    }
+
+    /// The job the machine was running when it was looked at, when the window does not follow it.
+    pub fn server_job_elsewhere(&self) -> Option<String> {
+        if self.server_active() {
+            return None;
+        }
+        let id = self.looked()?.ok()?.live_adjust?.job?;
+        let known = self
+            .server_job
+            .as_ref()
+            .and_then(|j| j.0.snapshot().info)
+            .is_some_and(|i| i.id == id);
+        (server::safe_segment(&id) && !known).then_some(id)
+    }
+
+    /// Takes up the job the machine was running, so that it is seen, held and stopped from this window.
+    pub fn server_attach(&mut self) -> bool {
+        if self.server_job_elsewhere().is_none() {
+            return false;
+        }
+        let Some(client) = self.server_client() else {
+            return false;
+        };
+        self.server_attach_with(|id| server::Follow::attach(&client, id))
+    }
+
+    /// As `server_attach`, with the follower made by the caller (a server in memory for the tests).
+    pub fn server_attach_with(&mut self, start: impl FnOnce(&str) -> server::Follow) -> bool {
+        let Some(id) = self.server_job_elsewhere() else {
+            return false;
+        };
+        self.server_asked = None;
+        self.machine_stop = None;
+        self.server_job = Some(ServerJob(start(&id)));
+        true
     }
 
     /// What the server says of the job that is followed, in the language of the window: its state and how far it is, why the following ended when it did not end with the job, and the latch of the
@@ -3282,6 +3429,21 @@ impl Window {
             if s.latched == Some(true) {
                 lines.push(Msg::ServerLatched.tr(self.lang).to_string());
             }
+        }
+        match self.looked() {
+            Some(Ok(machine)) => {
+                let target = match machine.to_controller {
+                    Some(true) => Msg::ServerTargetReal,
+                    Some(false) => Msg::ServerTargetSimulated,
+                    None => Msg::ServerTargetUnknown,
+                };
+                lines.push(target.tr(self.lang).to_string());
+            }
+            Some(Err(e)) => lines.push(fill(Msg::ServerError.tr(self.lang), &[&e])),
+            None => {}
+        }
+        if let Some(id) = self.server_job_elsewhere() {
+            lines.push(fill(Msg::ServerJobElsewhere.tr(self.lang), &[&id]));
         }
         let Some(job) = &self.server_job else {
             return lines;
@@ -3449,22 +3611,27 @@ impl Window {
                     &self.preview_options(done.s_max),
                 )
                 .ok();
-                let (segs, cut) = passes_of(
-                    &done.gcode,
-                    done.s_max,
-                    matches!(
-                        self.mode,
-                        Mode::Cut
-                            | Mode::Focus
-                            | Mode::Frame
-                            | Mode::Preview
-                            | Mode::Trace
-                            | Mode::Text
-                            | Mode::Qr
-                            | Mode::Marks
-                            | Mode::Barcode
-                    ),
-                );
+                // an opened program may be in inches, relative or with arcs: it is drawn as the reader of programs understands it
+                let (segs, cut) = if self.mode == Mode::Preview {
+                    opened_segments(&done.gcode, done.s_max)
+                } else {
+                    passes_of(
+                        &done.gcode,
+                        done.s_max,
+                        matches!(
+                            self.mode,
+                            Mode::Cut
+                                | Mode::Focus
+                                | Mode::Frame
+                                | Mode::Preview
+                                | Mode::Trace
+                                | Mode::Text
+                                | Mode::Qr
+                                | Mode::Marks
+                                | Mode::Barcode
+                        ),
+                    )
+                };
                 self.segs = segs;
                 self.truncated = cut;
                 self.status = Status::Done(done.summary);
@@ -4438,6 +4605,22 @@ impl Window {
     }
 
     /// Writes the G-code with the standard header (the G-code is worked out again first when a setting changed). It is never written over the picture.
+    /// Whether the file is one the program keeps its own data in: the library of materials, a book of presets, the journal or the macros.
+    pub(crate) fn keeps_in(&self, path: &Path) -> bool {
+        let named = [&self.settings.journal.file, &self.settings.macros_file];
+        [
+            self.materials_path.as_ref(),
+            self.presets_pane.book_path.as_ref(),
+            self.presets_pane.kept.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|p| same_file(p, path))
+            || named
+                .into_iter()
+                .any(|p| !p.is_empty() && same_file(Path::new(p), path))
+    }
+
     pub fn export(&mut self, path: &Path) -> bool {
         // a program that was opened to be seen is not written again
         if self.mode == Mode::Preview {
@@ -4458,7 +4641,7 @@ impl Window {
             self.config_path.as_ref(),
             self.suite.file.as_ref(),
         ];
-        if inputs.into_iter().flatten().any(|p| same_file(p, path)) {
+        if inputs.into_iter().flatten().any(|p| same_file(p, path)) || self.keeps_in(path) {
             self.status = Status::SameFile(path.display().to_string());
             return false;
         }
@@ -4819,6 +5002,26 @@ mod tests {
         assert!(w.compute());
         w.set_mode(Mode::Calibrate);
         assert!(w.stale);
+    }
+
+    #[test]
+    fn the_automatic_run_up_of_constant_power_comes_from_the_speed_and_not_from_the_hidden_box() {
+        let program = "G21\nG90\nM4 S0\nG0 X10 Y10\nG1 X20 Y10 S300 F3000\nM5\nM2\n";
+        let mut w = Window::new(Lang::En);
+        w.set_laser_mode(LaserMode::Constant);
+        set(&mut w, Key::Overscan, "0");
+        // constant power without a run-up is refused: nothing may come from the box unless it is read
+        assert!(w.in_power_mode(program.to_string()).is_err());
+        set(
+            &mut w,
+            Key::Overscan,
+            &overscan_for(3000.0, 1000.0).unwrap().to_string(),
+        );
+        let typed = w.in_power_mode(program.to_string()).unwrap();
+        set(&mut w, Key::Overscan, "0");
+        w.set_overscan_auto(true);
+        let worked_out = w.in_power_mode(program.to_string()).unwrap();
+        assert_eq!(worked_out, typed);
     }
 
     #[test]
@@ -7338,6 +7541,85 @@ hatch_cross = on
     }
 
     #[test]
+    fn the_window_says_where_the_jobs_of_the_machine_go() {
+        for (real, said) in [
+            (Some(true), Msg::ServerTargetReal),
+            (Some(false), Msg::ServerTargetSimulated),
+            (None, Msg::ServerTargetUnknown),
+        ] {
+            let sim = server::sim::LaserSim::new("op", "adm");
+            if let Some(real) = real {
+                sim.jobs_go_to_controller(real);
+            }
+            let mut w = Window::new(Lang::En);
+            assert!(w.server_lines().is_empty());
+            w.server_look_with(server::MachineLook::start_over(sim_conn(&sim)));
+            wait_for(&w, |w| !w.server_look_pending());
+            assert_eq!(w.server_lines(), [said.tr(Lang::En)], "{real:?}");
+            // a look at another server is not told of this one
+            w.settings.server.server_machine = "laser-2".to_string();
+            assert!(w.server_lines().is_empty(), "{:?}", w.server_lines());
+        }
+    }
+
+    #[test]
+    fn a_job_that_runs_on_the_machine_is_offered_followed_and_stopped() {
+        let sim = server::sim::LaserSim::new("op", "adm");
+        sim.slow_jobs();
+        let program = format!("G21\nG90\n{}", "M5\n".repeat(2000));
+        sim_conn(&sim).send("other.nc", &program).unwrap();
+        let mut w = Window::new(Lang::En);
+        assert_eq!(w.server_job_elsewhere(), None);
+        w.server_look_with(server::MachineLook::start_over(sim_conn(&sim)));
+        wait_for(&w, |w| !w.server_look_pending());
+        assert_eq!(w.server_job_elsewhere(), Some("w-1".to_string()));
+        assert!(
+            w.server_lines()
+                .contains(&fill(Msg::ServerJobElsewhere.tr(Lang::En), &["w-1"])),
+            "{:?}",
+            w.server_lines()
+        );
+        let other = sim.clone();
+        assert!(w.server_attach_with(|id| server::Follow::attach_over(
+            sim_conn(&other),
+            id.to_string()
+        )));
+        assert_eq!(w.server_job_elsewhere(), None);
+        wait_for(&w, |w| {
+            w.server_lines().iter().any(|l| l.starts_with("Job w-1:"))
+        });
+        assert!(w.server_active());
+        w.server_stop();
+        wait_for(&w, |w| !w.server_active());
+        assert!(sim.latched());
+        // the job that was followed is not offered again from the look made before
+        assert_eq!(w.server_job_elsewhere(), None);
+    }
+
+    #[test]
+    fn a_program_is_not_written_over_the_files_of_the_program() {
+        let s = Scratch::new("own-files");
+        let journal = s.write("jobs.log", "kept\n");
+        let macros = s.write("macros.txt", "kept\n");
+        let library = s.write("materials.ini", "kept\n");
+        let mut w = Window::new(Lang::En);
+        w.set_mode(Mode::Calibrate);
+        w.settings.journal.file = journal.to_string_lossy().into_owned();
+        w.settings.macros_file = macros.to_string_lossy().into_owned();
+        w.materials_path = Some(library.clone());
+        for file in [&journal, &macros, &library] {
+            // asking again changes nothing: it is not a file that can be replaced
+            for _ in 0..2 {
+                assert!(!w.export(file), "{:?}", w.status);
+                assert!(matches!(w.status, Status::SameFile(_)), "{:?}", w.status);
+                assert!(!w.save_objects(file), "{:?}", w.status);
+                assert!(matches!(w.status, Status::SameFile(_)), "{:?}", w.status);
+            }
+            assert_eq!(fs::read_to_string(file).unwrap(), "kept\n");
+        }
+    }
+
+    #[test]
     fn a_macro_is_sent_only_after_it_is_armed_and_only_once() {
         let dir = Scratch::new("macro");
         let macros = dir.0.join("macros.txt");
@@ -7761,7 +8043,11 @@ hatch_cross = on
         assert!(w.compute());
         let done = w.done.as_ref().unwrap();
         assert_eq!(done.gcode, frame_of(&w, 0.0, 1, 20));
-        assert!(done.gcode.contains("M3 S20\n") && done.gcode.contains("M5\nM2\n"));
+        assert!(
+            done.gcode.contains("M3 S0\n")
+                && done.gcode.contains(" S20\n")
+                && done.gcode.contains("M5\nM2\n")
+        );
         assert!(done.tools.contains("pilot power of S20"));
         assert!(w.status.text(Lang::En).ends_with("laser ON at 2 %"));
         assert!(w.status.text(Lang::Pt).ends_with("laser LIGADO a 2 %"));
@@ -7778,7 +8064,7 @@ hatch_cross = on
         w.pilot_confirmed = true;
         assert!(w.export(&out));
         assert!(!w.pilot_confirmed);
-        assert!(fs::read_to_string(&out).unwrap().contains("M3 S20\n"));
+        assert!(fs::read_to_string(&out).unwrap().contains(" S20\n"));
         let again = s.0.join("again.nc");
         assert!(!w.export(&again));
         assert_eq!(w.status, Status::NeedConfirm);

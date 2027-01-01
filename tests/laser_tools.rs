@@ -7,9 +7,28 @@
 
 use std::process::Command;
 
+/// Runs the program. These tests write the same outputs again and again, so a command that writes is given `--replace` (what it refuses without it is in `safe_output.rs`).
 fn run(args: &[&str]) -> (bool, String, String) {
+    let writes = [
+        "engrave",
+        "cut",
+        "calibrate",
+        "focus",
+        "text",
+        "qr",
+        "barcode",
+        "marks",
+        "vector",
+        "frame",
+        "trace",
+        "align",
+    ];
+    // `preview` writes only when it is given a picture to write
+    let replace = args.first().is_some_and(|c| writes.contains(c))
+        || (args.first() == Some(&"preview") && args.get(2).is_some_and(|a| !a.starts_with("--")));
     let out = Command::new(env!("CARGO_BIN_EXE_phoenix-laser"))
         .args(args)
+        .args(replace.then_some("--replace"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .expect("the program starts");
@@ -1155,7 +1174,7 @@ fn a_pilot_power_needs_the_confirmation_and_stays_small() {
     assert!(out.contains("laser is ON"), "{out}");
     let text = written(&nc);
     assert!(
-        text.contains("M3 S10\n") && text.contains("M5\nM2\n"),
+        text.contains("M3 S0\n") && text.contains(" S10\n") && text.contains("M5\nM2\n"),
         "{text}"
     );
     for (pilot, limit) in [("6", "100"), ("3", "2")] {

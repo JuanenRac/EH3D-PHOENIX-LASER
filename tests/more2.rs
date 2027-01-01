@@ -124,7 +124,7 @@ fn nothing_to_burn_is_a_program_that_only_sets_up_and_ends_and_counts_nothing() 
     let e = engrave(&dots(&["...", "..."]), &p()).unwrap();
     assert_eq!((e.rows, e.runs), (0, 0));
     assert_eq!((e.burn_mm, e.seconds), (0.0, 0.0));
-    assert_eq!(e.gcode, "G21\nG90\nM4 S0\nF600\nM5\nM2\n");
+    assert_eq!(e.gcode, "G21\nG90\nG54\nG94\nM4 S0\nF600\nM5\nM2\n");
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn the_run_up_grows_with_the_square_of_the_feed_and_falls_with_the_acceleration(
 fn the_program_always_starts_with_the_units_the_absolute_mode_and_dynamic_power_and_ends_with_the_laser_off(
 ) {
     let e = engrave(&dots(&["#.#", ".#."]), &p()).unwrap();
-    assert!(e.gcode.starts_with("G21\nG90\nM4 S0\nF600\n"));
+    assert!(e.gcode.starts_with("G21\nG90\nG54\nG94\nM4 S0\nF600\n"));
     assert!(e.gcode.ends_with("M5\nM2\n"));
     assert_eq!(e.gcode.matches("M4").count(), 1);
     assert_eq!(e.gcode.matches("M5").count(), 1);
@@ -417,6 +417,60 @@ mod hunt_round4 {
             let job = one_job(10.0, 600.0, vec![(0.0, bad), (1.0, 1.0)]);
             assert!(check_vector_before_send(&job, &s).is_err());
         }
+    }
+
+    #[test]
+    fn the_kerf_and_the_run_up_that_the_server_adds_have_to_fit_on_the_bed() {
+        use eh3d_phoenix_laser::server::Shape;
+        let mut s = settings();
+        s.machine.bed_mm = Some((100.0, 50.0));
+        let square = vec![(0.0, 10.0), (20.0, 10.0), (20.0, 30.0), (0.0, 30.0)];
+        let mut job = one_job(10.0, 600.0, square);
+        job.paths[0].closed = true;
+        assert!(check_vector_before_send(&job, &s).is_ok());
+        for shape in [
+            Shape::Kerf {
+                mm: 0.2,
+                side: "outside",
+            },
+            Shape::Hatch {
+                spacing_mm: 0.1,
+                angle_deg: 0.0,
+                cross: false,
+                overscan_mm: 2.0,
+            },
+        ] {
+            job.ops[0].shape = Some(shape);
+            let e = check_vector_before_send(&job, &s).unwrap_err();
+            assert!(e.contains("the server adds"), "{e}");
+        }
+        job.ops[0].shape = Some(Shape::Kerf {
+            mm: 0.2,
+            side: "inside",
+        });
+        assert!(check_vector_before_send(&job, &s).is_ok());
+    }
+
+    #[test]
+    fn the_kerf_and_the_run_up_that_the_server_adds_stay_out_of_the_forbidden_zones() {
+        use eh3d_phoenix_laser::server::Shape;
+        let mut s = settings();
+        s.zones.push(zone(26.0, 10.0, 5.0, 5.0));
+        let square = vec![(5.0, 10.0), (25.0, 10.0), (25.0, 30.0), (5.0, 30.0)];
+        let mut job = one_job(10.0, 600.0, square);
+        job.paths[0].closed = true;
+        assert!(check_vector_before_send(&job, &s).is_ok());
+        job.ops[0].shape = Some(Shape::Hatch {
+            spacing_mm: 0.1,
+            angle_deg: 0.0,
+            cross: false,
+            overscan_mm: 2.0,
+        });
+        let e = check_vector_before_send(&job, &s).unwrap_err();
+        assert!(
+            e.contains("forbidden zone") && e.contains("the server adds"),
+            "{e}"
+        );
     }
 
     #[test]

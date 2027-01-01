@@ -81,7 +81,9 @@ fn a_file_gives_named_macros_whose_program_passes_the_check_before_sending() {
     assert_eq!(list[0].name, "Park");
     assert_eq!(list[0].lines, ["G0 X0 Y0", "M9"]);
     let program = list[0].program();
-    assert!(program.starts_with("G21\nG90\nM5\n") && program.ends_with("M5\nG21\nG90\nM2\n"));
+    assert!(
+        program.starts_with("G21\nG90\nG54\nG94\nM5\n") && program.ends_with("M5\nG21\nG90\nM2\n")
+    );
     for m in &list {
         server::check_macro_before_send(&m.program(), &Settings::default()).unwrap();
     }

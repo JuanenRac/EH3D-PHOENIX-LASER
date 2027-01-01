@@ -540,6 +540,7 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
     let (mut spp, mut rows, mut planar, mut predictor, mut orientation) = (1, usize::MAX, 1, 1, 1);
     let mut ink_set = 1;
     let (mut offsets, mut counts, mut map, mut alpha) = (Vec::new(), Vec::new(), Vec::new(), false);
+    let mut premultiplied = false;
     for i in 0..entries {
         let e = directory + 2 + 12 * i;
         let tag = t.u16(e)?;
@@ -567,7 +568,11 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             320 => map = t.values(e, 3 * 256)?,
             332 => ink_set = one()?,
             322..=325 => return Err(refused("a TIFF in tiles is not read")),
-            338 => alpha = matches!(one()?, 1 | 2),
+            338 => {
+                let kind = one()?;
+                alpha = matches!(kind, 1 | 2);
+                premultiplied = kind == 1;
+            }
             _ => {}
         }
     }
@@ -644,7 +649,10 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
             data.push(match photometric {
                 2 => {
                     let v = luma(sample(0), sample(1), sample(2));
-                    if spp == 4 && alpha {
+                    if spp == 4 && alpha && premultiplied {
+                        // the colours already carry the alpha: only the paper behind is added
+                        v.saturating_add(255 - sample(3))
+                    } else if spp == 4 && alpha {
                         over_paper(v, sample(3))
                     } else {
                         v
@@ -663,7 +671,14 @@ pub fn from_tiff(bytes: &[u8], max_pixels: usize) -> Result<Gray, String> {
                 p => {
                     let v = full(sample(0));
                     let v = if p == 0 { 255 - v } else { v };
-                    if spp == 2 && alpha {
+                    if spp == 2 && alpha && premultiplied {
+                        // with white as zero the ink already carries the alpha: it is right as it is
+                        if p == 0 {
+                            v
+                        } else {
+                            v.saturating_add(255 - sample(1))
+                        }
+                    } else if spp == 2 && alpha {
                         over_paper(v, sample(1))
                     } else {
                         v

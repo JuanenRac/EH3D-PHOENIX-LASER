@@ -10,6 +10,7 @@
 //! characters than the settings allow, a barcode wider than the size the settings allow, a power or a speed over the limit or work outside of the bed is refused, never cut down.
 
 use crate::gcode_out::number as n;
+use crate::gcode_out::MODES;
 use crate::qr::Machine;
 use crate::vconfig::BarcodeSettings;
 
@@ -293,7 +294,7 @@ pub fn program(
         ));
     }
     let feed = n(b.speed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     let mirrored = if b.mirror { ", mirrored" } else { "" };
     out.push_str(&format!(
         "(code 128 barcode in set {}, {} symbols, {} passes{mirrored})\n",

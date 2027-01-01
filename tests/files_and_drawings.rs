@@ -281,3 +281,290 @@ fn the_build_script_ends_with_the_error_of_a_build_that_failed() {
     assert!(said(&out).contains("Build FAILED"), "{}", said(&out));
     assert!(!out.status.success(), "{}", said(&out));
 }
+
+#[test]
+fn a_journal_outside_the_allowed_folders_is_not_read_when_a_program_is_noted() {
+    let s = Scratch::new("auto-journal");
+    let inside = s.0.join("inside");
+    fs::create_dir_all(&inside).unwrap();
+    let log = s.write("jobs.log", "not a journal\n");
+    let drawing = inside.join("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let config = inside.join("laser.cfg");
+    fs::write(
+        &config,
+        format!(
+            "[paths]\nallowed = {}\n[journal]\nauto = on\nfile = {}\n",
+            inside.to_string_lossy(),
+            log.to_string_lossy()
+        ),
+    )
+    .unwrap();
+    let out = run(&[
+        "cut",
+        &drawing.to_string_lossy(),
+        &inside.join("part.nc").to_string_lossy(),
+        "--config",
+        &config.to_string_lossy(),
+    ]);
+    assert!(said(&out).contains("[paths] allowed"), "{}", said(&out));
+}
+
+/// What a file is read as and what is written from it: pictures with transparency, lengths in percent, layer names, projects of another
+/// laser program, post-processors and the frame.
+mod readings_and_exports {
+    use eh3d_phoenix_laser::export::to_dxf;
+    use eh3d_phoenix_laser::frame::{gcode, Frame};
+    use eh3d_phoenix_laser::lang::Lang;
+    use eh3d_phoenix_laser::lbrn2::read_project;
+    use eh3d_phoenix_laser::picfmt::{from_any, from_bmp};
+    use eh3d_phoenix_laser::postproc::Post;
+    use eh3d_phoenix_laser::presets::{Binding, Book, Target};
+    use eh3d_phoenix_laser::svg::read_svg;
+    use eh3d_phoenix_laser::vector::ReadOptions;
+    use eh3d_phoenix_laser::window::Window;
+    use std::fs;
+
+    fn svg(body: &str) -> String {
+        format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">{body}</svg>")
+    }
+
+    #[test]
+    fn layers_with_names_that_are_not_latin_stay_apart_in_a_dxf() {
+        let text =
+            svg("<path d=\"M0 0 L10 0\" stroke=\"#f00\"/><path d=\"M0 5 L10 5\" stroke=\"#00f\"/>");
+        let mut d = read_svg(text.as_bytes(), &ReadOptions::default()).unwrap();
+        d.shapes[0].layer = "切割".to_string();
+        d.shapes[1].layer = "雕刻".to_string();
+        let dxf = to_dxf(&d);
+        assert_eq!(dxf.matches("0\nLAYER\n2\n").count(), 2, "{dxf}");
+    }
+
+    #[test]
+    fn a_description_that_starts_the_laser_has_to_end_it() {
+        assert!(Post::from_text("base = marlin\nend = M400\n").is_err());
+        assert!(Post::from_text("base = marlin\nend = M5|M400\n").is_ok());
+        assert!(Post::from_text("base = smoothie\nend = M400\n").is_ok());
+    }
+
+    #[test]
+    fn a_layer_that_fills_and_cuts_says_that_the_outline_is_not_cut() {
+        let project = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<LightBurnProject FormatVersion=\"1\">\n<CutSetting type=\"Scan+Cut\">\n<index Value=\"0\"/>\n</CutSetting>\n</LightBurnProject>\n";
+        let p = read_project(project.as_bytes(), &ReadOptions::default()).unwrap();
+        assert!(
+            p.drawing.warnings.iter().any(|w| w.contains("Scan+Cut")),
+            "{:?}",
+            p.drawing.warnings
+        );
+    }
+
+    #[test]
+    fn the_pilot_is_not_lit_while_the_head_stands_still() {
+        let frame = Frame {
+            lo: (5.0, 10.0),
+            hi: (25.0, 30.0),
+            feed_mm_min: 1000.0,
+            laps: 1,
+            s_max: 1000,
+            pilot_s: 20,
+        };
+        let program = gcode(&frame, None).unwrap();
+        assert!(program.contains("M3 S0\nG1 X25 Y10 S20\n"), "{program}");
+        assert!(!program.contains("M3 S20"), "{program}");
+    }
+
+    #[test]
+    fn a_length_in_percent_is_not_read_as_zero() {
+        let text = svg("<circle cx=\"50%\" cy=\"50%\" r=\"10\" stroke=\"#f00\"/>");
+        let d = read_svg(text.as_bytes(), &ReadOptions::default()).unwrap();
+        assert!(d.shapes.is_empty(), "{} shapes", d.shapes.len());
+        assert!(
+            d.warnings.iter().any(|w| w.contains("percent")),
+            "{:?}",
+            d.warnings
+        );
+    }
+
+    #[test]
+    fn a_layer_with_a_slash_in_its_name_keeps_its_binding() {
+        let mut book = Book::from_text(
+            "[preset p]\nmaterial = m\nwhat = cut\npower = 5\nspeed = 5\npasses = 1\n",
+        )
+        .unwrap();
+        book.bindings.push(Binding {
+            target: Target::layer("a/b"),
+            preset: "p".to_string(),
+            linked: true,
+        });
+        let again = Book::from_text(&book.to_text().unwrap()).unwrap();
+        assert_eq!(again.bindings[0].target, Target::layer("a/b"));
+    }
+
+    #[test]
+    fn the_transparent_part_of_a_bmp_of_32_bits_is_paper() {
+        let mut file = b"BM".to_vec();
+        file.extend(62u32.to_le_bytes());
+        file.extend([0; 4]);
+        file.extend(54u32.to_le_bytes());
+        file.extend(40u32.to_le_bytes());
+        file.extend(2i32.to_le_bytes());
+        file.extend(1i32.to_le_bytes());
+        file.extend(1u16.to_le_bytes());
+        file.extend(32u16.to_le_bytes());
+        file.extend([0; 24]);
+        // a dot that is not there, then a black one that is
+        file.extend([0, 0, 0, 0, 0, 0, 0, 255]);
+        assert_eq!(from_bmp(&file, 100).unwrap().data, [255, 0]);
+    }
+
+    #[test]
+    fn a_tiff_with_its_colours_already_multiplied_is_not_multiplied_again() {
+        let strip = [128u8, 128];
+        // tag, type, value: width, height, bits, compression, photometric, strip, samples, strip length, extra sample
+        let entries: [(u16, u16, u32); 9] = [
+            (256, 3, 1),
+            (257, 3, 1),
+            (258, 3, 8),
+            (259, 3, 1),
+            (262, 3, 1),
+            (273, 4, 8),
+            (277, 3, 2),
+            (279, 4, 2),
+            (338, 3, 1),
+        ];
+        let mut file = b"II*\0".to_vec();
+        file.extend(10u32.to_le_bytes());
+        file.extend(strip);
+        file.extend(9u16.to_le_bytes());
+        for (tag, kind, value) in entries {
+            file.extend(tag.to_le_bytes());
+            file.extend(kind.to_le_bytes());
+            file.extend(1u32.to_le_bytes());
+            file.extend(value.to_le_bytes());
+        }
+        file.extend(0u32.to_le_bytes());
+        assert_eq!(from_any(&file, 100).unwrap().data, [255]);
+    }
+
+    #[test]
+    fn a_program_that_is_opened_is_drawn_where_it_goes() {
+        let dir = std::env::temp_dir().join(format!("eh3d-laser-opened-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("inch.nc");
+        fs::write(&file, "G20\nG90\nF10\nG0 X0 Y0\nM3 S500\nG1X1Y0\nM5\nM2\n").unwrap();
+        let mut w = Window::new(Lang::En);
+        assert!(w.open_gcode(&file), "{:?}", w.status);
+        let far = w.segs.iter().map(|s| s.x1).fold(0.0, f64::max);
+        assert!((far - 25.4).abs() < 1e-6, "{far}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn the_other_files_a_command_reads_are_kept_to_the_allowed_folders() {
+    let s = Scratch::new("allowed-others");
+    let inside = s.0.join("inside");
+    fs::create_dir_all(&inside).unwrap();
+    let config = inside.join("laser.cfg");
+    fs::write(
+        &config,
+        format!("[paths]\nallowed = {}\n", inside.to_string_lossy()),
+    )
+    .unwrap();
+    let drawing = inside.join("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let program = inside.join("part.nc");
+    fs::write(&program, "G21\nG90\nM5\n").unwrap();
+    let out = inside.join("out.nc");
+    let objects = s.write("objects.cfg", "# outside\n");
+    let post = s.write("post.cfg", "# outside\n");
+    let dump = s.write("dump.txt", "$30=1000\n");
+    let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let (cfg, drawing, program, out_name) =
+        (text(&config), text(&drawing), text(&program), text(&out));
+    let (objects, post, dump) = (text(&objects), text(&post), text(&dump));
+    for mut args in [
+        vec!["cut", &drawing, &out_name, "--objects", &objects],
+        vec!["post", &program, &out_name, "--post", &post],
+        vec!["controller", &dump],
+    ] {
+        args.extend(["--config", cfg.as_str()]);
+        let o = run(&args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(
+            said(&o).contains("[paths] allowed"),
+            "{args:?} {}",
+            said(&o)
+        );
+    }
+    assert!(!out.exists());
+}
+
+/// The reads of a file that do not go through `pathlist`, by file, with the test modules left out. Each one here reads after `check_read`, or reads the settings file itself, a font of the
+/// system or a file the window has already read or written. A new one has to use `pathlist::read_file` or `read_text`, or be added here with its reason.
+#[test]
+fn a_new_read_of_a_file_goes_through_the_allowed_folders() {
+    fn sources(dir: &std::path::Path, into: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, into);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                into.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    sources(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut found = std::collections::BTreeMap::new();
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        let mut in_tests = false;
+        let mut marked = false;
+        let mut reads = 0;
+        for line in text.lines() {
+            if in_tests {
+                in_tests = line != "}";
+                continue;
+            }
+            if marked && (line.starts_with("mod ") || line.starts_with("pub mod ")) {
+                in_tests = line.ends_with('{');
+            }
+            marked = line == "#[cfg(test)]";
+            let code = line.trim_start();
+            if !code.starts_with("//")
+                && ["fs::read(", "fs::read_to_string(", "File::open("]
+                    .iter()
+                    .any(|w| code.contains(w))
+            {
+                reads += 1;
+            }
+        }
+        if reads > 0 {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            found.insert(name, reads);
+        }
+    }
+    let known = [
+        ("gui.rs", 1),
+        ("main.rs", 1),
+        ("materials.rs", 1),
+        ("outside.rs", 3),
+        ("pathlist.rs", 2),
+        ("vconfig.rs", 1),
+        ("window.rs", 4),
+    ];
+    let known = known.map(|(f, n)| (f.to_string(), n));
+    assert_eq!(found, std::collections::BTreeMap::from(known));
+}

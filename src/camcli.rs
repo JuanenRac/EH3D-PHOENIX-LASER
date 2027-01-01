@@ -12,7 +12,7 @@ use eh3d_phoenix_laser::lang::Lang;
 use eh3d_phoenix_laser::pathlist;
 use eh3d_phoenix_laser::register;
 use eh3d_phoenix_laser::vconfig::{self, Settings};
-use eh3d_phoenix_laser::window::{same_file, write_atomic, write_atomic_bytes};
+use eh3d_phoenix_laser::window::same_file;
 use std::fs;
 use std::path::Path;
 
@@ -137,7 +137,7 @@ pub fn camera_job(mut args: Vec<String>) -> Result<(), String> {
             let cam =
                 camera::example_camera(&board, size.0 as usize, size.1 as usize, tilt, k1, k2)?;
             let img = camera::simulate(&cam, &board, dot)?;
-            write_atomic_bytes(Path::new(out), &register::to_pgm(&img))?;
+            crate::outfile::write_bytes(Path::new(out), &register::to_pgm(&img))?;
             println!(
                 "{}",
                 say(
@@ -162,7 +162,7 @@ pub fn camera_job(mut args: Vec<String>) -> Result<(), String> {
             let img = picture(input, &settings)?;
             let cal =
                 camera::calibrate(&img, &board, threshold).map_err(|e| format!("{input}: {e}"))?;
-            write_atomic(Path::new(out), &cal.text())?;
+            crate::outfile::write_text(Path::new(out), &cal.text())?;
             println!(
                 "{}",
                 say(
@@ -195,7 +195,7 @@ pub fn camera_job(mut args: Vec<String>) -> Result<(), String> {
             let cal = Calibration::parse(&text).map_err(|e| format!("{calibration}: {e}"))?;
             let img = picture(input, &settings)?;
             let flat = camera::rectify(&img, &cal, bed, px_per_mm)?;
-            write_atomic_bytes(Path::new(out), &register::to_pgm(&flat))?;
+            crate::outfile::write_bytes(Path::new(out), &register::to_pgm(&flat))?;
             println!(
                 "{}",
                 say(

@@ -19,6 +19,9 @@ impl App {
         }
         let pending = self.win.server_stop_pending();
         let running = self.win.server_active();
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.win.fire_disarm();
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.leaving {
             if pending || running {
                 self.leave_asking = true;
@@ -306,5 +309,19 @@ mod tests {
         }
         assert!(s.app.borrow().busy.is_none());
         wait_for(&s.app.borrow(), |a| !a.win.server_active());
+    }
+
+    #[test]
+    fn a_followed_job_is_asked_after_with_no_panel_on_the_screen() {
+        let (s, ctx, _refusing) = following();
+        let mut delay = Duration::MAX;
+        for _ in 0..4 {
+            let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                s.app.borrow_mut().frame_start(ui.ctx());
+            });
+            delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            out.drop_without_applying_deltas();
+        }
+        assert!(delay <= Duration::from_millis(300), "{delay:?}");
     }
 }

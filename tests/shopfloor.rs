@@ -520,3 +520,16 @@ fn a_different_full_power_is_serious_unless_the_person_turned_the_switch_on() {
     assert!(!kept.verify.s_max_mismatch_warns);
     assert_eq!(kept.verify.overscan_mm, 0.0);
 }
+
+#[test]
+fn a_material_with_a_name_that_is_there_can_be_kept_as_a_second_one() {
+    let s = Scratch::new("cli-both");
+    s.write("lib.cfg", LIBRARY);
+    s.write("other.cfg", "[material birch]\npower = 50\n");
+    let (ok, out, e) = s.run(&["merge", "lib.cfg", "other.cfg", "--keep-both"]);
+    assert!(ok && out.contains("1 added"), "{out}{e}");
+    let lib = materials::parse(&std::fs::read_to_string(s.0.join("lib.cfg")).unwrap()).unwrap();
+    assert_eq!(lib.find("birch").unwrap().power, Some(40.0));
+    assert_eq!(lib.find("birch (2)").unwrap().power, Some(50.0));
+    assert_eq!(lib.find("birch (2)").unwrap().verified, Some(false));
+}

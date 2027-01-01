@@ -24,7 +24,11 @@ fn run(args: &[&str]) -> (bool, String, String) {
 }
 
 fn path(name: &str) -> String {
-    format!("{}/gate-{name}", env!("CARGO_TARGET_TMPDIR"))
+    format!(
+        "{}/gate-{}-{name}",
+        env!("CARGO_TARGET_TMPDIR"),
+        std::process::id()
+    )
 }
 
 fn file(name: &str, text: &str) -> String {

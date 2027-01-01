@@ -9,6 +9,7 @@
 //! [`verify_gcode`] before it is given: nothing that could turn the laser on at no speed, above full power or outside the bed leaves this module.
 
 use crate::gcode_out::number as n;
+use crate::gcode_out::MODES;
 use crate::offset::offset_ring;
 use crate::order::{containers, join, sequence, Contour, OrderOptions, Visit};
 use crate::vconfig::{Align, KerfSide, LayerMode, LayerParams, Settings};
@@ -73,8 +74,14 @@ pub fn layers(drawing: &Drawing, s: &Settings) -> Vec<LayerInfo> {
 }
 
 fn note(notes: &mut Vec<String>, text: String) {
-    if notes.len() < MAX_NOTES && !notes.contains(&text) {
-        notes.push(text);
+    if notes.contains(&text) {
+        return;
+    }
+    match notes.len().cmp(&MAX_NOTES) {
+        std::cmp::Ordering::Less => notes.push(text),
+        // one line more says that the list is not whole
+        std::cmp::Ordering::Equal => notes.push("more notes are not shown".to_string()),
+        std::cmp::Ordering::Greater => {}
     }
 }
 
@@ -269,7 +276,7 @@ pub fn layer_times(
     }
     let mut out = Vec::new();
     for (key, body) in pieces {
-        let program = format!("G21\nG90\nM4 S0\n{body}M5\nM2\n");
+        let program = format!("{MODES}M4 S0\n{body}M5\nM2\n");
         let report = crate::preview::analyse(&crate::preview::read(&program), &options)?;
         out.push(LayerTime {
             key,
@@ -1003,7 +1010,7 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
             .cmp(&crate::sublayers::order_key(&b.params, b.key, b.seq))
     });
     let mut out = Out {
-        g: String::from("G21\nG90\nM4 S0\n"),
+        g: format!("{MODES}M4 S0\n"),
         s,
         head: s.machine.origin,
         travel_mm: 0.0,
@@ -1084,7 +1091,7 @@ fn plan_in_mode(drawing: &Drawing, s: &Settings, with_mode: bool) -> Result<Plan
 }
 
 /// Checks a G-code program of the laser the way the program itself writes it. It is an error when:
-/// - a word is not one the program writes (`G0`, `G1`, `G21`, `G90`, `M4`, `M5`, `M2`, `M7`, `M8`, `M9`, `X`, `Y`, `Z`, `F`, `S`), or a number is not finite;
+/// - a word is not one the program writes (`G0`, `G1`, `G21`, `G90`, `G54`, `G94`, `M4`, `M5`, `M2`, `M7`, `M8`, `M9`, `X`, `Y`, `Z`, `F`, `S`), or a number is not finite;
 /// - `S` is more than `s_max` or less than 0;
 /// - the laser is on (`S` more than 0) during a `G0` move or a move of `Z`;
 /// - a `G1` move happens with the laser on and no speed (`F` more than 0) set;
@@ -1120,7 +1127,7 @@ pub fn verify_gcode(gcode: &str, s_max: u32, bed: Option<Pt>) -> Result<(), Stri
             match (letter, code) {
                 ('G', 0) => mode = Some(0),
                 ('G', 1) => mode = Some(1),
-                ('G', 21) | ('G', 90) => {}
+                ('G', 21) | ('G', 90) | ('G', 54) | ('G', 94) => {}
                 ('M', 4) | ('M', 5) | ('M', 2) => words.push(token.to_ascii_uppercase()),
                 ('M', 7..=9) => {}
                 ('X', _) => x = Some(v),
@@ -1240,6 +1247,8 @@ mod tests {
             vec![
                 "G21",
                 "G90",
+                "G54",
+                "G94",
                 "M4 S0",
                 "F600",
                 "G0 X0 Y0 S0",
@@ -1323,7 +1332,7 @@ mod tests {
         let d = dxf(vec![shape("l", &ring, true)]);
         let p = plan(&d, &settings("[defaults]\ntabs = 1\ntab_width = 2\n")).unwrap();
         assert_eq!(
-            code(&p.gcode)[4..],
+            code(&p.gcode)[6..],
             [
                 "G0 X9 Y10 S0",
                 "G1 X0 Y10 S500",
@@ -1509,7 +1518,7 @@ mod tests {
         let d = dxf(vec![shape("e", &sq, true)]);
         let p = plan(&d, &settings("[machine]\noverscan_mm = 0\n[defaults]\nmode = engrave\nhatch_spacing = 2.5\npower = 50\n")).unwrap();
         assert_eq!(
-            &code(&p.gcode)[3..],
+            &code(&p.gcode)[5..],
             [
                 "F600",
                 "G0 X0 Y1.25 S0",
@@ -1568,8 +1577,8 @@ power = 50
             .map(|l| l.to_string())
             .collect::<Vec<_>>(),
         );
-        assert_eq!(&c[3..12], &a[3..12]);
-        assert_eq!(c[12..c.len() - 2], b[4..b.len() - 2]);
+        assert_eq!(&c[5..14], &a[5..14]);
+        assert_eq!(c[14..c.len() - 2], b[6..b.len() - 2]);
         // every pass burns both sets: 2 passes are 4 sets
         let twice = plan(
             &d,
@@ -1623,7 +1632,7 @@ hatch_cross = maybe
         )
         .unwrap();
         assert_eq!(
-            &code(&p.gcode)[4..],
+            &code(&p.gcode)[6..],
             [
                 "G0 X-2 Y2.5 S0",
                 "G1 X0 Y2.5 S0",
@@ -1701,7 +1710,7 @@ hatch_cross = maybe
         let d = dxf(vec![shape("e", &[(0.0, 0.0), (10.0, 0.0)], false)]);
         let p = plan(&d, &settings("[defaults]\nmode = engrave\n")).unwrap();
         assert_eq!(
-            &code(&p.gcode)[3..],
+            &code(&p.gcode)[5..],
             ["F600", "G0 X0 Y0 S0", "G1 X10 Y0 S500", "S0", "M5", "M2"]
         );
         assert_eq!(p.stats.engrave_mm, 10.0);

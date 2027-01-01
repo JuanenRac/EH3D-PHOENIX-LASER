@@ -221,6 +221,30 @@ fn the_status_says_whether_the_server_is_there_and_whether_the_machine_is_latche
 }
 
 #[test]
+fn the_status_says_where_the_jobs_of_the_machine_go() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "");
+    for (real, said) in [
+        (
+            None,
+            "jobs: the server does not say whether they are simulated",
+        ),
+        (
+            Some(false),
+            "jobs: are simulated, nothing goes to a controller",
+        ),
+        (Some(true), "jobs: go to the real controller of the machine"),
+    ] {
+        if let Some(real) = real {
+            server.sim.jobs_go_to_controller(real);
+        }
+        let o = w.run(&["status"]);
+        assert!(o.status.success(), "{}", err(&o));
+        assert!(out(&o).contains(said), "{}", out(&o));
+    }
+}
+
+#[test]
 fn a_program_is_sent_followed_to_its_end_and_the_server_sees_it_in_a_job() {
     let server = Server::start();
     let w = Work::new(server.port, OPERATOR, "");
@@ -809,4 +833,24 @@ fn a_vector_job_settles_the_token_of_the_settings_file_as_the_other_commands_do(
     assert!(o.status.success(), "{} {}", out(&o), err(&o));
     let mode = fs::metadata(&cfg).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn a_vector_job_is_noted_in_the_journal() {
+    let server = Server::start();
+    let w = Work::new(server.port, OPERATOR, "[defaults]\npower = 10\n");
+    let log = w.path("jobs.journal");
+    let mut config = fs::read_to_string(w.path("laser.cfg")).unwrap();
+    config.push_str(&format!("[journal]\nauto = on\nfile = {}\n", log.display()));
+    fs::write(w.path("laser.cfg"), config).unwrap();
+    let drawing = w.path("part.svg");
+    fs::write(
+        &drawing,
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><path d=\"M2 2 L18 2\" stroke=\"#f00\"/></svg>",
+    )
+    .unwrap();
+    let o = w.run(&["vector", drawing.to_str().unwrap()]);
+    assert!(o.status.success(), "{} {}", out(&o), err(&o));
+    let noted = fs::read_to_string(&log).unwrap_or_default();
+    assert!(noted.contains("vector job w-1"), "{noted}");
 }

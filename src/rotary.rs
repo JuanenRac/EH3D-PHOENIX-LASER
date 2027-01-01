@@ -343,10 +343,10 @@ pub fn stretch(program: &str, r: &Rotary) -> Result<String, String> {
                     10 => motion = 1,
                     900 => absolute = true,
                     910 => absolute = false,
-                    40 | 170 | 210 | 940 => {}
+                    40 | 170 | 210 | 540 | 940 => {}
                     _ => {
                         return Err(fail(format!(
-                            "G{v} is not taken by the stretch for a rotary (G0, G1, G4, G17, G21, G90, G91 and G94 are)"
+                            "G{v} is not taken by the stretch for a rotary (G0, G1, G4, G17, G21, G54, G90, G91 and G94 are)"
                         )))
                     }
                 },

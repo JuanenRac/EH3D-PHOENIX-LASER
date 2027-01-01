@@ -29,6 +29,7 @@ impl Default for Grid {
 pub const MAX_CELLS: usize = 12;
 
 use crate::gcode_out::number as n;
+use crate::gcode_out::MODES;
 
 /// The numbers that are burnt next to the squares: the height of the figures, and the power and the feed they are burnt with. A figure is a line, so it is burnt at the power and the feed of
 /// the material, not at the weak or strong ones of the squares.
@@ -310,7 +311,7 @@ fn build(
             label_strokes.extend(text_strokes(&text, x, y, l.height_mm));
         }
     }
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     let lines = (g.square_mm / g.line_spacing_mm).floor() as usize + 1;
     let mut last_s = 0u32;
     for (row, feed) in feeds_mm_min.iter().enumerate() {
@@ -439,7 +440,7 @@ pub fn interval_test(
         None => 0.0,
     };
     let feed = n(feed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     for (col, spacing) in spacings_mm.iter().enumerate() {
         let x0 = col as f64 * pitch;
         out.push_str(&format!(
@@ -556,7 +557,7 @@ pub fn scan_offset_test(
     // room on the left for the run-up and for a line that is moved to the left
     let left = overscan_mm + max;
     let feed = n(feed_mm_min)?;
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     for (col, offset) in offsets_mm.iter().enumerate() {
         let x0 = left + col as f64 * pitch;
         out.push_str(&format!("(offset {} mm)\n", n(*offset)?));
@@ -662,7 +663,7 @@ pub fn kerf_test(k: &Kerf, s_max: u32) -> Result<String, String> {
     }
     let width = f64::from(k.strips) * k.strip_mm;
     let (feed, h, w) = (n(k.feed_mm_min)?, n(k.height_mm)?, n(width)?);
-    let mut out = String::from("G21\nG90\nM4 S0\n");
+    let mut out = format!("{MODES}M4 S0\n");
     for pass in 0..k.passes {
         out.push_str(&format!("(pass {} of {})\n", pass + 1, k.passes));
         for i in 1..k.strips {
@@ -730,7 +731,7 @@ pub fn focus_test(f: &FocusSettings, s_max: u32, max_power_percent: f64) -> Resu
             f.power_percent
         ));
     }
-    let mut out = format!("G21\nG90\nM4 S0\nF{}\n", n(f.feed_mm_min)?);
+    let mut out = format!("{MODES}M4 S0\nF{}\n", n(f.feed_mm_min)?);
     for k in 0..f.steps {
         let z = n(f.z_start_mm + f64::from(k) * f.z_step_mm)?;
         let y = n(f64::from(k) * f.spacing_mm)?;
@@ -790,7 +791,7 @@ pub fn focus_grid(
         }
         values.push(s);
     }
-    let mut out = format!("G21\nG90\nM4 S0\nF{}\n", n(f.feed_mm_min)?);
+    let mut out = format!("{MODES}M4 S0\nF{}\n", n(f.feed_mm_min)?);
     for k in 0..f.steps {
         let z = n(f.z_start_mm + f64::from(k) * f.z_step_mm)?;
         let y = n(f64::from(k) * f.spacing_mm)?;

@@ -10,6 +10,7 @@
 //! confirmed once, for the percents that are asked, before it is written, and it never goes over the limits of the machine or of the server. The adjusted values are written into the table of
 //! layers (the program is then worked out and sent again): nothing here reaches a job that already runs, because the server has no route for it. All of it is tested without a screen.
 
+use crate::lang::Msg;
 use crate::live::{self, Adjusted, Target};
 use crate::server;
 use crate::vconfig::Settings;
@@ -147,7 +148,16 @@ impl Window {
 
     /// The power and the speed that the limits are worked from when the percents go to a job that runs: they reach every layer of the job, so the highest power and the highest speed of the
     /// layers count, and not those of the layer that is chosen (a layer of 20 % is no reason to let a layer of 45 % go over the limit of the machine).
+    /// While a job is followed they are read from the program that was sent: the table may have been changed since, or hold a drawing when what runs is a picture or a text.
     pub fn live_programmed_for_job(&self) -> Result<(f64, f64), String> {
+        if let Some((_, text)) = self.server_asked.as_ref().filter(|_| self.server_active()) {
+            let limits = crate::verify::Limits {
+                s_max: self.settings.machine.s_max,
+                ..crate::verify::Limits::default()
+            };
+            let sent = crate::verify::verify(text.as_bytes(), &limits)?;
+            return Ok((sent.max_power_percent, sent.max_feed));
+        }
         let (mut power, mut speed) = self.live_programmed()?;
         for row in &self.rows {
             let p = self.layer_params(row).map_err(|e| e.text(self.lang))?;
@@ -186,8 +196,7 @@ impl Window {
         // a slower head burns more: it can be confirmed for a job that runs even when the range of `[live]` ends at 100 %
         let slows = self.live_view().is_ok_and(|v| v.slows());
         if !self.live_may_raise() && !(slows && self.server_active()) {
-            self.live_pane.note =
-                Some("the settings do not let the adjustment raise a value".to_string());
+            self.live_pane.note = Some(Msg::LiveNoRaise.tr(self.lang).to_string());
             return false;
         }
         self.live_pane.confirmed = Some((
@@ -216,7 +225,7 @@ impl Window {
             return false;
         };
         if view.raises() && !self.live_confirmed() {
-            self.live_pane.note = Some("a raise has to be confirmed first".to_string());
+            self.live_pane.note = Some(Msg::LiveRaiseConfirm.tr(self.lang).to_string());
             return false;
         }
         let (power_text, speed_text) = (typed(power.value), typed(speed.value));
@@ -245,9 +254,7 @@ impl Window {
     /// and nothing is sent without a job that runs on the server; the answer, or why the server did not take it, comes later (`live_answer`). Simulator only: nothing was tried on a laser.
     pub fn live_send(&mut self) -> bool {
         if !self.server_active() {
-            self.live_pane.note = Some(
-                "no job is followed on the server: send the program first, the adjustment is for a job that runs".to_string(),
-            );
+            self.live_pane.note = Some(Msg::LiveNoJob.tr(self.lang).to_string());
             return false;
         }
         let view = match self
@@ -269,8 +276,7 @@ impl Window {
             return false;
         };
         if view.needs_confirmation_to_send() && !self.live_confirmed() {
-            self.live_pane.note =
-                Some("a raise or a slower head has to be confirmed first".to_string());
+            self.live_pane.note = Some(Msg::LiveSlowConfirm.tr(self.lang).to_string());
             return false;
         }
         let (power_pct, speed_pct) = whole_percents(power, speed);

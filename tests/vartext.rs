@@ -289,6 +289,7 @@ fn text_writes_one_program_for_each_row_and_they_differ() {
         &file,
         "--counter",
         "7",
+        "--replace",
     ]);
     assert_eq!(code, Some(0));
     assert_eq!(fs::read_to_string(s.path("plate_002.nc")).unwrap(), second);

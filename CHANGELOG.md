@@ -9,6 +9,40 @@ All notable changes to this project are documented here.
 - **The saved token belongs to one server (changes behaviour):** the token of `[server]` kept in the keychain of the system is kept under the address of the server, so another settings file that names another server does not get it, and the login of the window is only given to the server it came from. **A token kept by an earlier version is not used:** write `server_token` in the settings file, or in the panel of the server, once more. A token saved with no server address, or with one that names no server, is removed when a server is typed in the panel of the server.
 - **Shared server client:** a stop is sent before the login is renewed, one try has one time limit and an answer cut short is an error.
 
+### Before updating
+
+- **A command no longer writes over an output file that is there.** Give `--replace` to write over it. A script that writes the same file again must add it. It holds for every command that writes a program, a drawing or a picture, and nothing is written when one file of several is there. A journal, a counter, a library of materials and a project are kept up to date as before, and the window asks as before.
+- **Every G-code program now sets `G54` and `G94`.** `G54` changes the origin in force on the machine: a program is placed from the zero of the first work coordinate system, also when another one (`G55` to `G59`) was active. Set that zero before running. A controller or firmware that does not know these words may refuse them; a post-processor description of your own keeps the `start` you give it. Not tried on a machine.
+- A DXF written by the program numbers apart layers whose names come out the same; a post-processor description whose start turns the laser on and whose end does not turn it off is now refused; the frame with a pilot power arms at `S0` and gives the power with the first move; shapes with lengths in percent are left out; BMP and TIFF pictures with transparency can come out lighter than before. In the window, the question of a material that is already there offers to replace, to keep both or to cancel.
+
+### Added
+
+- **A laser head found elsewhere than where its job was analysed is explained** in the eight languages (`laser_position_changed`), in the refusal of a start and in the message of a job of `phoenix-laser server`: nothing was sent, and sending the job again prepares a new one. It needs a server with this check; tried with made-up answers only.
+- **Test fire button in the window (off unless the settings turn it on):** it asks first and then lights the laser at a low power only while the pointer holds it down, as short pulses that end by themselves. Letting go, losing the keyboard, closing the window, a screen that hangs or a lost link send no further pulse, one press has a longest time, and on a machine whose jobs go to its real controller each pulse is a job the person authorises. New section `[test_fire]` of the settings file (`button`, `power_percent`, `pulse_s`, `max_hold_s`), which a project cannot change. Eight languages. Tried on the stand-in of the server only.
+- **Where the jobs of the machine go:** the server section of the window asks the server once, and again with **Check the machine**, and says whether the jobs of the machine go to its real controller, are simulated or the server does not say; `server status` says it too. It is what the server said at that check. Eight languages. Tried on the stand-in of the server only.
+- **A job that was running already** is offered in the window with **Follow that job**, and is then seen, held and stopped like one sent from it. Tried on the stand-in of the server only.
+- **A material that is already there:** bringing another library in can keep both, the one that comes in as `name (2)`, from the window and with `merge --keep-both`. Eight languages.
+
+### Fixed
+
+- **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.
+- **Opening a file while a job runs:** the dialogs of pictures, programs and projects now read the file apart, so the stop stays on the screen; a followed job keeps the screen being drawn.
+- **A DXF mixed layers** whose names are not Latin or differ only past what the format holds.
+- **Read as something else:** a length in percent was read as zero; a binding of a layer with a `/` in its name came back as another; a transparent BMP of 32 bits came out black; a TIFF with multiplied alpha was darkened twice; a program that was opened was drawn without its units, relative moves and arcs.
+- **A layer that fills and cuts** in a project of another laser program now says that its outline is not cut.
+- **The journal:** a `server vector` job is noted, and the journal is not read outside the allowed folders.
+- **A job that stops being followed** because the server does not answer now says that it may still be running and how to stop it.
+- **Words and lists:** a cut list of notes says that there are more; the confirmation of a slower head no longer says that it is a raise; the list of what is missing, the documents about what is built and published, and the header check of the files were brought up to date.
+- **The report said the emergency stop was released** when the settings said nothing about it; it now says that the state is not known.
+- **The line of the interlocks in the window** said the same; it now says that the stop is not marked as pressed and that its real state is not known.
+- **A raise sent to a job that runs** was worked from the table of now; it is worked from the program that was sent.
+- **The automatic run-up** did not reach constant power, text, codes, marks or cuts, which used the old number of the hidden box.
+- **The refusals of the live adjustment** and of a second send came out in English only; they are in the eight languages.
+- **The check before `server vector`** did not count the kerf and the run-up that the server adds, and was not made again after the job was rebuilt.
+- **The forbidden zones of a `server vector` job** did not count the kerf and the run-up that the server adds either.
+- **The exit code** no longer changes because a file name holds words such as `is needed`.
+- **A DXF entity on a leaning plane** was drawn flat with no word of it; the reading now says so.
+
 ## [0.3.0] - Stop whatever started the job, safer files and drawings
 
 ### Before updating

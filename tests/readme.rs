@@ -220,3 +220,44 @@ fn the_documents_state_the_number_of_tests_that_exist() {
         "docs/STATUS.md does not say {total} tests"
     );
 }
+
+#[test]
+fn the_downloads_of_the_readmes_name_only_the_systems_that_are_published() {
+    for name in [
+        "README.md",
+        "README_spa.md",
+        "README_deu.md",
+        "README_fra.md",
+        "README_ita.md",
+        "README_jpn.md",
+        "README_zho.md",
+        "README_por.md",
+    ] {
+        let text = read(name);
+        let line = text
+            .lines()
+            .find(|l| l.contains("build-manifest.json"))
+            .unwrap_or_else(|| panic!("{name} has no line of downloads"));
+        assert!(!line.contains("macOS"), "{name}: {line}");
+    }
+}
+
+#[test]
+fn no_document_says_that_the_window_was_never_built() {
+    for (name, words) in [
+        ("README.md", "without a compiler"),
+        ("README_spa.md", "sin compilador"),
+        ("README_deu.md", "ohne Compiler"),
+        ("README_deu.md", "Ohne Compiler"),
+        ("README_fra.md", "sans compilateur"),
+        ("README_ita.md", "senza compilatore"),
+        ("README_ita.md", "senza un compilatore"),
+        ("README_jpn.md", "コンパイラなし"),
+        ("README_zho.md", "没有编译器"),
+        ("README_por.md", "sem compilador"),
+        ("docs/NOT_YET.md", "without a compiler"),
+        ("docs/THREAT_MODEL.md", "do not read the limits"),
+    ] {
+        assert!(!read(name).contains(words), "{name} still says '{words}'");
+    }
+}

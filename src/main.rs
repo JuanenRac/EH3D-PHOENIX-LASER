@@ -9,6 +9,7 @@
 
 mod camcli;
 mod cli_args;
+mod outfile;
 mod projcli;
 mod series_cli;
 mod testcli;
@@ -51,7 +52,7 @@ use eh3d_phoenix_laser::trace;
 use eh3d_phoenix_laser::vconfig::{self, KerfSide, LayerMode, LayerParams, Settings};
 use eh3d_phoenix_laser::vector::{decode_text, Drawing, ReadOptions};
 use eh3d_phoenix_laser::verify;
-use eh3d_phoenix_laser::window::{same_file, write_atomic, write_atomic_bytes};
+use eh3d_phoenix_laser::window::same_file;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -62,47 +63,47 @@ const MAX_PROGRAM_BYTES: u64 = 256 << 20;
 
 const HELP: &str = "phoenix-laser: laser engraving from an image
 
-  phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000]
+  phoenix-laser engrave IMAGE|PROJECT.lbrn2 OUT.nc --width-mm 50 [--picture N] [--dot-mm 0.1] [--feed 3000] [--power 50] [--smax 1000] [--replace]
                 [--dither fs|atkinson|threshold|bayer|jarvis|stucki|sierra|burkes|halftone|newsprint] [--threshold 128] [--overscan MM|auto] [--accel 1000] [--origin X,Y] [--dry-run]
                 [--gamma 1] [--contrast 0] [--brightness 0] [--invert] [--auto-level] [--crop LEFT,TOP,RIGHT,BOTTOM] [--turn 90|180|270 | --flip horizontal|vertical] [--height-mm MM] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
                 [--material NAME --materials FILE] [--grayscale [--min-power P]] [--one-way] [--scan-offset MM] [--dot-correction MM]
-  phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
-  phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser ytest OUT.lbrn2
+  phoenix-laser scantest OUT.nc --offsets -0.2:0.2:0.05 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--line-mm 0.2] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser calibrate OUT.nc --powers 20,40,60,80|20:80:20 --feeds 1000,2000,3000|1000:3000:1000 [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser matrix OUT.lbrn2 --powers 20:80:20 --feeds 600:2400:600 [--square-mm 8] [--gap-mm 3] [--outline] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser ytest OUT.lbrn2 [--replace]
   phoenix-laser presets BOOK.cfg [--lang CODE]
-  phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
+  phoenix-laser calibrate OUT.nc --material NAME --materials FILE [--steps 5] [--spread 40] [--labels|--no-labels] [--label-mm 3] [--smax 1000] [--max-power 100] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
   phoenix-laser info IMAGE
-  phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside]
+  phoenix-laser cut DRAWING OUT.nc [--config FILE] [--project-layers] [--power P] [--speed MM/MIN] [--passes N] [--focus-step MM] [--kerf MM] [--kerf-side none|auto|inside|outside] [--replace]
                 [--tabs N] [--tab-width MM] [--smax N] [--overscan MM] [--origin X,Y] [--bed X,Y] [--max-power P] [--max-speed MM/MIN] [--profile NAME] [--material NAME --materials FILE] [--presets BOOK.cfg] [--dpi N] [--tolerance MM] [--dry-run]
                 [--objects FILE] [--object ID=key:value,...] [--object-excess reject|clamp]
                 [--only-layer NAME ...] [--skip-layer NAME ...] [--scale PERCENT] [--turn 90|180|270] [--flip horizontal|vertical]
-  phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross]
-  phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut]
+  phoenix-laser vector DRAWING OUT.nc [the options of cut] [--angle DEG] [--spacing MM] [--cross|--no-cross] [--replace]
+  phoenix-laser split DRAWING OUT.nc --zone W,H [--dry-run] [the options of cut] [--replace]
   phoenix-laser layers DRAWING [--json] [--config FILE] [--project-layers] [--dpi N] [--accel MM/S2]
   phoenix-laser objects DRAWING [--json] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--in-holes] [--json] [--config FILE] [--dpi N] [--tolerance MM]
-  phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE [--config FILE] [--profile NAME]
-  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json]
-  phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME]
-  phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut]
+  phoenix-laser convert DRAWING OUT.svg|dxf [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+  phoenix-laser outline DRAWING OUT.svg|dxf --offset MM [--layer NAME] [--name NAME] [--outline-only] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+  phoenix-laser repeat DRAWING OUT.svg|dxf --grid COLUMNSxROWS [--gap MM[,MM]] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+  phoenix-laser nest DRAWING OUT.svg|dxf --sheet WIDTH,HEIGHT [--gap MM] [--margin MM] [--rotate none|quarter] [--by box|shape] [--copies N] [--fill] [--sheets N] [--keep-out] [--in-holes] [--json] [--config FILE] [--dpi N] [--tolerance MM] [--replace]
+  phoenix-laser post PROGRAM.nc OUT --post smoothie|marlin|FILE [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser rotary PROGRAM.nc --diameter MM [--steps-per-rev N] [--y-steps N] [--max-rpm N] [--roller-diameter MM] [--write OUT.nc [--config FILE]] [--json] [--replace]
+  phoenix-laser grbl ports | read|write|laser-mode on|off --address HOST:PORT | --serial PORT --confirm-open | --simulator [--set NUMBER=VALUE ...] [--save FILE] [--timeout S] [--confirm-write] [--confirm-dangerous] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser trace IMAGE OUT.nc --width-mm W [--threshold 128] [--invert] [--simplify MM] [--min-area MM2] [--engrave] [the options of cut] [--replace]
   phoenix-laser materials FILE
   phoenix-laser record LIBRARY --material NAME [--power P] [--speed MM/MIN] [--passes N] [--kerf MM | --gap MM [--strips 10]] [--replace] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs]
-  phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM]
+  phoenix-laser merge LIBRARY OTHER [--keep-mine|--take-theirs|--keep-both]
+  phoenix-laser focus OUT.nc --z-step MM [--z-start MM] [--steps 9] [--length 10] [--spacing 2] [--feed 1000] [--power 30 | --powers 10,20,30] [--smax 1000] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser text OUT.nc --text TEXT | --project-text PROJECT.lbrn2 [--text-number N] [--csv FILE.csv] [--counter START[,STEP[,COUNT]] | --counter-project PROJECT.lbrn2] [--preview] [--height-mm 10] [--spacing 25] [--line-spacing 50] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--align left|center|right] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--fit-width MM] [--replace]
                 [--counter-file FILE [--counter-step N] [--counter-count N]] [--rows FIRST-LAST] [--name-by COLUMN] [--sheet COLUMNS[,GAP[,GAP_Y]] [--qty-column COLUMN]] [--date YYYY-MM-DD] [--time HH:MM]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print]
+  phoenix-laser qr OUT.nc --text DATA [--ecc L|M|Q|H] [--module-mm 1] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--invert] [--border-modules 0] [--overscan-mm 0] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--print] [--replace]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N]
+  phoenix-laser barcode OUT.nc --text DATA [--module-mm 0.4] [--height-mm 10] [--line-mm 0.1] [--power 20] [--feed 1000] [--passes 1] [--max-minutes 240] [--mirror] [--origin X,Y] [--bed X,Y] [--smax N] [--replace]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax N]
+  phoenix-laser marks OUT.nc --size W,H [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--power 10] [--feed 1000] [--passes 1] [--centre-cross|--no-centre-cross] [--bed X,Y] [--smax N] [--replace]
                 [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5]
+  phoenix-laser align PICTURE.pgm|png --size W,H --px-per-mm S [--origin X,Y] [--arm-mm 5] [--margin-mm 0] [--centre-cross|--no-centre-cross] [--threshold 128] [--max-shift-mm 20] [--max-angle-deg 5] [--replace]
                 [--config FILE] [--profile NAME] | --simulate OUT.pgm --size W,H --px-per-mm S [--shift DX,DY] [--turn DEG] [--picture-px W,H]
   phoenix-laser server status|release [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server send PROGRAM.nc [--name TEXT] [--follow] [--authorize HASH] | job|pause|resume|stop JOB [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
@@ -110,17 +111,17 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser server test-fire --power-percent P [--seconds S] --confirm-fire [--authorize HASH] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server adjust [--power-percent P] [--speed-percent S] [--confirm-raise] [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
   phoenix-laser server material-tests [--material NAME] | material-test-add TEST.json [--address HOST:PORT] [--machine ID] [--config FILE] [--profile NAME]
-  phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N]
+  phoenix-laser frame OUT.nc --size W,H | --gcode PROGRAM.nc [--origin X,Y] [--margin MM] [--feed 3000] [--laps 1] [--bed X,Y] [--smax N] [--replace]
                 [--pilot P --confirm-laser-on] [--max-power P] [--max-speed MM/MIN] [--config FILE] [--profile NAME]
-  phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME]
+  phoenix-laser preview PROGRAM.nc [OUT.svg] [--accel 1000] [--rapid 6000] [--smax N] [--laser-watts W] [--bed X,Y] [--width-px 900] [--density CELL_MM] [--config FILE] [--profile NAME] [--replace]
   phoenix-laser verify PROGRAM.nc [--config FILE] [--profile NAME] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--overscan-mm MM] [--accel 1000] [--expect-sha256 HASH] [--controller SETTINGS.txt] [--json]
   phoenix-laser controller SETTINGS.txt [--compare OLDER.txt] [--config FILE] [--profile NAME] [--smax N] [--bed X,Y] [--lang CODE]
   phoenix-laser journal add LOG PROGRAM.nc [--material NAME] [--who TEXT] [--note TEXT] [--config FILE] [--profile NAME] [--lang CODE] | list LOG | check LOG PROGRAM.nc
   phoenix-laser explain ALARM:n|error:n [--lang CODE]
   phoenix-laser checklist [--lang CODE] [--sign NAME --journal LOG]
-  phoenix-laser camera simulate OUT.pgm | calibrate PICTURE OUT.cal | rectify PICTURE CAL OUT.pgm --px-per-mm S [--bed W,H]   [--config FILE] [--lang CODE]   (picture files only, no camera is read)
-  phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
-  phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME]
+  phoenix-laser camera simulate OUT.pgm | calibrate PICTURE OUT.cal | rectify PICTURE CAL OUT.pgm --px-per-mm S [--bed W,H]   [--config FILE] [--lang CODE]   (picture files only, no camera is read) [--replace]
+  phoenix-laser interval OUT.nc --spacings 0.08:0.2:0.02 --power P --feed MM/MIN [--square-mm 8] [--gap-mm 3] [--label-mm 2|--no-labels] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
+  phoenix-laser kerf OUT.nc --power P --feed MM/MIN [--strips 10] [--strip-mm 5] [--height-mm 20] [--passes 1] [--smax N] [--max-power P] [--max-speed MM/MIN] [--bed X,Y] [--config FILE] [--profile NAME] [--replace]
   phoenix-laser kerf --gap MM [--strips 10]
   phoenix-laser report PROGRAM.nc [--config FILE] [--profile NAME] [--lang CODE] [--material NAME --materials FILE] [--controller SETTINGS.txt]
   phoenix-laser project list FILE.eh3d [--json] | save FILE.eh3d [--drawing D] [--config FILE] [--materials FILE] [--objects FILE] [--program P.nc] [--name NAME] [--id ID] | import FILE.eh3d DRAWING [--name NAME] [--id ID]
@@ -130,6 +131,9 @@ const HELP: &str = "phoenix-laser: laser engraving from an image
   phoenix-laser gui [FILE] --shot OUT.png [--size WxH] [--theme forge|dark|light] [--wait N] [--window NAME] [--lang CODE] [--replace]   a picture of the window (a build with --features gui)
 
 IMAGE is a PNG, PBM, PGM, PPM, PAM, BMP, GIF, TGA, QOI, TIFF or JPEG file (sequential or progressive, turned as its Exif orientation says), or an LBRN2 project that holds a picture (--picture N takes the Nth one, the first by default; --width-mm may then be left out and the width the project gives is used; the power and the speed of the layer of the picture are used when the command line gives none, and a value over the limit is refused, never lowered; the gamma, the contrast and the brightness of the picture and the dither of its layer are used when neither the command line nor the material gives one). --crop LEFT,TOP,RIGHT,BOTTOM cuts a percent of each edge of the picture away before it is engraved (each from 0 to 90, the two of an axis at most 90 together). --dry-run works the engraving out and counts it but writes nothing (OUT.nc may then be left out). --power is a percent of full power; --smax is the spindle value that is full power for the controller (GRBL: $30).
+No command writes over an output file that is already there: give --replace to write over it. A journal, a counter, a library of materials and a project are kept up to date as ever.
+Every G-code program starts with G21, G90, G54 and G94 (millimetres, absolute positions, the first work coordinates, feed by the minute). G54 changes the origin in force on the machine: the program
+is placed from the zero of the first work coordinate system, whatever other one was active, so set that zero before running it. A post-processor description of your own keeps the start you give it.
 The engraving is made of dots of --dot-mm on a side, so the image is scaled to --width-mm / --dot-mm dots wide.
 The tone options change the grey levels before the dots are made: --gamma (0.1 to 10, more than 1 lightens the middle greys), --contrast and --brightness (-100 to 100), --invert (black burns least) and --auto-level (the darkest level becomes black and the lightest white).
 --grayscale makes no dots: the power of every dot follows its grey level, black at --power and white not burnt, from --min-power (0) for the lightest grey; it cannot be given with --dither or --threshold. --one-way burns every line from left to right and comes back with the laser off (slower, with no shift between lines). --scan-offset MM (from -2 to 2, 0) writes the lines that run from right to left that far to the right (to the left when negative), to make up for the lag of the laser and the play of the belts: scantest burns a square for each of --offsets, and the one with straight left and right edges is the value. --dot-correction MM (from 0 to half a dot, 0) burns every run of dots that much shorter, for a beam wider than the dot. The [raster] section of --config holds the usual values.
@@ -161,7 +165,7 @@ frame writes a program that traces the rectangle of the work with the laser OFF,
 preview reads a G-code program (this program's or another's) and says what it would do: moves, burnt and travelled length, the box, the powers, a time that counts the corners (--accel in mm/s2), with --laser-watts the energy that the program burns (the power of each move as a part of the full power --smax, over the time it burns) and its mean power, and what looks dangerous (the laser on during a rapid move, a burning move with no feed, S above --smax, work outside --bed, no end); with OUT.svg it also draws the path. --density CELL_MM adds up the dose of the burns in square cells of that side (from 0.05 to 50 mm): the picture then shows the cells, darker where the board gets more (a place burnt twice or slowly stands out), and the highest one is said, in J/mm2 with --laser-watts and in seconds of full power per mm2 without; the size of the spot and what the material does with the heat are not worked out. It only reads text.
 verify reads a G-code program as text (it never runs it) and says its SHA-256, what it does and whether it passes: under the limit of power and of speed, inside the bed (--overscan-mm lets the head go that far past the bed with the laser off, as the overscan of another program does; burning outside the bed always fails, and [verify] overscan_mm of --config sets the same), with the laser off during every rapid move and a feed on every burning move; --expect-sha256 HASH ties the check to a program that was authorised: when the SHA-256 of the file is not that one (64 hex digits) the program fails, so a program that was changed after it was looked at is not run by mistake; --json gives the report for another program to keep, and the exit code is 1 when it fails.
 verify also fails a program that holds a command of the controller ($), a part that is not a letter with a number, G93 or G95, an M code that other controllers use to switch a laser, a character GRBL obeys at once, a number of S or F below zero, a program too long to be read whole, or M3 left on while the head waits, pauses, moves only its height or ends; spaces inside a line count for nothing and a comment in brackets ends at the first ), as for GRBL. It fails a line GRBL would refuse (a word it does not know beside other words, two words that cannot share a line, a checksum, more than 79 characters), a move or M3/M4 after M2 or M30, and G10, G28.1 and G30.1. The commands that write a program run this check first (without the interlocks) and write nothing when it fails. --controller SETTINGS.txt compares the saved answer of the controller to $$ with the limits and the program: laser mode off or unknown and a full power $30 that is not s_max fail it. s_max_mismatch_warns = on in [verify] (off by default) turns a $30 that is not s_max into a warning: a wrongly scaled power can burn more than asked, so leave it off unless you know why they differ.
-record writes what a test showed into a material of a library (adding the material when it is not there): the power, the speed and the passes of the square chosen on a grid, and the width of the beam, given with --kerf or worked out from the gap of the strips of kerf with --gap and --strips. What is written is marked verified = off; a value the material already has is not written over without --replace; a power or a speed over a limit is refused. merge brings the materials of OTHER into LIBRARY, marked verified = off; when both have a material with other values nothing is written until --keep-mine or --take-theirs says which stays, and a max_power or max_speed is never raised. report --controller adds the comparison of the saved answer to $$ to the report, which otherwise says that it was not read.
+record writes what a test showed into a material of a library (adding the material when it is not there): the power, the speed and the passes of the square chosen on a grid, and the width of the beam, given with --kerf or worked out from the gap of the strips of kerf with --gap and --strips. What is written is marked verified = off; a value the material already has is not written over without --replace; a power or a speed over a limit is refused. merge brings the materials of OTHER into LIBRARY, marked verified = off; when both have a material with other values nothing is written until --keep-mine, --take-theirs or --keep-both says what to do (--keep-both adds what comes in as a second material, name (2)), and a max_power or max_speed is never raised. report --controller adds the comparison of the saved answer to $$ to the report, which otherwise says that it was not read.
 controller reads the saved answer of a GRBL controller to $$ (a text file: nothing is sent to a machine) and says in a language what does not agree with the machine of --config: the laser mode ($32), the S of full power ($30), the least S ($31), inches ($13) and the travel ($130, $131); a serious finding gives exit code 1. With --compare OLDER.txt it first lists what changed since an older saved answer, the settings of the beam first (!!), then the ones of motion (!); a change alone does not fail. explain says what ALARM:n or error:n means. interval writes a row of squares filled at different spacings of the lines, and kerf a rectangle cut into strips: push the strips to one side, measure the gap and give it to kerf --gap to have the width of the beam. Both test programs are checked like any program and are not written when they fail.
 report is the check of verify written to be read before a job in one of eight languages (--lang en, es, de, fr, it, ja, zh or pt, the one of the system when it is not given): the SHA-256 of the file, the moves, the length burnt and the time, the box of the work, the highest power and speed against the limits, the energy when [machine] laser_watts is set, whether the material of --material was verified, how many forbidden zones were checked, what the interlocks say, the reasons of a failure (these in English, as verify gives them) and a verdict; it reads the file as text, runs nothing, and the exit code is 1 when the program fails.
 project works with a project of the suite (.eh3d, one file with a branch for each program) and writes only the branch laser: save puts the drawing, the settings, the library of materials and the programs there (what is not given stays), import takes a drawing of another program (LBRN2, LBRN, SVG or DXF) and keeps its original with a report of what was read, not read and lost on export, take copies a file of another branch (an outline or a mesh of cad) with a reference to the state it was taken from, so that list and open say OUT OF DATE when that branch changes, open reads the branch and with --into writes its files, extract writes the files of any branch. Every other branch keeps its bytes; a file that is there is never written over by open or extract.
@@ -339,7 +343,7 @@ fn write_program(
     journal: &vconfig::JournalSettings,
 ) -> Result<(), String> {
     gate::before_write(text, limits, zones)?;
-    write_atomic(out, text)?;
+    outfile::write_text(out, text)?;
     note_in_journal(journal, &out.to_string_lossy(), text, "auto: written");
     Ok(())
 }
@@ -1086,7 +1090,7 @@ fn convert_job(mut args: Vec<String>) -> Result<(), String> {
     }
     let (_, drawing) = read_drawing(input, &settings)?;
     let text = export::write(&drawing, format).map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &text)?;
+    outfile::write_text(Path::new(output), &text)?;
     let layers = drawing.keys(eh3d_phoenix_laser::vector::GroupBy::Layer);
     println!(
         "{} shapes in {} layer(s) written to {output} as {}",
@@ -1172,7 +1176,7 @@ fn outline_job(mut args: Vec<String>) -> Result<(), String> {
         out.shapes.push(shape);
     }
     let text = export::write(&out, format).map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &text)?;
+    outfile::write_text(Path::new(output), &text)?;
     println!(
         "{} shape(s) joined into {} outline(s), {offset} mm out, in layer {name} (red), written to {output} as {}",
         rings.len(),
@@ -1231,7 +1235,7 @@ fn repeat_job(mut args: Vec<String>) -> Result<(), String> {
     let made = eh3d_phoenix_laser::repeat::grid(&drawing, columns as usize, rows as usize, gap)
         .map_err(|e| format!("{input}: {e}"))?;
     let text = export::write(&made.drawing, format).map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &text)?;
+    outfile::write_text(Path::new(output), &text)?;
     println!(
         "{} copies ({columns} x {rows}) of {:.2} x {:.2} mm, {:.2} x {:.2} mm in all, written to {output} as {}",
         made.copies,
@@ -1292,7 +1296,7 @@ fn post_job(mut args: Vec<String>) -> Result<(), String> {
     let written = post
         .convert(&program, settings.machine.s_max, settings.machine.bed_mm)
         .map_err(|e| format!("{input}: {e}"))?;
-    write_atomic(Path::new(output), &written)?;
+    outfile::write_text(Path::new(output), &written)?;
     println!(
         "{output}: written for {} (power 0 to {}); nothing was sent and it was never tried on a controller",
         post.name, post.power_max
@@ -1464,11 +1468,12 @@ fn nest_job(mut args: Vec<String>) -> Result<(), String> {
                 file.display()
             ));
         }
+        outfile::free(file)?;
         texts.push(export::write(&sheet.drawing, format).map_err(|e| format!("{input}: {e}"))?);
     }
     let mut report = Vec::new();
     for ((sheet, file), text) in made.iter().zip(&files).zip(&texts) {
-        write_atomic(file, text)?;
+        outfile::write_text(file, text)?;
         if json {
             report.push(serde_json::json!({
                 "file": file.display().to_string(),
@@ -1746,7 +1751,7 @@ fn grbl_job(mut args: Vec<String>) -> Result<(), String> {
             }
             println!("{} setting(s) read, {} finding(s)", dump.len(), found.len());
             if let Some(path) = save {
-                write_atomic(Path::new(&path), &listing)?;
+                outfile::write_text(Path::new(&path), &listing)?;
                 println!("the listing was written to {path}");
             }
         }
@@ -1926,6 +1931,10 @@ fn split_job(mut args: Vec<String>) -> Result<(), String> {
         pieces.push((path, text));
     }
     if !dry_run {
+        // every zone is free before the first is written
+        for (path, _) in &pieces {
+            outfile::free(path)?;
+        }
         for (path, text) in &pieces {
             write_program(path, text, &limits, &settings.zones, &settings.journal)?;
         }
@@ -2553,6 +2562,15 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                     },
                     if m.beam_on { ", the beam is on" } else { "" }
                 );
+                println!(
+                    "jobs: {}",
+                    match m.to_controller {
+                        Some(true) =>
+                            "go to the real controller of the machine (sending can light the laser)",
+                        Some(false) => "are simulated, nothing goes to a controller",
+                        None => "the server does not say whether they are simulated",
+                    }
+                );
             } else {
                 println!(
                     "no token: the machine is not asked (server_token in [server] or the variable {})",
@@ -2664,6 +2682,8 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             let shape = machine.vector_shape && server::asks_shape(&job, &settings);
             if bridges || shape {
                 (job, notes) = server::vector_job_with(&drawing, &settings, bridges, shape)?;
+                // the job was made again with what this server takes: it is judged again
+                server::check_vector_before_send(&job, &settings)?;
             }
             notes.extend(server::laser_mode_note(&job, &machine));
             for note in &notes {
@@ -2678,6 +2698,16 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
             }
             let sent = conn.send_vector(&job_name, &job);
             let started = sent.map_err(|why| ask_authorization(&conn, told(why)))?;
+            // the journal notes what went to the machine, here the drawing the job was made from
+            let noted = pathlist::read_file(path)
+                .map_err(|e| format!("{path}: {e}"))
+                .and_then(|bytes| {
+                    let what = format!("auto: sent as vector job {}", started.id);
+                    eh3d_phoenix_laser::journal::auto_note(&settings.journal, path, &bytes, &what)
+                });
+            if let Err(e) = noted {
+                eprintln!("note: the journal was not noted: {e}");
+            }
             println!(
                 "job {} on {}: {}, {} of {} lines ({} layers, {} paths, {} points)",
                 started.id,
@@ -2736,7 +2766,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 if j.message.is_empty() {
                     String::new()
                 } else {
-                    format!(", {}", j.message)
+                    format!(", {}", conn.job_words(&j.message))
                 }
             );
         }
@@ -2789,7 +2819,14 @@ fn follow_to_end(
     let mut last = u64::MAX;
     while !job.finished() {
         std::thread::sleep(std::time::Duration::from_millis(server::POLL_MS));
-        job = conn.job(&job.id).map_err(told)?;
+        job = conn.job(&job.id).map_err(|e| {
+            format!(
+                "{}; job {} may still be running: stop it with 'phoenix-laser server stop {}'",
+                told(e),
+                job.id,
+                job.id
+            )
+        })?;
         if job.percent() != last {
             last = job.percent();
             println!("job {}: {}, {} %", job.id, job.state, last);
@@ -2801,7 +2838,7 @@ fn follow_to_end(
         let detail = if latched {
             latch_words.to_string()
         } else {
-            job.message.clone()
+            conn.job_words(&job.message)
         };
         return Err(format!(
             "the job ended as {}{}",
@@ -2908,7 +2945,7 @@ fn align_job(mut args: Vec<String>) -> Result<(), String> {
         cam.dy_mm = shift.1;
         cam.angle_deg = turn;
         let img = register::simulate(&strokes, &cam)?;
-        write_atomic_bytes(Path::new(&out), &register::to_pgm(&img))?;
+        outfile::write_bytes(Path::new(&out), &register::to_pgm(&img))?;
         println!(
             "wrote {out}: a simulated picture of {w_px} x {h_px} pixels, {px_per_mm} px/mm, the marks moved by {},{} mm and turned by {turn} degrees",
             shift.0, shift.1
@@ -3157,7 +3194,7 @@ fn matrix_job(mut args: Vec<String>) -> Result<(), String> {
         safety::check_speed("a feed of --feeds", f, machine.max_speed_mm_min)?;
     }
     let text = testfiles::matrix_project(&powers, &feeds, square, gap, !outline)?;
-    write_atomic(Path::new(out), &text)?;
+    outfile::write_text(Path::new(out), &text)?;
     println!(
         "{} powers x {} feeds = {} layers written; the power and the speed of each square are those of its layer; they are within the limits given here, but the program that cuts the project does not know them",
         powers.len(),
@@ -3220,7 +3257,7 @@ fn ytest_job(args: Vec<String>) -> Result<(), String> {
     finish(&args, 1)?;
     let out = args.first().ok_or("ytest needs an output file")?;
     project_name_check(out)?;
-    write_atomic(Path::new(out), &testfiles::y_axis_project())?;
+    outfile::write_text(Path::new(out), &testfiles::y_axis_project())?;
     println!("written: open it in the program that made the projects you have, see where the arrow points (toward the larger y of the file), and set lbrn2_flip_y of [read] to match; nothing here says which is right");
     Ok(())
 }
@@ -3426,6 +3463,37 @@ fn bind_paths(args: &[String]) -> Result<(), String> {
     eh3d_phoenix_laser::pathlist::set(&s.paths.allowed)
 }
 
+/// The commands that write a file of output: they take `--replace`.
+const WRITES_AN_OUTPUT: [&str; 27] = [
+    "engrave",
+    "cut",
+    "vector",
+    "trace",
+    "split",
+    "calibrate",
+    "matrix",
+    "ytest",
+    "text",
+    "qr",
+    "barcode",
+    "marks",
+    "align",
+    "camera",
+    "convert",
+    "outline",
+    "repeat",
+    "nest",
+    "post",
+    "rotary",
+    "grbl",
+    "preview",
+    "focus",
+    "frame",
+    "scantest",
+    "interval",
+    "kerf",
+];
+
 fn run(mut args: Vec<String>) -> Result<(), String> {
     if args.is_empty() || matches!(args[0].as_str(), "help" | "--help" | "-h") {
         println!("{HELP}");
@@ -3448,6 +3516,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         }
         // a build with the window never gets here (main opens it): this one is only a command line
         return Err("this build has no window: build it with --features gui".into());
+    }
+    // `record` has a --replace of its own, and the window asks on its own
+    if WRITES_AN_OUTPUT.contains(&cmd.as_str()) {
+        outfile::set_replace(switch(&mut args, "--replace"));
     }
     match cmd.as_str() {
         "engrave" => {
@@ -4171,7 +4243,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                     Some(d) => d.svg(&name, width_px)?,
                     None => preview::svg(&program, &r, &o, &name, width_px)?,
                 };
-                write_atomic(out_path, &picture)?;
+                outfile::write_text(out_path, &picture)?;
                 println!("picture written to {out}");
             }
             if let Some(d) = &dose {
@@ -4434,6 +4506,7 @@ fn main() -> ExitCode {
     if let Some(picture) = window_request(&args) {
         return open_window(picture);
     }
+    let typed = args.clone();
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -4443,7 +4516,7 @@ fn main() -> ExitCode {
             // failure of the work; a wrong use of the command line is 2
             let wrong_use = !e.starts_with(eh3d_phoenix_laser::grblport::CODE_VERIFY)
                 && !e.starts_with(eh3d_phoenix_laser::rotary::CODE_ROTARY)
-                && is_usage(&e);
+                && is_usage(&without_typed_words(&e, &typed));
             ExitCode::from(if wrong_use { 2 } else { 1 })
         }
     }
@@ -4452,6 +4525,7 @@ fn main() -> ExitCode {
 /// Whether an error is a wrong use of the command line (an unknown command or option, a value that does not make sense, options that cannot go together or
 /// something a command needs that is missing), which ends with 2; every other error is a failure of the work or a check that did not pass, which ends with 1.
 fn is_usage(message: &str) -> bool {
+    // (see `without_typed_words` for what is taken out of the message before)
     const USAGE: [&str; 14] = [
         "unknown ",
         "(see help)",
@@ -4469,4 +4543,12 @@ fn is_usage(message: &str) -> bool {
         "is an option of",
     ];
     USAGE.iter().any(|m| message.contains(m))
+}
+
+/// The message without what the person typed that would pass for words of a wrong use: a file whose name says `is needed` does not make a failure to read it one.
+fn without_typed_words(message: &str, typed: &[String]) -> String {
+    typed
+        .iter()
+        .filter(|a| !a.starts_with("--") && is_usage(a))
+        .fold(message.to_string(), |said, a| said.replace(a.as_str(), ""))
 }

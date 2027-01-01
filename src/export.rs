@@ -204,12 +204,19 @@ fn aci_of(hex: &str) -> Option<u8> {
 
 /// The drawing as a DXF of release 12 (ASCII): millimetres, the y axis up.
 pub fn to_dxf(d: &Drawing) -> String {
-    let mut names: Vec<String> = Vec::new();
+    // the old form of DXF holds few characters and 31 of them: two layers that come out the same are numbered apart
+    let mut given: Vec<(&str, String)> = Vec::new();
     for l in layers(d) {
-        let n = dxf_layer(l);
-        if !names.contains(&n) {
-            names.push(n);
+        let base = dxf_layer(l);
+        let mut name = base.clone();
+        let mut n = 2;
+        while given.iter().any(|(_, g)| g.eq_ignore_ascii_case(&name)) {
+            let tail = format!("_{n}");
+            let head: String = base.chars().take(31 - tail.len()).collect();
+            name = format!("{head}{tail}");
+            n += 1;
         }
+        given.push((l, name));
     }
     let mut out = String::new();
     let mut group = |code: i32, value: &str| {
@@ -237,8 +244,8 @@ pub fn to_dxf(d: &Drawing) -> String {
     group(0, "ENDTAB");
     group(0, "TABLE");
     group(2, "LAYER");
-    group(70, &names.len().to_string());
-    for n in &names {
+    group(70, &given.len().to_string());
+    for (_, n) in &given {
         group(0, "LAYER");
         group(2, n);
         group(70, "0");
@@ -250,7 +257,11 @@ pub fn to_dxf(d: &Drawing) -> String {
     group(0, "SECTION");
     group(2, "ENTITIES");
     for s in d.shapes.iter().filter(|s| s.pts.len() >= 2) {
-        let layer = dxf_layer(layer_of(s));
+        let of = layer_of(s);
+        let layer = given
+            .iter()
+            .find(|(l, _)| *l == of)
+            .map_or_else(|| dxf_layer(of), |(_, n)| n.clone());
         let hex = hex_of(s);
         group(0, "POLYLINE");
         group(8, &layer);
@@ -455,12 +466,17 @@ mod tests {
         let d = drawing(vec![shape("a b", None, &[(0.0, 0.0), (1.0, 0.0)], false)]);
         let dxf = to_dxf(&d);
         assert!(dxf.contains("2\na_b\n") && dxf.contains("8\na_b\n"));
-        // two names that become the same name are one layer in the table
+        // two names that become the same name stay two layers, the second one numbered
         let two = drawing(vec![
             shape("a b", None, &[(0.0, 0.0), (1.0, 0.0)], false),
             shape("a/b", None, &[(0.0, 1.0), (1.0, 1.0)], false),
         ]);
-        assert!(to_dxf(&two).contains("2\nLAYER\n70\n1\n"));
+        let dxf = to_dxf(&two);
+        assert!(dxf.contains("2\nLAYER\n70\n2\n"), "{dxf}");
+        assert!(
+            dxf.contains("8\na_b\n") && dxf.contains("8\na_b_2\n"),
+            "{dxf}"
+        );
     }
 
     #[test]

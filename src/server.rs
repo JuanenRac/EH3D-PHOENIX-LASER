@@ -45,6 +45,8 @@ const LOST_WAIT: u32 = 10;
 const STOP_WATCH_MS: u64 = 10;
 /// The longest the first attempt of a stop may take, in seconds (less when `server_timeout_s` is less). Each attempt that fails doubles it, up to `server_timeout_s`.
 const STOP_TIMEOUT_S: u64 = 3;
+/// The longest one request of a held test fire may take, in seconds.
+const FIRE_TIMEOUT_S: u64 = 2;
 /// The name this program gives the server when it logs in and when it makes a job: one of the applications the server knows.
 pub const APP: &str = "laser";
 /// The most lines of a program the laser machine of the server takes.
@@ -184,6 +186,14 @@ impl Client {
     fn connect_for_stop(&self, failed: u32) -> Conn {
         let mut link = self.link.clone();
         link.server_timeout_s = link.server_timeout_s.min(STOP_TIMEOUT_S << failed.min(6));
+        link.server_retries = 0;
+        self.connect_with(link)
+    }
+
+    /// The connection the pulses of a held test fire go over: a short wait and one try, so that nothing is lit long after it was asked for.
+    pub(crate) fn connect_for_fire(&self) -> Conn {
+        let mut link = self.link.clone();
+        link.server_timeout_s = link.server_timeout_s.min(FIRE_TIMEOUT_S);
         link.server_retries = 0;
         self.connect_with(link)
     }
@@ -391,6 +401,8 @@ pub struct MachineInfo {
     /// The live adjustment as the machine says it; `None` when the machine says nothing of it, which is a server older than the adjustment (and older than the `laser_mode` the vector job
     /// sends, which the same releases take).
     pub live_adjust: Option<LiveAdjust>,
+    /// Whether the jobs of the machine go to its real controller (`Some(true)`) or are simulated (`Some(false)`); `None` when the server does not say.
+    pub to_controller: Option<bool>,
 }
 
 impl MachineInfo {
@@ -417,6 +429,10 @@ impl MachineInfo {
                     job: l.get("job").and_then(Json::as_str).map(str::to_string),
                     bounds: l.get("bounds").and_then(AdjustBounds::from_json),
                 }),
+            to_controller: detail
+                .and_then(|d| d.get("grbl_jobs"))
+                .and_then(|g| g.get("to_controller"))
+                .and_then(Json::as_bool),
         }
     }
 }
@@ -751,6 +767,32 @@ fn cap_name(s: &Settings) -> String {
     }
 }
 
+/// How far (mm, in x and in y) the work of a path of a layer goes past its points, from what the operations ask the server to add: half the kerf outwards and the run-up of a hatch.
+fn added_by_the_server(job: &VectorJob, layer: &str, closed: bool) -> (f64, f64) {
+    job.ops
+        .iter()
+        .filter(|o| closed && o.layer == layer)
+        .filter_map(|o| o.shape)
+        .fold((0.0_f64, 0.0_f64), |(x, y), shape| match shape {
+            Shape::Kerf { mm, side } if side != "inside" => (x.max(mm / 2.0), y.max(mm / 2.0)),
+            Shape::Kerf { .. } => (x, y),
+            Shape::Hatch {
+                angle_deg,
+                cross,
+                overscan_mm,
+                ..
+            } => {
+                let (sin, cos) = angle_deg.to_radians().sin_cos();
+                let (mut along_x, mut along_y) = (cos.abs(), sin.abs());
+                if cross {
+                    let widest = along_x.max(along_y);
+                    (along_x, along_y) = (widest, widest);
+                }
+                (x.max(overscan_mm * along_x), y.max(overscan_mm * along_y))
+            }
+        })
+}
+
 /// What a vector job is checked against before it leaves, as a program is: the limit of power and of speed of the machine of the settings and the bed. A job that does not pass is not sent.
 pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), String> {
     let m = &s.machine;
@@ -807,6 +849,24 @@ pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), Str
             problems.push(format!(
                 "{outside} points are outside of the bed ({bx} x {by} mm)"
             ));
+        } else {
+            // what the server adds to the shapes (the kerf, the run-up of a hatch) has to fit on the bed too
+            let past = job
+                .paths
+                .iter()
+                .flat_map(|p| {
+                    let (mx, my) = added_by_the_server(job, &p.layer, p.closed);
+                    p.points.iter().map(move |q| (*q, mx, my))
+                })
+                .filter(|(q, mx, my)| {
+                    q.0 - mx < 0.0 || q.1 - my < 0.0 || q.0 + mx > bx || q.1 + my > by
+                })
+                .count();
+            if past > 0 {
+                problems.push(format!(
+                    "{past} points go outside of the bed ({bx} x {by} mm) once the kerf and the run-up that the server adds are counted"
+                ));
+            }
         }
     }
     if job.points() > MAX_VECTOR_POINTS {
@@ -818,6 +878,22 @@ pub fn check_vector_before_send(job: &VectorJob, s: &Settings) -> Result<(), Str
             .map(|p| (p.layer.as_str(), p.points.as_slice(), p.closed)),
         &s.zones,
     ));
+    // the kerf and the run-up that the server adds have to stay out of the forbidden zones too
+    for z in &s.zones {
+        let reached = job.paths.iter().find(|p| {
+            let (mx, my) = added_by_the_server(job, &p.layer, p.closed);
+            let mut wider = z.clone();
+            wider.margin_mm += mx.max(my);
+            wider.hits_path(&p.points, p.closed) && !z.hits_path(&p.points, p.closed)
+        });
+        if let Some(p) = reached {
+            problems.push(format!(
+                "the layer {} reaches the forbidden zone {} once the kerf and the run-up that the server adds are counted",
+                cut::comment_text(&p.layer),
+                z.describe()
+            ));
+        }
+    }
     problems.extend(s.interlocks.problems());
     if problems.is_empty() {
         Ok(())
@@ -1056,9 +1132,59 @@ pub fn adjust_allowed(
     }
 }
 
+/// The code of a job whose machine has its head elsewhere than where the job was analysed from.
+const POSITION_CHANGED: &str = "laser_position_changed";
+
+/// The sentence of that code, used while the catalog of the suite this program is built with does not have it.
+fn position_changed_words(lang: sc::Lang) -> &'static str {
+    match lang {
+        sc::Lang::En => "The laser head is not where it was when the job was analysed. Nothing was sent; prepare the job again.",
+        sc::Lang::Es => "El cabezal del láser no está donde estaba al analizar el trabajo. No se ha enviado nada; vuelve a preparar el trabajo.",
+        sc::Lang::It => "La testa laser non è dove si trovava quando il lavoro è stato analizzato. Non è stato inviato nulla; prepara di nuovo il lavoro.",
+        sc::Lang::De => "Der Laserkopf ist nicht dort, wo er bei der Analyse des Auftrags war. Es wurde nichts gesendet; bereiten Sie den Auftrag erneut vor.",
+        sc::Lang::Fr => "La tête laser n'est pas là où elle était lors de l'analyse de la tâche. Rien n'a été envoyé ; préparez à nouveau la tâche.",
+        sc::Lang::Pt => "A cabeça do laser não está onde estava quando o trabalho foi analisado. Nada foi enviado; prepare o trabalho novamente.",
+        sc::Lang::Zh => "激光头不在分析作业时的位置。没有发送任何内容；请重新准备作业。",
+        sc::Lang::Ja => "レーザーヘッドがジョブを解析したときの位置にありません。何も送信していません。ジョブをもう一度準備してください。",
+    }
+}
+
+/// The message of a job of the server as it is shown. A head found elsewhere just before the job was sent is told by its code at the start of the message: that one is said in the
+/// language of the person, followed by what the server says of the places. Any other message is shown as it comes.
+pub fn job_message(message: &str, lang: sc::Lang) -> String {
+    match message
+        .strip_prefix(POSITION_CHANGED)
+        .and_then(|rest| rest.strip_prefix(':'))
+    {
+        Some(detail) => error_message(
+            &sc::ClientError::Server {
+                status: 409,
+                code: Some(POSITION_CHANGED.to_string()),
+                detail: detail.trim().to_string(),
+            },
+            lang,
+        ),
+        None => message.to_string(),
+    }
+}
+
 /// What a refusal or a failure says to the person, in their language: the text of the code of the server, followed by the detail the server gave when the text does not already hold it.
 pub fn error_message(e: &sc::ClientError, lang: sc::Lang) -> String {
-    let text = e.text(lang);
+    let text = match e {
+        sc::ClientError::Server {
+            code: Some(code),
+            detail,
+            ..
+        } if code == POSITION_CHANGED && sc::lookup(code).is_none() => {
+            let words = position_changed_words(lang);
+            return if detail.is_empty() {
+                words.to_string()
+            } else {
+                format!("{words}: {detail}")
+            };
+        }
+        _ => e.text(lang),
+    };
     match e {
         sc::ClientError::Server { detail, .. } if !detail.is_empty() && !text.contains(detail) => {
             format!("{text}: {detail}")
@@ -1178,6 +1304,8 @@ pub struct Conn {
     approved: Option<String>,
     /// The hash of the job the last send did not start because the server asks for an authorization of it.
     asked: Option<String>,
+    /// For the job of a test fire: the button that has to be held still when the job is started.
+    held: Option<Arc<crate::testfire::Deadman>>,
 }
 
 impl Conn {
@@ -1189,7 +1317,13 @@ impl Conn {
             lang,
             approved: None,
             asked: None,
+            held: None,
         }
+    }
+
+    /// The jobs sent from now on are started only while this button is held.
+    pub(crate) fn start_only_while(&mut self, held: Arc<crate::testfire::Deadman>) {
+        self.held = Some(held);
     }
 
     /// The person was shown the job with this hash and authorised it: the next send authorises and starts that job and no other.
@@ -1205,6 +1339,11 @@ impl Conn {
     /// The state of the link.
     pub fn link(&self) -> Link {
         self.inner.link()
+    }
+
+    /// The message of a job, in the language of this connection (`job_message`).
+    pub fn job_words(&self, message: &str) -> String {
+        job_message(message, self.lang)
     }
 
     fn fail(&self, e: &sc::ClientError) -> Failure {
@@ -1290,6 +1429,9 @@ impl Conn {
                     .map(|_| ())
                 })
                 .and_then(|()| {
+                    if self.held.as_ref().is_some_and(|h| !h.held()) {
+                        return Err(Failure::plain(crate::testfire::NOT_STARTED));
+                    }
                     let path = format!("/api/v1/work/jobs/{id}/start");
                     match self.inner.request("POST", &path, None) {
                         Ok(reply) => Ok(Json::parse(&reply.body).unwrap_or(Json::Null)),
@@ -1525,6 +1667,35 @@ impl Drop for MachineStop {
     }
 }
 
+/// One look at the machine, made on a thread of its own so that a screen does not wait for it.
+pub struct MachineLook {
+    answer: Arc<Mutex<Option<Result<MachineInfo, String>>>>,
+}
+
+impl MachineLook {
+    pub fn start(client: &Client) -> MachineLook {
+        MachineLook::start_over(client.connect())
+    }
+
+    /// As `start`, over a connection made by the caller.
+    pub fn start_over(mut conn: Conn) -> MachineLook {
+        let answer = Arc::new(Mutex::new(None));
+        let out = answer.clone();
+        thread::spawn(move || {
+            let seen = conn.machine().map_err(|why| why.text);
+            if let Ok(mut held) = out.lock() {
+                *held = Some(seen);
+            }
+        });
+        MachineLook { answer }
+    }
+
+    /// `None` while the server has not answered.
+    pub fn answer(&self) -> Option<Result<MachineInfo, String>> {
+        self.answer.lock().ok().and_then(|a| a.clone())
+    }
+}
+
 /// What the operator can tell a job on the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
@@ -1583,6 +1754,12 @@ type Reconnect = Box<dyn Fn() -> Conn + Send + Sync>;
 /// Makes the connection one attempt of a stop goes over, from the number of attempts that already failed.
 type StopConnect = Box<dyn Fn(u32) -> Conn + Send>;
 
+/// What a follower begins with: a program to send as a new job, or a job that is on the server already.
+enum Task {
+    Send { name: String, gcode: String },
+    Attach(String),
+}
+
 /// A job on the server and the thread that follows it. The stop has a thread and a connection of its own, so that it does not wait for a reading or an order that hangs.
 pub struct Follow {
     shared: Arc<Mutex<Snapshot>>,
@@ -1600,9 +1777,28 @@ impl Follow {
             client.connect(),
             Some(Box::new(move || again.connect())),
             Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
-            name.to_string(),
-            gcode.to_string(),
+            Task::Send {
+                name: name.to_string(),
+                gcode: gcode.to_string(),
+            },
         )
+    }
+
+    /// Follows a job that is on the server already, whoever started it: nothing is sent, and it can be held and stopped like one sent from here.
+    pub fn attach(client: &Client, id: &str) -> Follow {
+        let again = client.clone();
+        let stopper = client.clone();
+        Follow::spawn_with(
+            client.connect(),
+            Some(Box::new(move || again.connect())),
+            Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
+            Task::Attach(id.to_string()),
+        )
+    }
+
+    /// As `attach`, over a connection already made (see `start_over`).
+    pub fn attach_over(conn: Conn, id: String) -> Follow {
+        Follow::spawn_with(conn, None, None, Task::Attach(id))
     }
 
     /// As `start`, for a job the person authorised: the server is told their authorization of this hash before the start.
@@ -1615,14 +1811,16 @@ impl Follow {
             conn,
             Some(Box::new(move || again.connect())),
             Some(Box::new(move |failed| stopper.connect_for_stop(failed))),
-            name.to_string(),
-            gcode.to_string(),
+            Task::Send {
+                name: name.to_string(),
+                gcode: gcode.to_string(),
+            },
         )
     }
 
     /// As `start`, over a connection already made. It is the only one there is: the stop goes over it, after the request that is on the way.
     pub fn start_over(conn: Conn, name: String, gcode: String) -> Follow {
-        Follow::spawn_with(conn, None, None, name, gcode)
+        Follow::spawn_with(conn, None, None, Task::Send { name, gcode })
     }
 
     /// As `start`, over connections made by the caller, for the tests.
@@ -1633,22 +1831,21 @@ impl Follow {
             .clone()
             .map(|a| -> StopConnect { Box::new(move |_| a()) });
         let again = again.map(|a| -> Reconnect { Box::new(move || a()) });
-        Follow::spawn_with(conn, again, stop_over, name, gcode)
+        Follow::spawn_with(conn, again, stop_over, Task::Send { name, gcode })
     }
 
     fn spawn_with(
         conn: Conn,
         again: Option<Reconnect>,
         stop_over: Option<StopConnect>,
-        name: String,
-        gcode: String,
+        task: Task,
     ) -> Follow {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let detach = Arc::new(AtomicBool::new(false));
         let (s, a, d) = (shared.clone(), stop.clone(), detach.clone());
-        thread::spawn(move || follow(conn, again, stop_over, &name, &gcode, &s, &rx, &a, &d));
+        thread::spawn(move || follow(conn, again, stop_over, &task, &s, &rx, &a, &d));
         Follow {
             shared,
             orders,
@@ -1807,14 +2004,17 @@ fn follow(
     mut conn: Conn,
     again: Option<Reconnect>,
     stop_over: Option<StopConnect>,
-    name: &str,
-    gcode: &str,
+    task: &Task,
     shared: &Arc<Mutex<Snapshot>>,
     orders: &Receiver<Command>,
     stop: &Arc<AtomicBool>,
     detach: &Arc<AtomicBool>,
 ) {
-    let mut info = match conn.send(name, gcode) {
+    let begun = match task {
+        Task::Send { name, gcode } => conn.send(name, gcode),
+        Task::Attach(id) => conn.job(id),
+    };
+    let mut info = match begun {
         Ok(i) => i,
         Err(why) => {
             set(shared, |s| {
@@ -1827,9 +2027,12 @@ fn follow(
         }
     };
     let id = info.id.clone();
+    let ended = info.finished();
     set(shared, |s| {
         s.info = Some(info.clone());
         s.link = Some(conn.link());
+        // a job that was taken up may have ended before the first reading
+        s.over = ended && matches!(task, Task::Attach(_));
     });
     // without a connection of its own the stop is sent by this thread
     let stops_here = stop_over.is_none();
@@ -1948,6 +2151,10 @@ pub mod sim {
         state: &'static str,
         done: u64,
         total: u64,
+        /// A job of the kind `test_fire`: the percent of power and the seconds.
+        fire: Option<(f64, f64)>,
+        /// The start waits for the authorization of the hash.
+        locked: bool,
     }
 
     struct State {
@@ -1972,9 +2179,16 @@ pub mod sim {
         seen: Vec<String>,
         bodies: Vec<String>,
         fires: Vec<(f64, f64)>,
+        /// `Some`: the machine says whether its jobs go to a real controller.
+        to_controller: Option<bool>,
         /// The next test fires are answered as not done.
         misfires: bool,
+        /// The jobs go to the real controller: each has a hash that has to be authorised, and a test fire is a job.
+        authorizes: bool,
     }
+
+    /// The hash the stand-in gives every job of a machine that asks for an authorization.
+    pub const JOB_HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     /// The server in memory. Clones share the same state, so a test keeps one to look at and gives the other to the client.
     #[derive(Clone)]
@@ -2024,6 +2238,8 @@ pub mod sim {
                 bodies: Vec::new(),
                 fires: Vec::new(),
                 misfires: false,
+                authorizes: false,
+                to_controller: None,
             })))
         }
 
@@ -2051,6 +2267,13 @@ pub mod sim {
             self.state().fires.clone()
         }
 
+        /// Makes the machine one whose jobs go to its real controller: a job has a hash and starts only after it is authorised, and a test fire is taken only as a job.
+        pub fn ask_authorizations(&self) {
+            let mut st = self.state();
+            st.authorizes = true;
+            st.to_controller = Some(true);
+        }
+
         /// Makes the server answer a test fire as one it did not do.
         pub fn misfire(&self) {
             self.state().misfires = true;
@@ -2074,6 +2297,11 @@ pub mod sim {
         /// Says in the detail of the machine that it takes a kerf and a hatch.
         pub fn take_shape(&self) {
             self.state().shape = true;
+        }
+
+        /// Makes the machine say whether its jobs go to a real controller.
+        pub fn jobs_go_to_controller(&self, real: bool) {
+            self.state().to_controller = Some(real);
         }
 
         /// Turns the adjustment of a job that runs on, with the most power and the least speed the server allows (its defaults are 100 and 100).
@@ -2142,10 +2370,13 @@ pub mod sim {
                         format!(",\"live_adjust\":{{\"enabled\":{on},\"job\":{job},\"bounds\":{bounds}}}")
                     }
                 };
+                let real = st.to_controller.map_or(String::new(), |real| {
+                    format!(",\"grbl_jobs\":{{\"to_controller\":{real}}}")
+                });
                 return answer(
                     200,
                     format!(
-                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{},\"vector_shape\":{}{live}}}}}",
+                        "{{\"id\":{},\"name\":\"Laser\",\"plugin\":\"laser\",\"state\":\"{}\",\"detail\":{{\"estop_latched\":{},\"beam_on\":false,\"vector_bridges\":{},\"vector_shape\":{}{live}{real}}}}}",
                         quote(&machine),
                         if busy { "busy" } else { "idle" },
                         st.latched,
@@ -2245,6 +2476,13 @@ pub mod sim {
                 if st.latched {
                     return refusal(409, "laser_estop_latched", "the machine is latched");
                 }
+                if st.authorizes {
+                    return refusal(
+                        422,
+                        "bad_plugin_request",
+                        "a test fire goes as a job ({\"kind\": \"test_fire\"})",
+                    );
+                }
                 if st
                     .jobs
                     .iter()
@@ -2289,51 +2527,59 @@ pub mod sim {
                     return refusal(409, "laser_estop_latched", "the machine is latched");
                 }
                 let inner = request.get("request");
-                let total =
-                    if inner.and_then(|r| r.get("kind")).and_then(Json::as_str) == Some("vector") {
-                        let list = |k: &str| {
-                            inner
-                                .and_then(|r| r.get(k))
-                                .and_then(Json::as_array)
-                                .unwrap_or_default()
-                        };
-                        let (paths, ops) = (list("paths"), list("operations"));
-                        let covered = paths.iter().all(|p| {
-                            let layer = p.get("layer").and_then(Json::as_str);
-                            layer.is_some()
-                                && ops
-                                    .iter()
-                                    .any(|o| o.get("layer").and_then(Json::as_str) == layer)
-                        });
-                        if paths.is_empty() || ops.is_empty() || !covered {
-                            return refusal(
-                                422,
-                                "bad_operation",
-                                "every path has an operation for its layer",
-                            );
-                        }
-                        paths
-                            .iter()
-                            .map(|p| {
-                                p.get("points")
-                                    .and_then(Json::as_array)
-                                    .map_or(0, <[Json]>::len) as u64
-                            })
-                            .sum()
-                    } else {
-                        let text = inner
-                            .and_then(|r| r.get("text"))
-                            .and_then(Json::as_str)
-                            .unwrap_or("");
-                        if text.is_empty() {
-                            return refusal(
-                                400,
-                                "bad_request",
-                                "a gcode request has the program in `text`",
-                            );
-                        }
-                        text.lines().count() as u64
+                let kind = inner.and_then(|r| r.get("kind")).and_then(Json::as_str);
+                let number = |k: &str| match inner.and_then(|r| r.get(k)) {
+                    Some(Json::Num(n)) => *n,
+                    _ => 0.0,
+                };
+                let fire =
+                    (kind == Some("test_fire")).then(|| (number("power_pct"), number("seconds")));
+                let total = if fire.is_some() {
+                    2
+                } else if kind == Some("vector") {
+                    let list = |k: &str| {
+                        inner
+                            .and_then(|r| r.get(k))
+                            .and_then(Json::as_array)
+                            .unwrap_or_default()
                     };
+                    let (paths, ops) = (list("paths"), list("operations"));
+                    let covered = paths.iter().all(|p| {
+                        let layer = p.get("layer").and_then(Json::as_str);
+                        layer.is_some()
+                            && ops
+                                .iter()
+                                .any(|o| o.get("layer").and_then(Json::as_str) == layer)
+                    });
+                    if paths.is_empty() || ops.is_empty() || !covered {
+                        return refusal(
+                            422,
+                            "bad_operation",
+                            "every path has an operation for its layer",
+                        );
+                    }
+                    paths
+                        .iter()
+                        .map(|p| {
+                            p.get("points")
+                                .and_then(Json::as_array)
+                                .map_or(0, <[Json]>::len) as u64
+                        })
+                        .sum()
+                } else {
+                    let text = inner
+                        .and_then(|r| r.get("text"))
+                        .and_then(Json::as_str)
+                        .unwrap_or("");
+                    if text.is_empty() {
+                        return refusal(
+                            400,
+                            "bad_request",
+                            "a gcode request has the program in `text`",
+                        );
+                    }
+                    text.lines().count() as u64
+                };
                 let id = format!("w-{}", st.next);
                 st.next += 1;
                 let job = SimJob {
@@ -2341,8 +2587,13 @@ pub mod sim {
                     state: "queued",
                     done: 0,
                     total,
+                    fire,
+                    locked: st.authorizes,
                 };
-                let json = job_json(&machine, &job);
+                let mut json = job_json(&machine, &job);
+                if st.authorizes {
+                    json = json.replacen('{', &format!("{{\"toolpath_sha256\":\"{JOB_HASH}\","), 1);
+                }
                 st.jobs.push(job);
                 return answer(201, json);
             }
@@ -2355,6 +2606,7 @@ pub mod sim {
                 return refusal(404, "unknown_job", "");
             };
             let mut started = false;
+            let mut fired = None;
             match (method, verb) {
                 ("GET", "") => {
                     // a running job goes half of its way at each reading
@@ -2366,10 +2618,15 @@ pub mod sim {
                         }
                     }
                 }
+                ("POST", "authorize") if job.state == "queued" => job.locked = false,
                 ("POST", "start") if job.state == "queued" => {
                     if latched {
                         return refusal(409, "laser_estop_latched", "the machine is latched");
                     }
+                    if job.locked {
+                        return refusal(409, "authorization_required", "");
+                    }
+                    fired = job.fire;
                     job.state = "running";
                     started = true;
                 }
@@ -2388,6 +2645,9 @@ pub mod sim {
                 _ => return refusal(404, "not_found", ""),
             }
             let json = job_json(&machine, job);
+            if let Some(shot) = fired {
+                st.fires.push(shot);
+            }
             if started {
                 // the adjustment of a job goes back to what it was planned with when the next one starts
                 st.pct = (100.0, 100.0);
@@ -3347,6 +3607,31 @@ mod tests {
         sc::Lang::Zh,
         sc::Lang::Ja,
     ];
+
+    #[test]
+    fn a_head_found_elsewhere_is_told_in_each_language_when_refused_and_in_the_message_of_the_job()
+    {
+        let mut texts = Vec::new();
+        for lang in ALL_LANGS {
+            let refusal = error_message(&refused(POSITION_CHANGED, "X 1 Y 2"), lang);
+            assert!(
+                !refusal.contains(POSITION_CHANGED) && refusal.contains("X 1 Y 2"),
+                "{refusal}"
+            );
+            assert_eq!(
+                job_message("laser_position_changed: X 1 Y 2", lang),
+                refusal
+            );
+            texts.push(refusal);
+        }
+        texts.sort();
+        texts.dedup();
+        assert_eq!(texts.len(), 8);
+        assert_eq!(
+            job_message("the controller did not answer", sc::Lang::Es),
+            "the controller did not answer"
+        );
+    }
 
     #[test]
     fn the_refusals_of_the_laser_machine_are_told_in_each_of_the_eight_languages() {

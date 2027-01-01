@@ -613,13 +613,18 @@ impl App {
                             W_SLOW_WARN
                         };
                         ui.label(RichText::new(warn.get(vl)).color(DANGER).strong());
+                        // the words say what is being confirmed: more power or less speed
+                        let (confirm, confirmed) = if v.raises() {
+                            (W_CONFIRM_RAISE, W_CONFIRMED)
+                        } else {
+                            (W_CONFIRM_SLOW, W_CONFIRMED_SLOW)
+                        };
                         if self.win.live_confirmed() {
-                            ui.label(RichText::new(W_CONFIRMED.get(vl)).color(OK));
+                            ui.label(RichText::new(confirmed.get(vl)).color(OK));
                         } else {
                             can_send = false;
                             can_write = can_write && !v.raises();
-                            if panel_button(ui, Glyph::Frame, Tint::Amber, W_CONFIRM_RAISE.get(vl))
-                            {
+                            if panel_button(ui, Glyph::Frame, Tint::Amber, confirm.get(vl)) {
                                 self.win.live_confirm();
                             }
                         }
@@ -1236,6 +1241,26 @@ const W_CONFIRMED: Word = Text8([
     "已确认这些百分比的提高。",
     "この割合での引き上げを確認済み。",
 ]);
+const W_CONFIRM_SLOW: Word = Text8([
+    "I confirm the slower head",
+    "Confirmo el cabezal más lento",
+    "Confermo la testa più lenta",
+    "Ich bestätige den langsameren Kopf",
+    "Je confirme la tête plus lente",
+    "Confirmo a cabeça mais lenta",
+    "确认降低速度",
+    "ヘッドの減速を確認",
+]);
+const W_CONFIRMED_SLOW: Word = Text8([
+    "Slower head confirmed for these percents.",
+    "Cabezal más lento confirmado para estos porcentajes.",
+    "Testa più lenta confermata per queste percentuali.",
+    "Langsamerer Kopf für diese Prozente bestätigt.",
+    "Tête plus lente confirmée pour ces pourcentages.",
+    "Cabeça mais lenta confirmada para estas percentagens.",
+    "已确认这些百分比下的降速。",
+    "この割合での減速を確認済み。",
+]);
 const W_WRITE_LIVE: Word = Text8([
     "Write into the layer",
     "Escribir en la capa",
@@ -1529,6 +1554,8 @@ mod tests {
         W_RAISE_WARN,
         W_CONFIRM_RAISE,
         W_CONFIRMED,
+        W_CONFIRM_SLOW,
+        W_CONFIRMED_SLOW,
         W_WRITE_LIVE,
         W_WHO,
         W_NOTE,

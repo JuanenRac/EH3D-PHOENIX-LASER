@@ -165,6 +165,28 @@ impl Target {
     }
 }
 
+/// A target as the head of its section: a `/` of the layer is written `\/`, so that it is not taken for the one before the label.
+fn book_name(t: &Target) -> String {
+    let layer = t.layer.replace('/', "\\/");
+    if t.label.is_empty() {
+        layer
+    } else {
+        format!("{layer}/{}", t.label)
+    }
+}
+
+/// The layer and the label of the head of a binding: they part at the first `/` that is not written `\/`.
+fn split_name(name: &str) -> (String, &str) {
+    let mut before = ' ';
+    for (i, c) in name.char_indices() {
+        if c == '/' && before != '\\' {
+            return (name[..i].replace("\\/", "/"), &name[i + 1..]);
+        }
+        before = c;
+    }
+    (name.replace("\\/", "/"), "")
+}
+
 /// A preset given to a target, by copy (`linked` is false) or by link.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Binding {
@@ -368,7 +390,7 @@ impl Book {
         for b in &self.bindings {
             out.push_str(&format!(
                 "\n[bind {}]\npreset = {}\nlinked = {}\n",
-                b.target.name(),
+                book_name(&b.target),
                 b.preset,
                 if b.linked { "on" } else { "off" }
             ));
@@ -442,7 +464,8 @@ impl Book {
                     book.add(p).map_err(|e| format!("line {line}: {e}"))
                 }
                 Sec::Bind(kv, name, line) => {
-                    let (layer, label) = name.split_once('/').unwrap_or((name.as_str(), ""));
+                    let (layer, label) = split_name(&name);
+                    let layer = layer.as_str();
                     if layer.trim().is_empty() {
                         return Err(format!("line {line}: a binding names a layer"));
                     }

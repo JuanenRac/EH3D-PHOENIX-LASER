@@ -22,7 +22,7 @@ The menu File of the window opens, saves, imports, takes and extracts an `.eh3d`
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 291 requirements: 244 implemented, 43 prototype, 4 planned and 0 validated. By progress: 244 done, 43 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 297 requirements: 246 implemented, 47 prototype, 4 planned and 0 validated. By progress: 246 done, 47 partial, 0 pending and 4 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -32,13 +32,13 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 
 ## What it needs from other repositories
 
-* EH3D-COMMON: the docking frame, the server client, the image reader and the project container. The workflows take its tag v0.3.7.
+* EH3D-COMMON: the docking frame, the server client, the image reader and the project container. The workflows take the release tag named in `.github/workflows/rust.yml`.
 * EH3D-SERVER: the laser plugin that receives the jobs.
 * A real laser, a material and a person at the machine, for every proof that a check cannot give.
 
 ## Known technical debt and omitted tests
 
-* 1600 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
+* 1648 tests (`#[test]` lines of `src/` and `tests/`; nine of them keep this register true), all on a computer, with fixed seeds where chance is involved.
 * Nothing has been burnt: the checks read the program as text and the server is a stand-in.
 * The window has not been looked at on a screen by a person.
 * The QR code and the barcode are read back by readers of the program's own; no scanner has read a burnt symbol.

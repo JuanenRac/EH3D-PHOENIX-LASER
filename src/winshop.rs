@@ -618,6 +618,17 @@ impl Window {
         }
     }
 
+    /// The answer that keeps both: what comes in is added under a name of its own.
+    pub fn merge_keep_both(&mut self) -> bool {
+        let Some((other, _)) = self.shop.merge_pending.clone() else {
+            return false;
+        };
+        match self.try_merge(&other, OnClash::KeepBoth) {
+            Ok(done) => done,
+            Err(e) => self.refused(e),
+        }
+    }
+
     pub fn merge_cancel(&mut self) {
         if self.shop.merge_pending.take().is_some() {
             self.status = Status::Ready;

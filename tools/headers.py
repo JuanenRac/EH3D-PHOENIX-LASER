@@ -17,6 +17,7 @@ check runs in `tools/ci_validate.py` of a repository that has this tool.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +69,26 @@ def needs(text: str) -> bool:
     return not any(word in head for word in GENERATED)
 
 
+def misnamed(text: str, repo: str, name: str, mark: str) -> bool:
+    """A line `<mark> REPO - path` of the head that names another repository or another file."""
+    for line in text.splitlines()[:12]:
+        start = f"{mark} "
+        if not line.startswith(start):
+            continue
+        left, dash, right = line[len(start):].strip().partition(" - ")
+        if dash and left.startswith("EH3D-") and " " not in left and "/" in right and " " not in right:
+            return left != repo or right != name
+    return False
+
+
+def repo_name(root: Path) -> str:
+    """The name the manifest gives, so that a clone in a folder of another name is judged the same."""
+    try:
+        return str(json.loads((root / "eh3d.project.json").read_text(encoding="utf-8"))["name"])
+    except (OSError, ValueError, KeyError):
+        return root.name
+
+
 def header(repo: str, name: str, mark: str) -> str:
     lines = [RULE, f"{repo} - {name}", AUTHOR, LICENCE, RULE]
     return "".join(f"{mark} {line}\n" for line in lines)
@@ -111,9 +132,23 @@ def missing(root: Path) -> list[str]:
     return out
 
 
+def wrong_names(root: Path) -> list[str]:
+    repo = repo_name(root)
+    out = []
+    for name in candidates(root):
+        try:
+            text = (root / name).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if misnamed(text, repo, name, style(name) or "//"):
+            out.append(name)
+    return out
+
+
 def run_in_ci(root: Path) -> list[str]:
     """The problems for tools/ci_validate.py: one line per code file without the header."""
-    return [f"{name} has no header of authorship with the mail of the author: run tools/headers.py --write" for name in missing(root)]
+    absent = [f"{name} has no header of authorship with the mail of the author: run tools/headers.py --write" for name in missing(root)]
+    return absent + [f"{name}: the header names another repository or another file" for name in wrong_names(root)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -122,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=str(ROOT), help="the repository (default: the one of this tool)")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
-    repo = root.name
+    repo = repo_name(root)
     files = missing(root)
     if args.write:
         for name in files:
@@ -133,8 +168,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     for name in files:
         print(f"  no header of authorship: {name}")
-    print(f"HEADERS={'PASS' if not files else 'FAIL'} missing={len(files)}")
-    return 0 if not files else 1
+    wrong = wrong_names(root)
+    for name in wrong:
+        print(f"  the header names another repository or file: {name}")
+    print(f"HEADERS={'PASS' if not files and not wrong else 'FAIL'} missing={len(files)} wrong={len(wrong)}")
+    return 0 if not files and not wrong else 1
 
 
 if __name__ == "__main__":

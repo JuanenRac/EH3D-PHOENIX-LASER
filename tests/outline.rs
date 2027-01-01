@@ -122,7 +122,7 @@ fn the_offset_decides_whether_two_shapes_have_one_line_or_two() {
     let (code, stdout, stderr) = run(&["outline", &input, &out, "--offset", "1.5"]);
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains("joined into 1 outline(s)"), "{stdout}");
-    let (code, stdout, stderr) = run(&["outline", &input, &out, "--offset", "0.5"]);
+    let (code, stdout, stderr) = run(&["outline", &input, &out, "--offset", "0.5", "--replace"]);
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains("joined into 2 outline(s)"), "{stdout}");
 }

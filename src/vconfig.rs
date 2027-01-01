@@ -943,6 +943,48 @@ impl SendSettings {
     }
 }
 
+/// The test fire of the window (`[test_fire]`): the button that lights the laser at a low power, to find the focus or to place the work, only while it is held. Off unless the file of the
+/// person says otherwise, and an `.eh3d` project cannot turn it on or raise any of its values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TestFireSettings {
+    /// The window shows the button.
+    pub button: bool,
+    /// The power, in percent of full power (0.001 to 10). The limits of the machine, of `[send]` and of the server still hold over it.
+    pub power_percent: f64,
+    /// The length of each pulse (s, 0.01 to 1). The button is held by sending one pulse after another, so this is the longest the beam stays on once the button is let go or the link is lost.
+    pub pulse_s: f64,
+    /// The longest one press lasts (s, 0.5 to 10), whatever the button says.
+    pub max_hold_s: f64,
+}
+
+impl Default for TestFireSettings {
+    fn default() -> Self {
+        TestFireSettings {
+            button: false,
+            power_percent: 1.0,
+            pulse_s: 0.2,
+            max_hold_s: 5.0,
+        }
+    }
+}
+
+impl TestFireSettings {
+    pub fn validate(&self) -> Result<(), String> {
+        for (name, v, lo, hi) in [
+            ("power_percent", self.power_percent, 0.001, 10.0),
+            ("pulse_s", self.pulse_s, 0.01, 1.0),
+            ("max_hold_s", self.max_hold_s, 0.5, 10.0),
+        ] {
+            if !(v.is_finite() && (lo..=hi).contains(&v)) {
+                return Err(format!(
+                    "[test_fire] {name} is {v}: it must be from {lo} to {hi}"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The speeds a serial port of a controller can be opened at.
 pub const SERIAL_BAUDS: [u32; 9] = [
     9600, 19200, 38400, 57600, 115200, 230400, 250000, 460800, 921600,
@@ -1356,6 +1398,8 @@ pub struct Settings {
     pub server: ServerSettings,
     /// What is held back before something is sent to the server (`[send]`).
     pub send: SendSettings,
+    /// The test fire of the window (`[test_fire]`).
+    pub test_fire: TestFireSettings,
     /// The journal noted on its own after a program is written or sent (`[journal]`).
     pub journal: JournalSettings,
     /// The file of the macros of the person (`[macros] file`; empty: none).
@@ -1423,6 +1467,7 @@ impl Default for Settings {
             camera: crate::camera::Board::default(),
             server: ServerSettings::default(),
             send: SendSettings::default(),
+            test_fire: TestFireSettings::default(),
             macros_file: String::new(),
             presets_book: DEFAULT_BOOK.to_string(),
             journal: JournalSettings::default(),
@@ -1543,6 +1588,7 @@ impl Settings {
         self.marks.validate()?;
         self.server.validate()?;
         self.send.validate()?;
+        self.test_fire.validate()?;
         self.journal.validate()?;
         self.grbl.validate()?;
         self.job.validate()?;
@@ -1956,6 +2002,10 @@ fn set_global(s: &mut Settings, section: &str, key: &str, value: &str) -> Result
                 .map_err(|e| e.to_string())?;
             s.server.server_token_keychain = link.server_token_keychain
         }
+        ("test_fire", "button") => s.test_fire.button = switch(value)?,
+        ("test_fire", "power_percent") => s.test_fire.power_percent = number(value)?,
+        ("test_fire", "pulse_s") => s.test_fire.pulse_s = number(value)?,
+        ("test_fire", "max_hold_s") => s.test_fire.max_hold_s = number(value)?,
         ("text", "max_minutes") => s.text.max_minutes = number(value)?,
         ("text", "mirror") => s.text.mirror = switch(value)?,
         ("text", "align") => {
@@ -2237,7 +2287,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
             let (word, rest) = head.split_once(char::is_whitespace).unwrap_or((head, ""));
             let word = word.to_ascii_lowercase();
             section = match word.as_str() {
-                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "journal" | "macros" | "presets" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
+                "limits" | "read" | "order" | "offset" | "hatch" | "machine" | "frame" | "focus" | "trace" | "tone" | "raster" | "verify" | "paths" | "calibrate" | "text" | "qr" | "barcode" | "marks" | "server" | "send" | "test_fire" | "journal" | "macros" | "presets" | "grbl" | "interlocks" | "camera" | "job" | "live" | "defaults" if rest.trim().is_empty() => word,
                 "layer" if !rest.trim().is_empty() => {
                     named.push(rest.trim().to_lowercase());
                     format!("layer {}", rest.trim().to_lowercase())
@@ -2254,7 +2304,7 @@ fn parse_text(text: &str, mut unknown: Option<&mut Vec<String>>) -> Result<Setti
                     named_subs.push(rest.trim().to_lowercase());
                     format!("sublayer {}", rest.trim().to_lowercase())
                 }
-                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, journal, presets, grbl, interlocks, camera, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
+                _ => return Err(format!("line {line}: '[{head}]' is not a section (limits, read, order, offset, hatch, machine, frame, focus, trace, tone, raster, verify, paths, calibrate, text, qr, barcode, marks, server, send, test_fire, journal, presets, grbl, interlocks, camera, job, live, defaults, layer NAME, sublayer LAYER/LABEL, profile NAME or zone NAME)")),
             };
             continue;
         }

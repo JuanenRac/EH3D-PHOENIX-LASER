@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
 mod busy;
 mod camerapanel;
+mod fire;
 mod glyphs;
 mod leave;
 mod notice;
@@ -138,6 +139,8 @@ struct App {
     notice: notice::Notice,
     /// The question about closing with a stop that has not arrived is on the screen.
     leave_asking: bool,
+    /// Where the button of the test fire that is held was last drawn.
+    fire_rect: Option<Rect>,
     /// The window is closing and no question holds it.
     leaving: bool,
     /// A project that waits for the person to say that it may replace the work of the window.
@@ -192,6 +195,7 @@ impl App {
             camera_picture: None,
             notice: notice::Notice::default(),
             leave_asking: false,
+            fire_rect: None,
             replace_ask: None,
             busy: None,
             leaving: false,
@@ -956,11 +960,19 @@ impl App {
     /// What is done at the start of a frame: a file dropped on the window is opened, and a project is read again when the window
     /// gets the keyboard back, so what another program changed is told.
     fn frame_start(&mut self, ctx: &egui::Context) {
+        // a job is followed by a thread of its own: the window looks at it again soon, whatever is on the screen
+        if self.win.server_active() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        }
         let focused = ctx.input(|i| i.focused);
         if focused && !self.was_focused {
             self.win.suite_refresh();
         }
         self.was_focused = focused;
+        // a window without the keyboard holds no test fire
+        if !focused {
+            self.win.fire_disarm();
+        }
         // the limits of the attachments follow the settings; a file dropped on their panel is attached there
         self.attachments.set_limits(self.win.settings.panel.clone());
         let dropped = self.attachments.take_drop(ctx, crate::window::opens_file);
@@ -1481,7 +1493,7 @@ impl App {
     /// send the program of the window as a job, follow it, hold it and stop it with the emergency stop. It is open when the settings give a server or a job is followed.
     fn server_group(&mut self, ui: &mut egui::Ui) {
         let lang = self.win.lang;
-        let lines = self.win.server_lines();
+        let mut lines = self.win.server_lines();
         let mut pane = self.server_pane.take().unwrap_or_else(|| {
             crate::linkpane::ServerPane::new(&self.win.settings.server, self.win.login.clone())
         });
@@ -1495,9 +1507,16 @@ impl App {
         }
         header.show(ui, |ui| {
             if let Some(action) = eh3d_view::server_gui::show(ui, &mut pane.panel, view_lang) {
+                self.win.fire_disarm();
                 pane.handle(action, &mut self.win.settings.server);
             }
             ui.separator();
+            // the machine is looked at before anything is sent: where its jobs go and whether it runs one
+            self.win.server_look_once();
+            if ui.button(Msg::ServerLook.tr(lang)).clicked() {
+                self.win.server_look();
+            }
+            lines = self.win.server_lines();
             let busy = self.win.server_active();
             // a program that was opened to be seen is sent as it is only when the person says so (and only after it passes the check)
             if self.win.mode == Mode::Preview {
@@ -1517,6 +1536,12 @@ impl App {
             }
             for line in &lines {
                 ui.label(egui::RichText::new(line.as_str()));
+            }
+            self.fire_controls(ui);
+            if self.win.server_job_elsewhere().is_some()
+                && ui.button(Msg::ServerFollowIt.tr(lang)).clicked()
+            {
+                self.win.server_attach();
             }
             if let Some((name, count, hash)) = self.win.server_authorization() {
                 let short: String = hash.chars().take(12).collect();
@@ -1555,7 +1580,7 @@ impl App {
         });
         self.server_pane = Some(pane);
         // the job is asked after again a moment later, so that the window shows how it goes without a click
-        if self.win.server_active() {
+        if self.win.server_active() || self.win.server_look_pending() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(300));
         }
@@ -2162,9 +2187,9 @@ impl App {
                 if let Some((_, names)) = &self.win.shop.merge_pending {
                     let asked = Msg::MergeAsk.tr(lang).replace("{0}", &names.join(", "));
                     ui.label(egui::RichText::new(asked).color(CAUTION));
-                    if ui.button(Msg::MergeKeep.tr(lang)).clicked() {
-                        self.win.merge_resolve(false);
-                    } else if ui.button(Msg::MergeTake.tr(lang)).clicked() {
+                    if ui.button(Msg::MergeBoth.tr(lang)).clicked() {
+                        self.win.merge_keep_both();
+                    } else if ui.button(Msg::MergeReplace.tr(lang)).clicked() {
                         self.win.merge_resolve(true);
                     } else if ui.button(Msg::Cancel.tr(lang)).clicked() {
                         self.win.merge_cancel();
@@ -2504,9 +2529,15 @@ impl App {
     /// The person said that the project may replace the work.
     fn replace_project(&mut self, path: &Path) {
         self.replace_ask = None;
-        if self.win.run_job(Job::SuiteOpen, path) {
-            self.after_suite();
-        }
+        let path = path.to_path_buf();
+        self.off_ui(
+            move |win| win.run_job(Job::SuiteOpen, &path),
+            |app, ok| {
+                if ok {
+                    app.after_suite();
+                }
+            },
+        );
     }
 
     fn dialog_window(&mut self, ctx: &egui::Context) {
@@ -2519,24 +2550,49 @@ impl App {
             Some(Outcome::Pick(path)) if dialog.job == Job::SuiteOpen && self.win.has_work() => {
                 self.replace_ask = Some(path);
             }
+            // a drawing, a picture, a program or a project takes time to read: off the screen while a job runs, so the stop stays
+            Some(Outcome::Pick(path))
+                if matches!(
+                    dialog.job,
+                    Job::OpenImage | Job::OpenGcode | Job::SuiteOpen | Job::SuiteImport
+                ) =>
+            {
+                let job = dialog.job;
+                self.off_ui(
+                    move |win| {
+                        let ok = win.run_job(job, &path);
+                        // the work of a new picture is worked out at once
+                        if ok && job == Job::OpenImage {
+                            win.compute();
+                        }
+                        ok
+                    },
+                    move |app, ok| match job {
+                        // the window stays open so that another file can be tried
+                        _ if !ok => app.dialog = Some(dialog),
+                        Job::SuiteOpen | Job::SuiteImport => app.after_suite(),
+                        _ => app.fit_pending = true,
+                    },
+                );
+            }
             Some(Outcome::Pick(path)) => {
                 if self.win.run_job(dialog.job, &path) {
                     match dialog.job {
-                        Job::SuiteOpen | Job::SuiteSaveAs | Job::SuiteImport => {
+                        Job::SuiteSaveAs => {
                             self.after_suite();
                         }
-                        Job::SuiteExtract => {}
-                        Job::OpenImage => {
-                            // the work of the new file is worked out at once
-                            self.compute_then(|app, _| app.fit_pending = true);
-                        }
+                        // handled above
+                        Job::SuiteOpen
+                        | Job::SuiteImport
+                        | Job::SuiteExtract
+                        | Job::OpenImage
+                        | Job::OpenGcode => {}
                         Job::OpenConfig => {
                             self.token_from_keychain();
                             if self.win.vector.is_some() {
                                 self.compute_then(|_, _| ());
                             }
                         }
-                        Job::OpenGcode => self.fit_pending = true,
                         Job::OpenMaterials
                         | Job::NewMaterials
                         | Job::ExportGcode
@@ -3291,7 +3347,7 @@ mod tests {
                     Msg::SMaxWarns.tr(lang),
                     Msg::SMaxWarnsHelp.tr(lang),
                     Msg::ResultWrite.tr(lang),
-                    Msg::MergeKeep.tr(lang),
+                    Msg::MergeBoth.tr(lang),
                     Msg::PassAdd.tr(lang),
                     Msg::PassRemove.tr(lang),
                 ] {
