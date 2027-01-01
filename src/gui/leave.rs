@@ -19,6 +19,9 @@ impl App {
         }
         let pending = self.win.server_stop_pending();
         let running = self.win.server_active();
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.win.fire_disarm();
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.leaving {
             if pending || running {
                 self.leave_asking = true;

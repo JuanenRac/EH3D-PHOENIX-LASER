@@ -576,6 +576,19 @@
           }
         },
         {
+          "name": "testfire.rs",
+          "desc": {
+            "en": "the pulses of a held test fire: none is sent once the button is let go",
+            "es": "los pulsos de un disparo de prueba mantenido: ninguno sale una vez soltado el botón",
+            "de": "die Pulse eines gehaltenen Testschusses: nach dem Loslassen wird keiner mehr gesendet",
+            "fr": "les impulsions d'un tir d'essai maintenu : aucune ne part une fois le bouton relâché",
+            "it": "gli impulsi di un colpo di prova tenuto: nessuno parte dopo il rilascio",
+            "ja": "押し続けるテスト照射のパルス：ボタンを離した後は送りません",
+            "zh": "按住试射的脉冲：松开按钮后不再发送",
+            "pt": "os impulsos de um disparo de teste mantido: nenhum sai depois de largar o botão"
+          }
+        },
+        {
           "name": "dxf.rs",
           "desc": {
             "en": "the DXF reader: lines, polylines, arcs, circles, ellipses, splines and blocks, with units",
@@ -1028,6 +1041,19 @@
             "ja": "ウィンドウ：出力と速度のライブ調整（引き上げの確認つき）",
             "zh": "窗口：功率与速度的实时调整，提高时需确认",
             "pt": "janela: o ajuste em direto da potência e da velocidade, com a confirmação de um aumento"
+          }
+        },
+        {
+          "name": "winfire.rs",
+          "desc": {
+            "en": "window: the test fire, asked for, confirmed and fired only while its button is held",
+            "es": "ventana: el disparo de prueba, pedido, confirmado y disparado solo mientras se mantiene el botón",
+            "de": "Fenster: der Testschuss, erfragt, bestätigt und nur bei gehaltener Taste gefeuert",
+            "fr": "fenêtre : le tir d'essai, demandé, confirmé et tiré seulement tant que le bouton est maintenu",
+            "it": "finestra: il colpo di prova, chiesto, confermato e sparato solo finché si tiene premuto",
+            "ja": "ウィンドウ：確認後、ボタンを押している間だけ行うテスト照射",
+            "zh": "窗口：试射，先确认，仅在按住按钮时出光",
+            "pt": "janela: o disparo de teste, pedido, confirmado e feito só enquanto o botão é mantido premido"
           }
         },
         {

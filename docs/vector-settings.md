@@ -17,7 +17,7 @@ key = value
 key = value
 ```
 
-Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[journal]`, `[macros]`, `[presets]`, `[interlocks]`, `[camera]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
+Sections: `[limits]`, `[read]`, `[order]`, `[offset]`, `[hatch]`, `[machine]`, `[frame]`, `[focus]`, `[trace]`, `[tone]`, `[raster]`, `[verify]`, `[calibrate]`, `[text]`, `[qr]`, `[send]`, `[test_fire]`, `[journal]`, `[macros]`, `[presets]`, `[interlocks]`, `[camera]`, `[job]`, `[live]`, `[defaults]`, one `[layer NAME]` for each layer or colour, one `[sublayer LAYER/LABEL]` for each extra pass over a layer, one `[profile NAME]` for each machine and one `[zone NAME]` for each forbidden zone of the bed. `[defaults]` is what a layer gets that the file
 does not name, and also what every `[layer NAME]` starts from (wherever in the file `[defaults]` is written). The switches are `on` and `off`.
 
 The window keeps the arrangement of its panels in the same file, as lines that start with `dock.` (for example `dock.version=1`). The reader of the settings leaves those lines alone wherever they are, the window writes them back without touching any other line, and a line that is not a setting and does not start with `dock.` is still an error.
@@ -340,6 +340,19 @@ The laser plugin of the EH3D server is a simulator that refuses more than 40 % o
 | Key | Default | Meaning |
 |---|---|---|
 | `max_power_percent` | 40 | the most power (a percent of full power) that is sent, from 0.1 to 100 |
+
+### `[test_fire]`: the test fire of the window
+
+A button of the server section of the window that lights the laser at a low power, to find the focus or to see where the work will go. It is off as the program comes and an `.eh3d` project can never turn it on or change these keys. With `button = on` and a server configured, **Test fire...** asks first; then **Hold to fire** fires only while the pointer holds it down. One confirmation is good for one press. The laser is never turned on to be turned off later: a press is a row of short pulses that each end by themselves, and the next one is sent only while the button is still held. Letting go, a pointer that slides off the button, a window without the keyboard, closing it, a screen that draws no frame for 0.3 s, a lost link, a refusal of the server, a program that is sent and the emergency stop all end the press. A pulse already on the way still ends on its own, so the beam may stay on for up to `pulse_s` after the release (more if the link delivers a request late; one request waits 2 s at the most).
+
+The power also has to pass `max_power_percent` of `[machine]` and of `[send]`, the interlocks, and the limits of the server (`test_fire_max_pct`, 1 by default; `test_fire_max_s`; `hand_motion_enabled`). On a machine whose jobs go to its real controller each pulse is a job: the window shows the hash, fires nothing until it is authorised and then asks for the button to be held. If such a job is not known to be over, the program sends the emergency stop and says so. It has been tried on the stand-in of the server only, never on a laser.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `button` | off | show the button |
+| `power_percent` | 1 | the power, a percent of full power, from 0.001 to 10 |
+| `pulse_s` | 0.2 | the length of each pulse, from 0.01 to 1 second |
+| `max_hold_s` | 5 | the longest one press lasts, from 0.5 to 10 seconds |
 
 ### `[journal]`: a journal noted on its own
 

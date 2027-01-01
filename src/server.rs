@@ -45,6 +45,8 @@ const LOST_WAIT: u32 = 10;
 const STOP_WATCH_MS: u64 = 10;
 /// The longest the first attempt of a stop may take, in seconds (less when `server_timeout_s` is less). Each attempt that fails doubles it, up to `server_timeout_s`.
 const STOP_TIMEOUT_S: u64 = 3;
+/// The longest one request of a held test fire may take, in seconds.
+const FIRE_TIMEOUT_S: u64 = 2;
 /// The name this program gives the server when it logs in and when it makes a job: one of the applications the server knows.
 pub const APP: &str = "laser";
 /// The most lines of a program the laser machine of the server takes.
@@ -184,6 +186,14 @@ impl Client {
     fn connect_for_stop(&self, failed: u32) -> Conn {
         let mut link = self.link.clone();
         link.server_timeout_s = link.server_timeout_s.min(STOP_TIMEOUT_S << failed.min(6));
+        link.server_retries = 0;
+        self.connect_with(link)
+    }
+
+    /// The connection the pulses of a held test fire go over: a short wait and one try, so that nothing is lit long after it was asked for.
+    pub(crate) fn connect_for_fire(&self) -> Conn {
+        let mut link = self.link.clone();
+        link.server_timeout_s = link.server_timeout_s.min(FIRE_TIMEOUT_S);
         link.server_retries = 0;
         self.connect_with(link)
     }
@@ -1244,6 +1254,8 @@ pub struct Conn {
     approved: Option<String>,
     /// The hash of the job the last send did not start because the server asks for an authorization of it.
     asked: Option<String>,
+    /// For the job of a test fire: the button that has to be held still when the job is started.
+    held: Option<Arc<crate::testfire::Deadman>>,
 }
 
 impl Conn {
@@ -1255,7 +1267,13 @@ impl Conn {
             lang,
             approved: None,
             asked: None,
+            held: None,
         }
+    }
+
+    /// The jobs sent from now on are started only while this button is held.
+    pub(crate) fn start_only_while(&mut self, held: Arc<crate::testfire::Deadman>) {
+        self.held = Some(held);
     }
 
     /// The person was shown the job with this hash and authorised it: the next send authorises and starts that job and no other.
@@ -1356,6 +1374,9 @@ impl Conn {
                     .map(|_| ())
                 })
                 .and_then(|()| {
+                    if self.held.as_ref().is_some_and(|h| !h.held()) {
+                        return Err(Failure::plain(crate::testfire::NOT_STARTED));
+                    }
                     let path = format!("/api/v1/work/jobs/{id}/start");
                     match self.inner.request("POST", &path, None) {
                         Ok(reply) => Ok(Json::parse(&reply.body).unwrap_or(Json::Null)),
@@ -2075,6 +2096,10 @@ pub mod sim {
         state: &'static str,
         done: u64,
         total: u64,
+        /// A job of the kind `test_fire`: the percent of power and the seconds.
+        fire: Option<(f64, f64)>,
+        /// The start waits for the authorization of the hash.
+        locked: bool,
     }
 
     struct State {
@@ -2103,7 +2128,12 @@ pub mod sim {
         to_controller: Option<bool>,
         /// The next test fires are answered as not done.
         misfires: bool,
+        /// The jobs go to the real controller: each has a hash that has to be authorised, and a test fire is a job.
+        authorizes: bool,
     }
+
+    /// The hash the stand-in gives every job of a machine that asks for an authorization.
+    pub const JOB_HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     /// The server in memory. Clones share the same state, so a test keeps one to look at and gives the other to the client.
     #[derive(Clone)]
@@ -2153,6 +2183,7 @@ pub mod sim {
                 bodies: Vec::new(),
                 fires: Vec::new(),
                 misfires: false,
+                authorizes: false,
                 to_controller: None,
             })))
         }
@@ -2179,6 +2210,13 @@ pub mod sim {
         /// The test fires the server did, as (percent of power, seconds).
         pub fn fires(&self) -> Vec<(f64, f64)> {
             self.state().fires.clone()
+        }
+
+        /// Makes the machine one whose jobs go to its real controller: a job has a hash and starts only after it is authorised, and a test fire is taken only as a job.
+        pub fn ask_authorizations(&self) {
+            let mut st = self.state();
+            st.authorizes = true;
+            st.to_controller = Some(true);
         }
 
         /// Makes the server answer a test fire as one it did not do.
@@ -2383,6 +2421,13 @@ pub mod sim {
                 if st.latched {
                     return refusal(409, "laser_estop_latched", "the machine is latched");
                 }
+                if st.authorizes {
+                    return refusal(
+                        422,
+                        "bad_plugin_request",
+                        "a test fire goes as a job ({\"kind\": \"test_fire\"})",
+                    );
+                }
                 if st
                     .jobs
                     .iter()
@@ -2427,51 +2472,59 @@ pub mod sim {
                     return refusal(409, "laser_estop_latched", "the machine is latched");
                 }
                 let inner = request.get("request");
-                let total =
-                    if inner.and_then(|r| r.get("kind")).and_then(Json::as_str) == Some("vector") {
-                        let list = |k: &str| {
-                            inner
-                                .and_then(|r| r.get(k))
-                                .and_then(Json::as_array)
-                                .unwrap_or_default()
-                        };
-                        let (paths, ops) = (list("paths"), list("operations"));
-                        let covered = paths.iter().all(|p| {
-                            let layer = p.get("layer").and_then(Json::as_str);
-                            layer.is_some()
-                                && ops
-                                    .iter()
-                                    .any(|o| o.get("layer").and_then(Json::as_str) == layer)
-                        });
-                        if paths.is_empty() || ops.is_empty() || !covered {
-                            return refusal(
-                                422,
-                                "bad_operation",
-                                "every path has an operation for its layer",
-                            );
-                        }
-                        paths
-                            .iter()
-                            .map(|p| {
-                                p.get("points")
-                                    .and_then(Json::as_array)
-                                    .map_or(0, <[Json]>::len) as u64
-                            })
-                            .sum()
-                    } else {
-                        let text = inner
-                            .and_then(|r| r.get("text"))
-                            .and_then(Json::as_str)
-                            .unwrap_or("");
-                        if text.is_empty() {
-                            return refusal(
-                                400,
-                                "bad_request",
-                                "a gcode request has the program in `text`",
-                            );
-                        }
-                        text.lines().count() as u64
+                let kind = inner.and_then(|r| r.get("kind")).and_then(Json::as_str);
+                let number = |k: &str| match inner.and_then(|r| r.get(k)) {
+                    Some(Json::Num(n)) => *n,
+                    _ => 0.0,
+                };
+                let fire =
+                    (kind == Some("test_fire")).then(|| (number("power_pct"), number("seconds")));
+                let total = if fire.is_some() {
+                    2
+                } else if kind == Some("vector") {
+                    let list = |k: &str| {
+                        inner
+                            .and_then(|r| r.get(k))
+                            .and_then(Json::as_array)
+                            .unwrap_or_default()
                     };
+                    let (paths, ops) = (list("paths"), list("operations"));
+                    let covered = paths.iter().all(|p| {
+                        let layer = p.get("layer").and_then(Json::as_str);
+                        layer.is_some()
+                            && ops
+                                .iter()
+                                .any(|o| o.get("layer").and_then(Json::as_str) == layer)
+                    });
+                    if paths.is_empty() || ops.is_empty() || !covered {
+                        return refusal(
+                            422,
+                            "bad_operation",
+                            "every path has an operation for its layer",
+                        );
+                    }
+                    paths
+                        .iter()
+                        .map(|p| {
+                            p.get("points")
+                                .and_then(Json::as_array)
+                                .map_or(0, <[Json]>::len) as u64
+                        })
+                        .sum()
+                } else {
+                    let text = inner
+                        .and_then(|r| r.get("text"))
+                        .and_then(Json::as_str)
+                        .unwrap_or("");
+                    if text.is_empty() {
+                        return refusal(
+                            400,
+                            "bad_request",
+                            "a gcode request has the program in `text`",
+                        );
+                    }
+                    text.lines().count() as u64
+                };
                 let id = format!("w-{}", st.next);
                 st.next += 1;
                 let job = SimJob {
@@ -2479,8 +2532,13 @@ pub mod sim {
                     state: "queued",
                     done: 0,
                     total,
+                    fire,
+                    locked: st.authorizes,
                 };
-                let json = job_json(&machine, &job);
+                let mut json = job_json(&machine, &job);
+                if st.authorizes {
+                    json = json.replacen('{', &format!("{{\"toolpath_sha256\":\"{JOB_HASH}\","), 1);
+                }
                 st.jobs.push(job);
                 return answer(201, json);
             }
@@ -2493,6 +2551,7 @@ pub mod sim {
                 return refusal(404, "unknown_job", "");
             };
             let mut started = false;
+            let mut fired = None;
             match (method, verb) {
                 ("GET", "") => {
                     // a running job goes half of its way at each reading
@@ -2504,10 +2563,15 @@ pub mod sim {
                         }
                     }
                 }
+                ("POST", "authorize") if job.state == "queued" => job.locked = false,
                 ("POST", "start") if job.state == "queued" => {
                     if latched {
                         return refusal(409, "laser_estop_latched", "the machine is latched");
                     }
+                    if job.locked {
+                        return refusal(409, "authorization_required", "");
+                    }
+                    fired = job.fire;
                     job.state = "running";
                     started = true;
                 }
@@ -2526,6 +2590,9 @@ pub mod sim {
                 _ => return refusal(404, "not_found", ""),
             }
             let json = job_json(&machine, job);
+            if let Some(shot) = fired {
+                st.fires.push(shot);
+            }
             if started {
                 // the adjustment of a job goes back to what it was planned with when the next one starts
                 st.pct = (100.0, 100.0);

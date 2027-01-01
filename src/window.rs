@@ -1695,6 +1695,8 @@ pub struct Window {
     pub nest_pane: NestPane,
     /// The results of material tests kept on the server (`winshop`).
     pub tests_pane: TestsPane,
+    /// The test fire that lasts while its button is held (`winfire`).
+    pub fire: crate::winfire::FirePane,
 }
 
 impl Window {
@@ -1756,6 +1758,7 @@ impl Window {
             machine_stop: None,
             machine_look: None,
             login: LoginStore::new(),
+            fire: Default::default(),
             send_opened_confirmed: false,
             common_id: None,
             common_kind: commonmat::Kind::Diode,
@@ -2597,6 +2600,8 @@ impl Window {
         self.text_align = s.text.align;
         // a settings file holds no overrides of objects: the ones of the work stay
         let objects = std::mem::take(&mut self.settings.objects);
+        // a confirmation was given for the values that were in force
+        self.fire_disarm();
         self.settings = s;
         self.settings.objects = objects;
         self.rebuild_rows();
@@ -3187,6 +3192,7 @@ impl Window {
             return false;
         }
         self.macros_armed = false;
+        self.fire_disarm();
         self.server_asked = Some((name.clone(), text.clone()));
         self.server_job = Some(ServerJob(start(&name, &text)));
         self.status = Status::ServerSent(name.clone());
@@ -3202,6 +3208,7 @@ impl Window {
         }
         match self.server_program() {
             Ok((name, text)) => {
+                self.fire_disarm();
                 self.server_asked = Some((name.clone(), text.clone()));
                 self.machine_stop = None;
                 self.server_job = Some(ServerJob(start(&name, &text)));
@@ -3306,6 +3313,7 @@ impl Window {
     /// The emergency stop: of the job that is followed, or else of the machine of the settings, whoever started what it does. It ends at once and the machine is latched until an
     /// administrator releases it.
     pub fn server_stop(&mut self) {
+        self.fire_disarm();
         if self.server_active() {
             if let Some(j) = &self.server_job {
                 j.0.stop();
@@ -3322,6 +3330,7 @@ impl Window {
 
     /// As `server_stop` with no job followed, with the stop made by the caller (a server in memory for the tests).
     pub fn server_stop_with(&mut self, start: impl FnOnce() -> server::MachineStop) {
+        self.fire_disarm();
         self.machine_stop = Some(MachineStop(start()));
     }
 

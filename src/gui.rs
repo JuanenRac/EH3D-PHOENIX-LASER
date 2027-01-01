@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 // the ribbon: what it holds (`ribbon`), the drawings of its buttons (`glyphs`), how it is drawn (`ribbonui`), what it does in the window (`ribbonwin`) and the windows it opens (`toolwin`)
 mod busy;
 mod camerapanel;
+mod fire;
 mod glyphs;
 mod leave;
 mod notice;
@@ -138,6 +139,8 @@ struct App {
     notice: notice::Notice,
     /// The question about closing with a stop that has not arrived is on the screen.
     leave_asking: bool,
+    /// Where the button of the test fire that is held was last drawn.
+    fire_rect: Option<Rect>,
     /// The window is closing and no question holds it.
     leaving: bool,
     /// A project that waits for the person to say that it may replace the work of the window.
@@ -192,6 +195,7 @@ impl App {
             camera_picture: None,
             notice: notice::Notice::default(),
             leave_asking: false,
+            fire_rect: None,
             replace_ask: None,
             busy: None,
             leaving: false,
@@ -965,6 +969,10 @@ impl App {
             self.win.suite_refresh();
         }
         self.was_focused = focused;
+        // a window without the keyboard holds no test fire
+        if !focused {
+            self.win.fire_disarm();
+        }
         // the limits of the attachments follow the settings; a file dropped on their panel is attached there
         self.attachments.set_limits(self.win.settings.panel.clone());
         let dropped = self.attachments.take_drop(ctx, crate::window::opens_file);
@@ -1499,6 +1507,7 @@ impl App {
         }
         header.show(ui, |ui| {
             if let Some(action) = eh3d_view::server_gui::show(ui, &mut pane.panel, view_lang) {
+                self.win.fire_disarm();
                 pane.handle(action, &mut self.win.settings.server);
             }
             ui.separator();
@@ -1528,6 +1537,7 @@ impl App {
             for line in &lines {
                 ui.label(egui::RichText::new(line.as_str()));
             }
+            self.fire_controls(ui);
             if self.win.server_job_elsewhere().is_some()
                 && ui.button(Msg::ServerFollowIt.tr(lang)).clicked()
             {
