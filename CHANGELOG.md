@@ -25,6 +25,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A test fire confirmed before a stop or an open lid was marked was still asked for:** the limits and the interlocks are looked at again on the confirmation, on the press and while the button is held.
 - **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.
 - **Opening a file while a job runs:** the dialogs of pictures, programs and projects now read the file apart, so the stop stays on the screen; a followed job keeps the screen being drawn.
 - **A DXF mixed layers** whose names are not Latin or differ only past what the format holds.
