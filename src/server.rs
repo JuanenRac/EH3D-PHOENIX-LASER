@@ -1132,9 +1132,59 @@ pub fn adjust_allowed(
     }
 }
 
+/// The code of a job whose machine has its head elsewhere than where the job was analysed from.
+const POSITION_CHANGED: &str = "laser_position_changed";
+
+/// The sentence of that code, used while the catalog of the suite this program is built with does not have it.
+fn position_changed_words(lang: sc::Lang) -> &'static str {
+    match lang {
+        sc::Lang::En => "The laser head is not where it was when the job was analysed. Nothing was sent; prepare the job again.",
+        sc::Lang::Es => "El cabezal del láser no está donde estaba al analizar el trabajo. No se ha enviado nada; vuelve a preparar el trabajo.",
+        sc::Lang::It => "La testa laser non è dove si trovava quando il lavoro è stato analizzato. Non è stato inviato nulla; prepara di nuovo il lavoro.",
+        sc::Lang::De => "Der Laserkopf ist nicht dort, wo er bei der Analyse des Auftrags war. Es wurde nichts gesendet; bereiten Sie den Auftrag erneut vor.",
+        sc::Lang::Fr => "La tête laser n'est pas là où elle était lors de l'analyse de la tâche. Rien n'a été envoyé ; préparez à nouveau la tâche.",
+        sc::Lang::Pt => "A cabeça do laser não está onde estava quando o trabalho foi analisado. Nada foi enviado; prepare o trabalho novamente.",
+        sc::Lang::Zh => "激光头不在分析作业时的位置。没有发送任何内容；请重新准备作业。",
+        sc::Lang::Ja => "レーザーヘッドがジョブを解析したときの位置にありません。何も送信していません。ジョブをもう一度準備してください。",
+    }
+}
+
+/// The message of a job of the server as it is shown. A head found elsewhere just before the job was sent is told by its code at the start of the message: that one is said in the
+/// language of the person, followed by what the server says of the places. Any other message is shown as it comes.
+pub fn job_message(message: &str, lang: sc::Lang) -> String {
+    match message
+        .strip_prefix(POSITION_CHANGED)
+        .and_then(|rest| rest.strip_prefix(':'))
+    {
+        Some(detail) => error_message(
+            &sc::ClientError::Server {
+                status: 409,
+                code: Some(POSITION_CHANGED.to_string()),
+                detail: detail.trim().to_string(),
+            },
+            lang,
+        ),
+        None => message.to_string(),
+    }
+}
+
 /// What a refusal or a failure says to the person, in their language: the text of the code of the server, followed by the detail the server gave when the text does not already hold it.
 pub fn error_message(e: &sc::ClientError, lang: sc::Lang) -> String {
-    let text = e.text(lang);
+    let text = match e {
+        sc::ClientError::Server {
+            code: Some(code),
+            detail,
+            ..
+        } if code == POSITION_CHANGED && sc::lookup(code).is_none() => {
+            let words = position_changed_words(lang);
+            return if detail.is_empty() {
+                words.to_string()
+            } else {
+                format!("{words}: {detail}")
+            };
+        }
+        _ => e.text(lang),
+    };
     match e {
         sc::ClientError::Server { detail, .. } if !detail.is_empty() && !text.contains(detail) => {
             format!("{text}: {detail}")
@@ -1289,6 +1339,11 @@ impl Conn {
     /// The state of the link.
     pub fn link(&self) -> Link {
         self.inner.link()
+    }
+
+    /// The message of a job, in the language of this connection (`job_message`).
+    pub fn job_words(&self, message: &str) -> String {
+        job_message(message, self.lang)
     }
 
     fn fail(&self, e: &sc::ClientError) -> Failure {
@@ -3552,6 +3607,31 @@ mod tests {
         sc::Lang::Zh,
         sc::Lang::Ja,
     ];
+
+    #[test]
+    fn a_head_found_elsewhere_is_told_in_each_language_when_refused_and_in_the_message_of_the_job()
+    {
+        let mut texts = Vec::new();
+        for lang in ALL_LANGS {
+            let refusal = error_message(&refused(POSITION_CHANGED, "X 1 Y 2"), lang);
+            assert!(
+                !refusal.contains(POSITION_CHANGED) && refusal.contains("X 1 Y 2"),
+                "{refusal}"
+            );
+            assert_eq!(
+                job_message("laser_position_changed: X 1 Y 2", lang),
+                refusal
+            );
+            texts.push(refusal);
+        }
+        texts.sort();
+        texts.dedup();
+        assert_eq!(texts.len(), 8);
+        assert_eq!(
+            job_message("the controller did not answer", sc::Lang::Es),
+            "the controller did not answer"
+        );
+    }
 
     #[test]
     fn the_refusals_of_the_laser_machine_are_told_in_each_of_the_eight_languages() {

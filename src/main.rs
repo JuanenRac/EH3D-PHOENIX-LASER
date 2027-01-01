@@ -2766,7 +2766,7 @@ fn server_job(mut args: Vec<String>) -> Result<(), String> {
                 if j.message.is_empty() {
                     String::new()
                 } else {
-                    format!(", {}", j.message)
+                    format!(", {}", conn.job_words(&j.message))
                 }
             );
         }
@@ -2838,7 +2838,7 @@ fn follow_to_end(
         let detail = if latched {
             latch_words.to_string()
         } else {
-            job.message.clone()
+            conn.job_words(&job.message)
         };
         return Err(format!(
             "the job ended as {}{}",
