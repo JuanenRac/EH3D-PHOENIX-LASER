@@ -2026,7 +2026,8 @@ impl Window {
             Some(n) => match self.materials.as_ref().and_then(|l| l.find(n)) {
                 Some(m) => Some(m.name.clone()),
                 None => {
-                    self.status = Status::Failed(format!("there is no material '{}'", n.trim()));
+                    self.status =
+                        Status::Failed(Word::NoMaterialNamed.with(self.lang, &[n.trim()]));
                     return false;
                 }
             },
@@ -2712,7 +2713,7 @@ impl Window {
     /// the tone curve and the settings of every layer of the drawing. The limits still hold when the work is made.
     pub fn apply_material(&mut self, name: &str) -> bool {
         let Some(m) = self.materials.as_ref().and_then(|l| l.find(name)).cloned() else {
-            self.status = Status::Failed(format!("there is no material '{}'", name.trim()));
+            self.status = Status::Failed(Word::NoMaterialNamed.with(self.lang, &[name.trim()]));
             return false;
         };
         self.apply_material_values(&m);
@@ -2790,7 +2791,7 @@ impl Window {
     pub fn material_edit(&mut self, name: &str) -> bool {
         self.material_delete_armed = None;
         let Some(m) = self.materials.as_ref().and_then(|l| l.find(name)).cloned() else {
-            self.status = Status::Failed(format!("there is no material '{}'", name.trim()));
+            self.status = Status::Failed(Word::NoMaterialNamed.with(self.lang, &[name.trim()]));
             return false;
         };
         self.material_draft = Some(Self::draft_of(&m, Some(m.name.clone())));
@@ -2801,7 +2802,7 @@ impl Window {
     pub fn material_copy(&mut self, name: &str) -> bool {
         self.material_delete_armed = None;
         let Some(m) = self.materials.as_ref().and_then(|l| l.find(name)).cloned() else {
-            self.status = Status::Failed(format!("there is no material '{}'", name.trim()));
+            self.status = Status::Failed(Word::NoMaterialNamed.with(self.lang, &[name.trim()]));
             return false;
         };
         let base: String = m
@@ -2892,7 +2893,7 @@ impl Window {
         let d = self
             .material_draft
             .as_ref()
-            .ok_or_else(|| "there is no material being edited".to_string())?;
+            .ok_or_else(|| Word::NoMaterialEdited.tr(self.lang).to_string())?;
         let mut m = Material {
             name: d.name.trim().to_string(),
             ..Material::default()
@@ -2952,7 +2953,7 @@ impl Window {
         let original = self
             .material_draft
             .as_ref()
-            .ok_or_else(|| "there is no material being edited".to_string())?
+            .ok_or_else(|| Word::NoMaterialEdited.tr(self.lang).to_string())?
             .original
             .clone();
         let m = self.draft_material()?;
@@ -3002,7 +3003,7 @@ impl Window {
     pub fn material_delete(&mut self, name: &str) -> bool {
         let armed = self.material_delete_armed.take();
         let Some(m) = self.materials.as_ref().and_then(|l| l.find(name)).cloned() else {
-            self.status = Status::Failed(format!("there is no material '{}'", name.trim()));
+            self.status = Status::Failed(Word::NoMaterialNamed.with(self.lang, &[name.trim()]));
             return false;
         };
         if armed.as_deref() != Some(m.name.as_str()) {
@@ -3097,7 +3098,7 @@ impl Window {
             .map_err(Status::Failed)?;
         let (lo, hi) = report
             .burn_bounds
-            .ok_or_else(|| Status::Failed("the work burns nothing".to_string()))?;
+            .ok_or_else(|| Status::Failed(Word::BurnsNothing.tr(self.lang).to_string()))?;
         Ok((hi.0 - lo.0, hi.1 - lo.1))
     }
 
@@ -3903,11 +3904,11 @@ impl Window {
     /// It is kept until anything changes. Returns whether it could be made.
     pub fn make_report(&mut self) -> bool {
         let Some(done) = self.done.clone() else {
-            self.status = Status::Failed("there is no program yet: work it out first".to_string());
+            self.status = Status::Failed(Word::NoProgram.tr(self.lang).to_string());
             return false;
         };
         let Some(limits) = self.verify_limits(done.s_max) else {
-            self.status = Status::Failed("the limits of the boxes are not valid".to_string());
+            self.status = Status::Failed(Word::LimitsInvalid.tr(self.lang).to_string());
             return false;
         };
         // the time is worked out with the acceleration and the rapid speed that the controller lists, where it lists them
@@ -4537,7 +4538,7 @@ impl Window {
                 .materials
                 .as_ref()
                 .and_then(|l| l.find(name))
-                .ok_or_else(|| Status::Failed(format!("there is no material '{name}'")))?;
+                .ok_or_else(|| Status::Failed(Word::NoMaterialNamed.with(self.lang, &[name])))?;
             // the ladder of a material is held below the ceiling of the material as well, as `calibrate` does
             let max_power = max_power.min(m.max_power.unwrap_or(max_power));
             let max_speed = max_speed.min(m.max_speed.unwrap_or(max_speed));

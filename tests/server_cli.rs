@@ -6,7 +6,7 @@
 //! The `server` command works against a server that is a real socket: a stand-in for the laser plugin of the server (the one of the library, in memory) answers plain HTTP on the loopback of this
 //! computer, and the program is run as a child process with a settings file. Nothing here reaches a real server or a real laser.
 
-use eh3d_phoenix_laser::server::sim::LaserSim;
+use eh3d_phoenix_laser::server::sim::{LaserSim, JOB_HASH};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -27,10 +27,12 @@ struct Server {
     port: u16,
     sim: LaserSim,
     stop: Arc<AtomicBool>,
+    /// Set: a reading of a job gets no answer any more, the connection is closed.
+    deaf: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
-fn answer(stream: &mut TcpStream, sim: &LaserSim) {
+fn answer(stream: &mut TcpStream, sim: &LaserSim, deaf: bool) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut raw = Vec::new();
     let mut chunk = [0u8; 4096];
@@ -72,6 +74,9 @@ fn answer(stream: &mut TcpStream, sim: &LaserSim) {
         .filter_map(|l| l.strip_prefix("Authorization: Bearer "))
         .next()
         .map(str::to_string);
+    if deaf && method == "GET" && path.starts_with("/api/v1/work/jobs/") {
+        return;
+    }
     let (status, reply) = sim.handle(
         &method,
         &path,
@@ -92,13 +97,14 @@ impl Server {
         let port = listener.local_addr().unwrap().port();
         let sim = LaserSim::new(OPERATOR, ADMIN);
         let stop = Arc::new(AtomicBool::new(false));
-        let (s, flag) = (sim.clone(), stop.clone());
+        let deaf = Arc::new(AtomicBool::new(false));
+        let (s, flag, silent) = (sim.clone(), stop.clone(), deaf.clone());
         let thread = thread::spawn(move || {
             while !flag.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
                         let _ = stream.set_nonblocking(false);
-                        answer(&mut stream, &s);
+                        answer(&mut stream, &s, silent.load(Ordering::SeqCst));
                     }
                     Err(_) => thread::sleep(Duration::from_millis(5)),
                 }
@@ -108,6 +114,7 @@ impl Server {
             port,
             sim,
             stop,
+            deaf,
             thread: Some(thread),
         }
     }
@@ -853,4 +860,49 @@ fn a_vector_job_is_noted_in_the_journal() {
     assert!(o.status.success(), "{} {}", out(&o), err(&o));
     let noted = fs::read_to_string(&log).unwrap_or_default();
     assert!(noted.contains("vector job w-1"), "{noted}");
+}
+
+#[test]
+fn a_server_that_stops_answering_while_a_job_is_followed_is_told_with_the_order_that_stops_it() {
+    let server = Server::start();
+    server.deaf.store(true, Ordering::SeqCst);
+    let w = Work::new(server.port, OPERATOR, "");
+    let job = w.path("job.nc");
+    let o = w.run(&["send", job.to_str().unwrap(), "--follow"]);
+    assert_eq!(o.status.code(), Some(1), "{}", err(&o));
+    assert!(
+        err(&o).contains("may still be running")
+            && err(&o).contains("phoenix-laser server stop w-1"),
+        "{}",
+        err(&o)
+    );
+    never_shows_the_token(&o);
+}
+
+#[test]
+fn a_job_for_a_real_controller_runs_only_with_the_authorization_that_was_asked() {
+    let server = Server::start();
+    server.sim.ask_authorizations();
+    let w = Work::new(server.port, OPERATOR, "");
+    let job = w.path("job.nc");
+    let job = job.to_str().unwrap();
+    // without it the job does not start, and the order that gives it is said
+    let o = w.run(&["send", job, "--follow"]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(
+        err(&o).contains(&format!("--authorize {JOB_HASH}")),
+        "{}",
+        err(&o)
+    );
+    assert!(!out(&o).contains("done"), "{}", out(&o));
+    // the authorization of another job starts nothing
+    let other = "f".repeat(64);
+    let o = w.run(&["send", job, "--follow", "--authorize", &other]);
+    assert_eq!(o.status.code(), Some(1), "{}", out(&o));
+    assert!(!out(&o).contains("done"), "{}", out(&o));
+    // with the one that was asked it starts and is followed to its end
+    let o = w.run(&["send", job, "--follow", "--authorize", JOB_HASH]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(out(&o).contains("done"), "{}", out(&o));
+    never_shows_the_token(&o);
 }

@@ -28,7 +28,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; the checks of the numbers typed for a test result still answer in English.
+- **Answers of the window that came out in English only** (the live adjustment, the job log, the nesting, the book of presets, the extra passes and the send to the server) are in the eight languages; so are the checks of the numbers typed in its boxes and the refusals of a material. Other refusals, such as those of the limits and of reading a file, still answer in English.
 - **The tree of the repository** left out files of `src/` and `tests/`; it lists them all.
 - **A test fire confirmed before a stop or an open lid was marked was still asked for:** the limits and the interlocks are looked at again on the confirmation, on the press and while the button is held.
 - **A program, a layout or a list of objects could be written over the files of the program** by giving the order twice: the library of materials, the book of presets, the journal and the macros are now refused.
